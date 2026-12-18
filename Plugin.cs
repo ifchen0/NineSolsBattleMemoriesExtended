@@ -25,6 +25,19 @@ namespace NineSolsMemoryPractice
             Log = Logger;
             Instance = this;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
+            gameObject.AddComponent<StuckCutsceneFallback>();
+            // Temporary diagnostics for the elevator black screen; remove before release
+            UnityEngine.Debug.unityLogger.logEnabled = true;
+            gameObject.AddComponent<DebugStateLogger>();
+            if (Config.Bind("Debug", "AutoTest", false,
+                "Enter Battle Memories from the title screen and teleport to every point, logging the results").Value)
+            {
+                AutoTester.Filter = Config.Bind("Debug", "AutoTestFilter", "",
+                    "Only test points whose name or scene contains this text (empty: all)").Value;
+                AutoTester.QuitWhenDone = Config.Bind("Debug", "AutoTestQuit", true,
+                    "Quit the game when the auto test is done").Value;
+                gameObject.AddComponent<AutoTester>();
+            }
             Log.LogInfo($"{PluginName} {PluginVersion} loaded");
         }
 

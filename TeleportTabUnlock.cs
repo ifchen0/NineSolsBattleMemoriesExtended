@@ -38,7 +38,7 @@ namespace NineSolsMemoryPractice
             return savePanel != null && savePanel.TeleportButton != null && parent == savePanel.TeleportButton.transform;
         }
 
-        private static bool InMemoryMode =>
+        internal static bool InMemoryMode =>
             PlayerGamePlayData.Instance != null
             && PlayerGamePlayData.Instance.memoryMode != null
             && PlayerGamePlayData.Instance.memoryMode.CurrentValue;
