@@ -38,7 +38,9 @@ Nine Sols - Memory Practice {VERSION}
 
 授權
 - 保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，
-  或發布修改版本。想分享請貼原始連結：https://github.com/ifchen0/NineSolsMemoryPractice
+  或發布修改版本。想分享請貼原始連結：
+  https://github.com/ifchen0/NineSolsMemoryPractice
+  https://ifchen0.itch.io/nine-sols-memory-practice
 - 詳見 LICENSE.txt。
 
 
@@ -91,4 +93,5 @@ License
   Re-uploading, redistributing, selling, or publishing modified versions is not
   allowed without permission. Please share the original link instead:
   https://github.com/ifchen0/NineSolsMemoryPractice
+  https://ifchen0.itch.io/nine-sols-memory-practice
 - See LICENSE.txt.
