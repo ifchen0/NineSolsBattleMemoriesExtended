@@ -9,6 +9,40 @@ namespace NineSolsMemoryPractice
     internal sealed class DebugStateLogger : MonoBehaviour
     {
         private string _last;
+        private bool _tabsDumped;
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<UITabsItem, AbstractConditionComp[]> TabConditionsRef =
+            HarmonyLib.AccessTools.FieldRefAccess<UITabsItem, AbstractConditionComp[]>("conditions");
+
+        /// <summary>
+        /// Every menu tab with its conditions and their current results, once per session in memory mode.
+        /// </summary>
+        private static void DumpTabConditions()
+        {
+            foreach (var tab in Resources.FindObjectsOfTypeAll<UITabsItem>())
+            {
+                if (tab == null || !tab.gameObject.scene.IsValid())
+                {
+                    continue;
+                }
+                var conditions = TabConditionsRef(tab);
+                var parts = new System.Collections.Generic.List<string>();
+                foreach (var c in conditions ?? new AbstractConditionComp[0])
+                {
+                    if (c != null)
+                    {
+                        parts.Add($"{c.GetType().Name}:{c.name}={c.FinalResult}{(c.FinalResultInverted ? "(inv)" : "")}");
+                    }
+                }
+                string path = tab.name;
+                for (var p = tab.transform.parent; p != null; p = p.parent)
+                {
+                    path = p.name + "/" + path;
+                }
+                Plugin.Log.LogInfo($"[Tabs] {path} panel={tab.PanelType} conditions={(conditions == null ? "null" : conditions.Length.ToString())} "
+                    + string.Join(" ; ", parts));
+            }
+        }
 
         private void Update()
         {
@@ -34,6 +68,11 @@ namespace NineSolsMemoryPractice
             string input = core.player != null ? core.player.playerInput.currentStateType.ToString() : "-";
             string memory = TeleportTabUnlock.InMemoryMode ? "mem" : "normal";
             string state = $"scene={scene} core={core.currentCoreState} cover={cover} input={input} mode={memory}";
+            if (!_tabsDumped && TeleportTabUnlock.InMemoryMode && core.currentCoreState == GameCore.GameCoreState.Playing)
+            {
+                _tabsDumped = true;
+                DumpTabConditions();
+            }
             if (state != _last)
             {
                 _last = state;
