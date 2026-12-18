@@ -30,7 +30,7 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static readonly string[] ExcludedScenePrefixes =
         {
-            "A0_", "VR_", "AG_Tutorial", "結局演出", "ClearTransition", "LoadingScene", "Logo", "TitleScreenMenu",
+            "A0_S1_", "A0_S2_", "A0_S3_", "A0_S5", "A0_S6_", "VR_", "AG_Tutorial", "結局演出", "ClearTransition", "LoadingScene", "Logo", "TitleScreenMenu",
             "A11_S3_Credit", "AG_GoHomeEnding", "A11_S0_Boss_YiGung_回蓬萊", "A7_S6_Memory_Butterfly_CutScene",
         };
         internal static bool QuitWhenDone = true;
@@ -67,7 +67,15 @@ namespace NineSolsMemoryPractice
             LogSceneInventory();
             var core = SingletonBehaviour<GameCore>.Instance;
             var entries = new List<KeyValuePair<string, System.Action>>();
-            if (Mode == "scenes")
+            if (Mode == "entries")
+            {
+                SceneEntryButtons.EnsureEntries();
+                foreach (var point in SceneEntryButtons.EntryPoints.OrderBy(p => p.sceneName).ToList())
+                {
+                    entries.Add(new KeyValuePair<string, System.Action>(point.sceneName, () => core.TeleportToSavePoint(point)));
+                }
+            }
+            else if (Mode == "scenes")
             {
                 foreach (var scene in CollectScenesWithoutPoints())
                 {
@@ -140,6 +148,19 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[Inventory] {without} scenes without a teleport point");
         }
 
+        /// <summary>
+        /// Filter is one or more texts separated by '|'; empty matches everything.
+        /// </summary>
+        private static bool MatchesFilter(params string[] names)
+        {
+            if (Filter.Length == 0)
+            {
+                return true;
+            }
+            var parts = Filter.Split('|');
+            return names.Any(n => parts.Any(f => f.Length > 0 && n.Contains(f)));
+        }
+
         private static List<TeleportPointData> CollectPoints()
         {
             var core = SingletonBehaviour<GameCore>.Instance;
@@ -148,7 +169,7 @@ namespace NineSolsMemoryPractice
             return Resources.FindObjectsOfTypeAll<TeleportPointData>()
                 .Where(p => p != null && p != hub && !string.IsNullOrEmpty(p.sceneName)
                     && core.allScenes.Contains(p.sceneName)
-                    && (Filter.Length == 0 || p.name.Contains(Filter) || p.sceneName.Contains(Filter)))
+                    && MatchesFilter(p.name, p.sceneName))
                 .GroupBy(p => p.name).Select(g => g.First())
                 .OrderBy(p => p.actNum).ThenBy(p => p.name)
                 .ToList();
@@ -165,7 +186,7 @@ namespace NineSolsMemoryPractice
                 .Where(p => p != null && !string.IsNullOrEmpty(p.sceneName)).Select(p => p.sceneName));
             return core.allScenes
                 .Where(s => !withPoints.Contains(s) && !ExcludedScenePrefixes.Any(s.StartsWith)
-                    && (Filter.Length == 0 || s.Contains(Filter)))
+                    && MatchesFilter(s))
                 .Distinct().OrderBy(s => s).ToList();
         }
 
@@ -180,40 +201,42 @@ namespace NineSolsMemoryPractice
                 sceneName = scene,
                 changeSceneMode = SceneConnectionPoint.ChangeSceneMode.Teleport,
                 fadeColor = Color.black,
-                playerSpawnPosition = () => SpawnPosition(scene),
+                playerSpawnPosition = () => SceneEntryButtons.SpawnPosition(scene),
             };
         }
 
-        private static Vector3 SpawnPosition(string scene)
+        /// <summary>
+        /// Doors of the loaded scene that lead to a scene with a map entry, with their world position and the
+        /// scene's map ratio, to place those entries where they attach on the map.
+        /// </summary>
+        private static void LogDoorsToEntryScenes(GameCore core)
         {
-            var doors = FindObjectsOfType<SceneConnectionPoint>()
-                .Where(d => d.gameObject.scene.name == scene).OrderBy(d => d.name).ToList();
-            Plugin.Log.LogInfo($"[AutoTest] {scene}: {doors.Count} doors: "
-                + string.Join(" | ", doors.Select(d => $"{d.name} -> {SafeTarget(d)}")));
-            var start = FindObjectsOfType<PlayerStartSpawnPoint>().FirstOrDefault(p => p.gameObject.scene.name == scene);
-            if (start != null)
+            if (core.gameLevel == null)
             {
-                Plugin.Log.LogInfo($"[AutoTest] {scene}: spawn at PlayerStartSpawnPoint {start.name}");
-                return start.transform.position;
+                return;
             }
-            if (doors.Count > 0)
+            string current = core.gameLevel.gameObject.scene.name;
+            var mapData = MapTool.FindMapSetting(core.gameLevel);
+            var targets = new HashSet<string>(SceneEntryButtons.Scenes);
+            // Include inactive doors: some are switched on by story state
+            foreach (var door in Resources.FindObjectsOfTypeAll<SceneConnectionPoint>())
             {
-                Plugin.Log.LogInfo($"[AutoTest] {scene}: spawn at door {doors[0].name}");
-                return doors[0].transform.position;
-            }
-            Plugin.Log.LogWarning($"[AutoTest] {scene}: no spawn found");
-            return Vector3.zero;
-        }
-
-        private static string SafeTarget(SceneConnectionPoint door)
-        {
-            try
-            {
-                return door.scene.SceneName;
-            }
-            catch (System.Exception)
-            {
-                return "?";
+                string target;
+                try
+                {
+                    target = door.scene.SceneName;
+                }
+                catch (System.Exception)
+                {
+                    continue;
+                }
+                if (door.gameObject.scene.name != current || !targets.Contains(target))
+                {
+                    continue;
+                }
+                Vector3 pos = door.transform.position;
+                string ratio = mapData != null ? mapData.WorldPositionToImageRatio(pos).ToString("F4") : "no map";
+                Plugin.Log.LogInfo($"[Doors] {current} -> {target} {door.name} active={door.gameObject.activeInHierarchy} pos={pos} map={(mapData == null ? "null" : mapData.name)} ratio={ratio}");
             }
         }
 
@@ -247,6 +270,7 @@ namespace NineSolsMemoryPractice
                 yield break;
             }
             core.player.health.BecomeInvincible(this);
+            LogDoorsToEntryScenes(core);
 
             // Control is back once input stays in Action for a while. Dialogues wait for a key press, so
             // skip them the way the player's skip does (DialoguePlayer.TrySkip -> EndDialogue), or the

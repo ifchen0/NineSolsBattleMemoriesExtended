@@ -35,7 +35,7 @@ namespace NineSolsMemoryPractice
                 AutoTester.Filter = Config.Bind("Debug", "AutoTestFilter", "",
                     "Only test points whose name or scene contains this text (empty: all)").Value;
                 AutoTester.Mode = Config.Bind("Debug", "AutoTestMode", "points",
-                    "points: teleport to every teleport point; scenes: enter every scene without one through a door").Value;
+                    "points: teleport to every teleport point; scenes: enter every scene without one through a door; entries: teleport to every scene entry added to the map").Value;
                 AutoTester.QuitWhenDone = Config.Bind("Debug", "AutoTestQuit", true,
                     "Quit the game when the auto test is done").Value;
                 gameObject.AddComponent<AutoTester>();
