@@ -15,7 +15,7 @@ namespace NineSolsMemoryPractice
     {
         public const string PluginGuid = "ninesols.memorypractice";
         public const string PluginName = "Memory Practice";
-        public const string PluginVersion = "0.2.0";
+        public const string PluginVersion = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
