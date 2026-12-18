@@ -4,6 +4,8 @@
 
 An unofficial mod for Nine Sols that turns **Battle Memories** into a practice mode for the whole game.
 
+![Teleport map in Battle Memories with save points and a boss challenge (red icon)](docs/teleport_map.png)
+
 ## English
 
 ### Features
