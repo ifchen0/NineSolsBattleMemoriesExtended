@@ -27,6 +27,8 @@
     <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="$(ManagedDir)\I2.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UniTask.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\XNode.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.Physics2DModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
