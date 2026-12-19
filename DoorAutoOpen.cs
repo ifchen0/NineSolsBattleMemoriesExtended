@@ -116,6 +116,89 @@ namespace NineSolsMemoryPractice
             return list;
         }
 
+        /// <summary>
+        /// Auto test: what the mechanism a switch belongs to does after the switch was used, to see why a door
+        /// stays shut (its FSMs' states, its door colliders, its ropes).
+        /// </summary>
+        private static System.Collections.IEnumerator LogAfterUse(Component c)
+        {
+            var root = c.transform;
+            while (root.parent != null && !root.name.StartsWith("[Mech]") && !root.name.StartsWith("Climbable_"))
+            {
+                root = root.parent;
+            }
+            foreach (float wait in new[] { 0.5f, 3f })
+            {
+                yield return new WaitForSecondsRealtime(wait);
+                if (c == null || root == null)
+                {
+                    yield break;
+                }
+                var fsms = root.GetComponentsInChildren<StateMachineOwner>(true).Select(o =>
+                {
+                    var cur = o.FsmContext?.GetAllStates()?.FirstOrDefault(x => x != null && x.IsCurrentPlaying);
+                    return $"{o.name}={(cur != null ? cur.name : "-")}{(o.gameObject.activeInHierarchy ? "" : "(off)")}";
+                });
+                var colliders = root.GetComponentsInChildren<Collider2D>(true).Where(x => x.name == "DoorCollider")
+                    .Select(x => $"{x.transform.parent?.name}:{(x.enabled && x.gameObject.activeInHierarchy ? "solid" : "off")}");
+                var ropes = root.GetComponentsInChildren<ClimbableLineController>(true).Select(r => $"{r.name}:{RopeState(r)}");
+                Plugin.Log.LogInfo($"[AfterUse] +{wait}s {root.name} @({root.position.x:F0},{root.position.y:F0}) fsm[{string.Join(", ", fsms)}] "
+                    + $"door[{string.Join(", ", colliders)}] rope[{string.Join(", ", ropes)}]");
+            }
+        }
+
+        /// <summary>
+        /// Door FSMs of the mechanism a switch belongs to that are still "[State] Closed" are sent to
+        /// "[State] Opening". Their own events are not sent: besides the hack's "FooGameComplete" (a global event)
+        /// they include fight-end events, which other FSMs listen to as well.
+        /// </summary>
+        private static void OpenDoorsOf(Transform t)
+        {
+            var root = t;
+            while (root != null && !root.name.StartsWith("[Mech]"))
+            {
+                root = root.parent;
+            }
+            if (root == null)
+            {
+                return;
+            }
+            foreach (var owner in root.GetComponentsInChildren<StateMachineOwner>(true))
+            {
+                var states = owner.FsmContext != null ? owner.FsmContext.GetAllStates() : null;
+                var closed = states?.FirstOrDefault(x => x != null && x.name == "[State] Closed");
+                var opening = states?.FirstOrDefault(x => x != null && x.name == "[State] Opening");
+                if (closed == null || opening == null || !closed.IsCurrentPlaying)
+                {
+                    continue;
+                }
+                owner.FsmContext.ChangeState(opening);
+                Plugin.Log.LogInfo($"[AutoOpen] Opened door FSM {Path(owner.transform)}");
+            }
+        }
+
+        private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+            action();
+        }
+
+        /// <summary>
+        /// The outermost "[Mech]" or "Climbable_" object above t: the whole mechanism, switch included.
+        /// </summary>
+        private static Transform MechRoot(Transform t)
+        {
+            Transform root = null;
+            for (var p = t; p != null; p = p.parent)
+            {
+                if (p.name.StartsWith("[Mech]") || p.name.StartsWith("Climbable_"))
+                {
+                    root = p;
+                }
+            }
+            return root;
+        }
+
         private static bool DoorStillShut(Transform t)
         {
             var root = t;
@@ -326,6 +409,8 @@ namespace NineSolsMemoryPractice
                         {
                             panel.FsmContext.ChangeState(success);
                         }
+                        // A hack panel's door waits for an event of the hack mini game, which was skipped
+                        OpenDoorsOf(panel.transform);
                     },
                 });
             }
@@ -353,7 +438,43 @@ namespace NineSolsMemoryPractice
                     continue;
                 }
                 var line = rope;
-                var extend = owners.TryGetValue(rope, out var e) ? e : rope.AnimateShow;
+                var own = owners.TryGetValue(rope, out var e) ? e : rope.AnimateShow;
+                // The flag keeps the rope down when culling resets it (RopeExtend also lets it down on the change)
+                Action direct = () =>
+                {
+                    if (line == null)
+                    {
+                        return;
+                    }
+                    if (line.hackFlagBool != null)
+                    {
+                        line.hackFlagBool.FlagValue = true;
+                    }
+                    if (RopeState(line) == ClimbableLineController.ClimbableLineState.Hide && !RopeAnimating(line))
+                    {
+                        own();
+                    }
+                };
+                // Its own switch first, so the game also turns the switch's red mark off; directly if that does not
+                // let the rope down
+                Action extend = () =>
+                {
+                    var root = MechRoot(line.transform);
+                    var ownSwitches = _switches.Where(o => root != null && o.Kind != "rope" && o.Comp != null && o.Comp.gameObject.activeInHierarchy
+                        && MechRoot(o.Comp.transform) == root && o.IsRed()).ToList();
+                    if (ownSwitches.Count == 0)
+                    {
+                        direct();
+                        return;
+                    }
+                    foreach (var o in ownSwitches)
+                    {
+                        _used.Add(o.Comp);
+                        o.Use();
+                        LogOnce(o.Comp, $"[AutoOpen] Used {o.Kind} {Path(o.Comp.transform)} for its rope");
+                    }
+                    StartCoroutine(AfterDelay(1.5f, direct));
+                };
                 _switches.Add(new Switch
                 {
                     Comp = rope,
@@ -458,6 +579,10 @@ namespace NineSolsMemoryPractice
                 {
                     Skip(w.Comp, true, "not red");
                 }
+                if (!w.Comp.gameObject.activeInHierarchy && Near(w.Comp.transform))
+                {
+                    Skip(w.Comp, true, "inactive at " + FirstOff(w.Comp.transform)?.name);
+                }
                 if (!w.Comp.gameObject.activeInHierarchy || !w.IsRed())
                 {
                     // Used, or culled: it may be red again once a reset brings it back
@@ -471,6 +596,10 @@ namespace NineSolsMemoryPractice
                 _used.Add(w.Comp);
                 w.Use();
                 LogOnce(w.Comp, $"[AutoOpen] Used {w.Kind} {Path(w.Comp.transform)}");
+                if (AutoTester.AutoOpenVisit)
+                {
+                    StartCoroutine(LogAfterUse(w.Comp));
+                }
             }
 
             foreach (var e in _exits)
