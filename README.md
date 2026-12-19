@@ -14,7 +14,7 @@ Map
 - In Battle Memories, the save point menu gets the regular teleport map, so every save point can be reached for practice.
 - Battle Memories boss challenges are shown on the same map as red icons. Picking one starts the boss fight and returns you to the start afterwards. The original boss challenge entry is hidden, since it is merged into the map.
 - Side areas without a save point get their own blue icons. Areas that share a name are told apart by a part name (e.g. "Section A").
-- Areas without enemies use a smaller diamond-shaped icon, and their name ends with "(No enemies)".
+- Areas with a mini boss show the mini boss symbol in red; in areas with save points, the save point nearest the mini boss shows it. Areas without enemies show a magnifier.
 - The map, inventory and encyclopedia tabs of the pause menu are available in Battle Memories.
 
 Story states
@@ -65,7 +65,7 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 「交戰回憶」模式中，存檔點選單會出現「神遊」，可以傳送到所有存檔點，用來練習任何區域。
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上，以紅色圖示標示。選了就直接進入 boss 戰，打完回到起點。原本的「交戰」入口已併入神遊，所以會隱藏。
 - 沒有存檔點的支線區域，地圖上另有藍色圖示可以直接進入。名稱相同的區域，會在後面加上分區名稱（例如「A 區」）。
-- 沒有敵人的區域，圖示是較小的菱形，名稱後面標示「(無敵人)」。
+- 有小 boss 的區域顯示紅色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。沒有敵人的區域顯示放大鏡。
 - 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用。
 
 劇情狀態

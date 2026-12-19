@@ -20,7 +20,7 @@ namespace NineSolsMemoryPractice
         private const string BossTabName = "Boss Challenge Tab";
         private const string ClonePrefix = "MergedBoss_";
         private const float OverlapDistance = 10f;
-        private static readonly Color BossTint = new Color(1f, 0.45f, 0.45f, 1f);
+        internal static readonly Color BossTint = new Color(1f, 0.45f, 0.45f, 1f);
 
         private static readonly List<GameObject> Clones = new List<GameObject>();
 
@@ -104,7 +104,7 @@ namespace NineSolsMemoryPractice
                     var saveRect = (RectTransform)savePoint.transform;
                     if (Vector2.Distance(saveRect.anchoredPosition, rect.anchoredPosition) < OverlapDistance)
                     {
-                        float shift = Mathf.Max(rect.rect.width, 30f);
+                        float shift = Mathf.Max(rect.rect.width, 30f) * SceneEntryButtons.IconGap;
                         rect.anchoredPosition += new Vector2(shift, 0f);
                         break;
                     }
@@ -115,6 +115,13 @@ namespace NineSolsMemoryPractice
                 ResolveAutoFields(clone);
                 if (button.image != null)
                 {
+                    // The boss faction symbol (eye in a circle) in the save point frame; its lines are thin,
+                    // so it is drawn larger and more opaque than the other symbols
+                    var framed = MapIcons.Framed(button.image.sprite, "Map_MapSymbols Big_7", 0.7f, 2f);
+                    if (framed != null)
+                    {
+                        button.image.sprite = framed;
+                    }
                     button.image.color = BossTint;
                 }
                 teleportPanel.teleportPointButtons.Add(button);

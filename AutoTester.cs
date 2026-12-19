@@ -87,13 +87,23 @@ namespace NineSolsMemoryPractice
             }
             yield return new WaitForSecondsRealtime(2f);
 
+            if (Mode == "map")
+            {
+                yield return CheckMapLayout();
+                Plugin.Log.LogInfo("[AutoTest] ===== Done =====");
+                if (QuitWhenDone)
+                {
+                    Application.Quit();
+                }
+                yield break;
+            }
             LogSceneInventory();
             var core = SingletonBehaviour<GameCore>.Instance;
             var entries = new List<KeyValuePair<string, System.Action>>();
             if (Mode == "entries")
             {
                 SceneEntryButtons.EnsureEntries();
-                foreach (var point in SceneEntryButtons.EntryPoints.OrderBy(p => p.sceneName).ThenBy(p => p.name).ToList())
+                foreach (var point in SceneEntryButtons.EntryPoints.Where(p => MatchesFilter(p.name, p.sceneName)).OrderBy(p => p.sceneName).ThenBy(p => p.name).ToList())
                 {
                     entries.Add(new KeyValuePair<string, System.Action>(
                         $"{point.name} ({point.sceneName})", () => core.TeleportToSavePoint(point)));
@@ -270,6 +280,224 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// "map" mode: opens the teleport map as the save point menu does, logs the on-screen distance between
+        /// every two icons closer than twice an icon's size, and takes a screenshot with each such icon selected
+        /// (BepInEx/mapshots).
+        /// </summary>
+        private IEnumerator CheckMapLayout()
+        {
+            // As a player does: open the hub save point's menu, then pick the teleport map
+            var savePoint = FindObjectOfType<SavePoint>();
+            if (savePoint == null)
+            {
+                Plugin.Log.LogError("[Map] No save point in the hub");
+                yield break;
+            }
+            Plugin.Log.LogInfo($"[Map] Opening the menu of {savePoint.name}");
+            // Sit at it as the interaction does; the menu shows once the sitting animation (or the hub's
+            // horn cutscene) is over
+            savePoint.SaveSpawnPosition();
+            yield return new WaitForSecondsRealtime(10f);
+            Plugin.Log.LogInfo("[Map] Picking the teleport map");
+            SingletonBehaviour<GameCore>.Instance.savePanelUiController.TeleportButton.onSubmit.Invoke();
+            TeleportUIPanelController panel = null;
+            for (float t = 0f; t < 8f && panel == null; t += 0.5f)
+            {
+                yield return new WaitForSecondsRealtime(0.5f);
+                if (t == 3f)
+                {
+                    // The button ignores the submit while UI input is off; open the menu as it would
+                    Plugin.Log.LogInfo("[Map] Opening the teleport menu directly");
+                    SingletonBehaviour<UIManager>.Instance.ShowMenu(PlayerInfoPanelType.TeleportPanel);
+                }
+                panel = Resources.FindObjectsOfTypeAll<TeleportUIPanelController>()
+                    .FirstOrDefault(p => p.name == "TeleportPanel Tab" && p.gameObject.scene.IsValid() && p.gameObject.activeInHierarchy);
+            }
+            if (panel == null)
+            {
+                Plugin.Log.LogError("[Map] Teleport panel not shown: "
+                    + string.Join(", ", Resources.FindObjectsOfTypeAll<TeleportUIPanelController>().Where(p => p.gameObject.scene.IsValid())
+                        .Select(p => $"{p.name} active={p.gameObject.activeInHierarchy}")));
+                yield break;
+            }
+            yield return new WaitForSecondsRealtime(2f);
+            var canvas = panel.GetComponentInParent<Canvas>().rootCanvas;
+            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            var buttons = panel.teleportPointButtons.Where(b => b != null && b.gameObject.activeInHierarchy).ToList();
+            var corners = new Vector3[4];
+            Vector2 Screen(Vector3 world) => RectTransformUtility.WorldToScreenPoint(cam, world);
+            ((RectTransform)buttons[0].transform).GetWorldCorners(corners);
+            float size = Vector2.Distance(Screen(corners[0]), Screen(corners[2])) / Mathf.Sqrt(2f);
+            Plugin.Log.LogInfo($"[Map] {buttons.Count} icons, icon size {size:F0}px, screen {UnityEngine.Screen.width}x{UnityEngine.Screen.height}");
+            foreach (var g in buttons.GroupBy(b => (b.name.Split('_')[0], b.image != null && b.image.sprite != null ? b.image.sprite.name : "-")))
+            {
+                Plugin.Log.LogInfo($"[Map] icons {g.Key.Item1}: sprite {g.Key.Item2} x{g.Count()}");
+            }
+            var pos = buttons.Select(b => Screen(b.transform.position)).ToList();
+            var close = new HashSet<int>();
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                for (int j = i + 1; j < buttons.Count; j++)
+                {
+                    float d = Vector2.Distance(pos[i], pos[j]);
+                    if (d < size * 2f)
+                    {
+                        close.Add(i);
+                        close.Add(j);
+                        Plugin.Log.LogInfo($"[Map] close {d:F0}px ({d / size:F2} icons): {Label(buttons[i])} | {Label(buttons[j])}");
+                    }
+                }
+            }
+            string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots");
+            System.IO.Directory.CreateDirectory(dir);
+            ExportMapSprites(System.IO.Path.Combine(dir, "sprites"));
+            foreach (int i in close.OrderBy(i => i))
+            {
+                buttons[i].GetComponent<UnityEngine.UI.Selectable>()?.Select();
+                panel.FocusOn((RectTransform)buttons[i].transform, 0f);
+                yield return new WaitForSecondsRealtime(0.8f);
+                string file = System.IO.Path.Combine(dir, $"{i:D3}_{buttons[i].name}.png");
+                ScreenCapture.CaptureScreenshot(file);
+                Plugin.Log.LogInfo($"[Map] shot {file}: {Label(buttons[i])}");
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+        }
+
+        /// <summary>
+        /// Saves every map symbol sprite used by the teleport and map panels as a PNG (BepInEx/mapshots/sprites),
+        /// to pick an icon for the entries. Atlas textures are not readable, so each sprite is copied through a
+        /// render texture.
+        /// </summary>
+        private static void ExportMapSprites(string dir)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            var sprites = Resources.FindObjectsOfTypeAll<UnityEngine.UI.Image>()
+                .Where(i => i.sprite != null && i.gameObject.scene.IsValid())
+                .Select(i => i.sprite)
+                .Where(sp => sp.name.StartsWith("Map_MapSymbols") || sp.name.StartsWith("Map_Icons") || sp.name.StartsWith("Map_icon"))
+                .GroupBy(sp => sp.name).Select(g => g.First()).ToList();
+            foreach (var sprite in sprites)
+            {
+                var tex = sprite.texture;
+                var rt = RenderTexture.GetTemporary(tex.width, tex.height, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(tex, rt);
+                var previous = RenderTexture.active;
+                RenderTexture.active = rt;
+                var r = sprite.textureRect;
+                var copy = new Texture2D((int)r.width, (int)r.height, TextureFormat.RGBA32, false);
+                copy.ReadPixels(new Rect(r.x, r.y, r.width, r.height), 0, 0);
+                copy.Apply();
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(rt);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, sprite.name + ".png"), ImageConversion.EncodeToPNG(copy));
+                Object.Destroy(copy);
+            }
+            Plugin.Log.LogInfo($"[Map] Exported {sprites.Count} map sprites to {dir}");
+        }
+
+        /// <summary>
+        /// What a scene holds, to pick its map icon: enemy levels with names, and counts of components whose
+        /// type names suggest chests, pickups or things to interact with.
+        /// </summary>
+        /// <summary>
+        /// Moves the player next to each Boss or MiniBoss level monster in turn and saves a screenshot
+        /// (BepInEx/mapshots/monsters), to see what those monsters are.
+        /// </summary>
+        private static IEnumerator ShootBosses(string scene, List<MonsterBase> monsters)
+        {
+            string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "monsters");
+            System.IO.Directory.CreateDirectory(dir);
+            int n = 0;
+            foreach (var m in monsters.Where(m => m != null && m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.MiniBoss))
+            {
+                Vector3 pos = m.transform.position;
+                Player.i.transform.position = pos + new Vector3(-120f, 0f, 0f);
+                yield return new WaitForSecondsRealtime(2f);
+                string file = System.IO.Path.Combine(dir, $"{scene}_{n++:D2}.png");
+                ScreenCapture.CaptureScreenshot(file);
+                Plugin.Log.LogInfo($"[Shot] {file}: {m.name} active={m.gameObject.activeInHierarchy} dead={m.IsDead()} at ({pos.x:F0},{pos.y:F0}) now ({m.transform.position.x:F0},{m.transform.position.y:F0})");
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+        }
+
+        private static void LogSceneContent(string scene, List<MonsterBase> monsters)
+        {
+            string levels = string.Join(", ", monsters.GroupBy(m => m.monsterStat != null ? m.monsterStat.monsterLevel.ToString() : "?")
+                .Select(g => $"{g.Key}={g.Count()}"));
+            string bosses = string.Join(", ", monsters.Where(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.MiniBoss)
+                .Select(m => $"{m.monsterStat.monsterLevel} {m.name} [{m.monsterStat.Title}] @({m.transform.position.x:F0},{m.transform.position.y:F0})").Distinct());
+            var keys = new[] { "Interact", "Chest", "Crate", "Loot", "Pickup", "PickItem", "Item", "Npc", "NPC", "Dialogue", "Collect" };
+            string things = string.Join(", ", Object.FindObjectsOfType<MonoBehaviour>(true)
+                .Where(c => c != null && c.gameObject.scene.name == scene && keys.Any(k => c.GetType().Name.Contains(k)))
+                .GroupBy(c => c.GetType().Name).OrderBy(g => g.Key).Select(g => $"{g.Key}={g.Count()}"));
+            var force = SingletonBehaviour<SaveManager>.Instance.forceSaveFlag;
+            // Flags are set by FSM actions and conditions; only those are searched, shallowly, within a time budget
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var c in Object.FindObjectsOfType<MonoBehaviour>(true).Where(c => c != null && c.gameObject.scene.name == scene
+                && (c.GetType().Name.EndsWith("Action") || c.GetType().Name.EndsWith("Condition"))))
+            {
+                if (watch.ElapsedMilliseconds > 3000)
+                {
+                    Plugin.Log.LogWarning($"[Content] {scene}: ForceSaveScene search stopped after 3 s");
+                    break;
+                }
+                if (References(c, force, 0, new HashSet<object>()))
+                {
+                    Plugin.Log.LogInfo($"[Content] {scene}: ForceSaveScene used by {c.GetType().Name} {PathOf(c.transform)}");
+                }
+            }
+            string named = string.Join(", ", monsters.Where(m => m.monsterStat != null && m.monsterStat.Title.Trim().Length > 0)
+                .GroupBy(m => $"{m.monsterStat.monsterLevel} {m.monsterStat.Title}").Select(g => $"{g.Key} x{g.Count()} @({g.First().transform.position.x:F0},{g.First().transform.position.y:F0})"));
+            Plugin.Log.LogInfo($"[Named] {scene}: {named}");
+            Plugin.Log.LogInfo($"[Content] {scene}: monsters {levels}" + (bosses.Length > 0 ? $" (mini boss/boss: {bosses})" : "") + $" | {things}");
+        }
+
+        private static bool References(object obj, object target, int depth, HashSet<object> seen)
+        {
+            if (obj == null || depth > 2 || (!(obj is UnityEngine.Object) && !seen.Add(obj)) )
+            {
+                return false;
+            }
+            for (var type = obj.GetType(); type != null && type != typeof(MonoBehaviour) && type != typeof(object); type = type.BaseType)
+            {
+                foreach (var f in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    object v;
+                    try { v = f.GetValue(obj); } catch { continue; }
+                    if (v == null) continue;
+                    if (ReferenceEquals(v, target)) return true;
+                    if (v is UnityEngine.Object || v is string || f.FieldType.IsPrimitive || f.FieldType.IsEnum) continue;
+                    if (!(v is System.Collections.ICollection) && v is System.Collections.IEnumerable)
+                    {
+                        continue;
+                    }
+                    if (v is System.Collections.ICollection list)
+                    {
+                        int n = 0;
+                        foreach (var item in list)
+                        {
+                            if (++n > 50) break;
+                            if (ReferenceEquals(item, target) || (item != null && !(item is UnityEngine.Object) && References(item, target, depth + 1, seen))) return true;
+                        }
+                        continue;
+                    }
+                    if (!f.FieldType.IsValueType && References(v, target, depth + 1, seen)) return true;
+                }
+            }
+            return false;
+        }
+
+        private static string PathOf(Transform t)
+        {
+            string path = t.name;
+            for (var p = t.parent; p != null; p = p.parent) path = p.name + "/" + path;
+            return path;
+        }
+
+        private static string Label(TeleportPointButton b) => $"{b.name} \"{b.teleportPoint?.Title}\"";
+
         private IEnumerator TestEntry(string label, System.Action start)
         {
             var core = SingletonBehaviour<GameCore>.Instance;
@@ -344,6 +572,11 @@ namespace NineSolsMemoryPractice
             // nothing to fight
             var monsters = Object.FindObjectsOfType<MonsterBase>(true).Where(m => m.gameObject.scene.name == scene).ToList();
             steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
+            LogSceneContent(scene, monsters);
+            if (Mode == "scenes" && Filter.Length > 0)
+            {
+                yield return ShootBosses(scene, monsters);
+            }
             if (actionFor >= StableActionSeconds)
             {
                 string result = StuckCutsceneFallback.StepsTaken.Contains("3") ? "HUB"

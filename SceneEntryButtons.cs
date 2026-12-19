@@ -25,6 +25,12 @@ namespace NineSolsMemoryPractice
         private static readonly Color EntryTint = new Color(0.45f, 0.85f, 1f, 1f);
 
         /// <summary>
+        /// Distance between icons placed side by side, in icon widths: icons that touch cannot be told apart by
+        /// the cursor or reached with the direction keys.
+        /// </summary>
+        internal const float IconGap = 1.5f;
+
+        /// <summary>
         /// Part names (local, English) for entries that share their area's name with another entry, taken from
         /// the scene names; "Side n" is the scene's SG number.
         /// </summary>
@@ -50,14 +56,26 @@ namespace NineSolsMemoryPractice
         };
 
         /// <summary>
-        /// Entries whose scene has no enemies (auto test 2026-12-19, inactive ones counted): drawn as a smaller
-        /// diamond and named as such, so they stand apart from the ones with something to fight.
+        /// Entries whose scene has no enemies (auto test 2026-12-19, inactive ones counted): drawn with the
+        /// magnifier symbol (the map's "something to look at") and named as such, since Battle Memories is
+        /// mostly played for the fights.
         /// </summary>
         private static readonly HashSet<string> NoEnemyScenes = new HashSet<string>
         {
             "A10_SG5_LearZone", "A10_SG6_SisterMemory", "A2_SG1_ReactorControlRoom", "A3_SG2", "A3_SG4",
             "A4_S6_DaoBase_Final", "A4_SG1", "A4_SG4", "A4_SG6_Fifth_Container", "A5_S4b_HerbRoom_Remake",
             "A5_S4d_PoisonRoom", "A9_SG1", "A9_SG2_SisterMemory",
+        };
+
+        /// <summary>
+        /// Entries whose scene has a mini boss (auto test 2026-12-20, MonsterLevel.MiniBoss): drawn with the
+        /// map's mini boss symbol.
+        /// </summary>
+        private static readonly HashSet<string> MiniBossScenes = new HashSet<string>
+        {
+            // AG_SG1 has a MiniBoss level Double_Axe_Fat, but it has no name and is not on the wiki's mini boss
+            // list (likely the Axe Guard Officer, a regular enemy there), so it keeps the default icon
+            "A0_S9_AltarReturned", "A11_SG1_ShinTenRoom",
         };
 
         /// <summary>
@@ -178,6 +196,78 @@ namespace NineSolsMemoryPractice
                     EnsureEntries(__instance);
                 }
             }
+
+            // After every prefix, so the merged boss buttons (BossButtonMerge) are on the map too
+            private static void Postfix(TeleportUIPanelController __instance)
+            {
+                if (__instance.name == TeleportPanelName && TeleportTabUnlock.InMemoryMode && !_spread && Clones.Count > 0)
+                {
+                    _spread = true;
+                    Spread(__instance);
+                }
+            }
+        }
+
+        private static bool _spread;
+
+        /// <summary>
+        /// Colours every layer of an icon: the button's own image is only its backing, the symbol on it is a
+        /// child image. The "player is here" face keeps its colours.
+        /// </summary>
+        private static void Tint(TeleportPointButton button, Color color)
+        {
+            foreach (var image in button.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+            {
+                if (button.catFaceImage == null || !image.transform.IsChildOf(button.catFaceImage.transform))
+                {
+                    image.color = color;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves the added entries off any icon closer than <see cref="IconGap"/> icon widths (measured
+        /// 2026-12-20: several sat within a quarter icon of a save point or a boss, so the cursor could hardly
+        /// pick one of them). Each entry, in placement order, takes the nearest free spot on rings of one and two
+        /// gaps around where it was placed; the game's own and the boss icons stay where they are.
+        /// </summary>
+        private static void Spread(TeleportUIPanelController panel)
+        {
+            var content = panel.scrollRect.content;
+            var all = panel.GetComponentsInChildren<TeleportPointButton>(true).Where(b => b.gameObject.activeSelf).ToList();
+            if (all.Count == 0)
+            {
+                return;
+            }
+            float size = Mathf.Max(((RectTransform)all[0].transform).rect.width, 30f);
+            Vector2 InContent(Component c) => content.InverseTransformPoint(c.transform.position);
+            var cloneSet = new HashSet<GameObject>(Clones);
+            var taken = all.Where(b => !cloneSet.Contains(b.gameObject)).Select(b => InContent(b)).ToList();
+            var directions = new[]
+            {
+                Vector2.right, Vector2.down, Vector2.left, Vector2.up,
+                new Vector2(1f, -1f).normalized, new Vector2(-1f, -1f).normalized,
+                new Vector2(-1f, 1f).normalized, new Vector2(1f, 1f).normalized,
+            };
+            int moved = 0;
+            foreach (var clone in Clones.Where(c => c != null && c.activeSelf))
+            {
+                Vector2 at = InContent(clone.transform);
+                bool Free(Vector2 p) => taken.All(t => Vector2.Distance(t, p) >= size * IconGap * 0.95f);
+                if (!Free(at))
+                {
+                    var spot = new[] { 1f, 2f }.SelectMany(r => directions.Select(d => at + d * size * IconGap * r)).FirstOrDefault(Free);
+                    if (spot != default)
+                    {
+                        Plugin.Log.LogInfo($"[Entries] {clone.name}: moved {(spot - at).magnitude / size:F1} icons off an icon");
+                        clone.transform.position = content.TransformPoint(spot);
+                        at = spot;
+                        moved++;
+                    }
+                }
+                taken.Add(at);
+            }
+            Plugin.Log.LogInfo($"[Entries] Spread: moved {moved} entries, icon size {size:F0}");
         }
 
         [HarmonyPatch(typeof(TeleportUIPanelController), "UpdateView")]
@@ -254,10 +344,6 @@ namespace NineSolsMemoryPractice
                     {
                         __result += cjk ? "・" + part[0] : " - " + part[1];
                     }
-                    if (NoEnemyScenes.Contains(scene))
-                    {
-                        __result += cjk ? " (無敵人)" : " (No enemies)";
-                    }
                 }
                 else if (VariantPoints.TryGetValue(__instance, out var variant))
                 {
@@ -294,6 +380,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            _spread = false;
             Traverse.Create(panel).Method("Init").GetValue();
             var template = panel.teleportPointButtons.FirstOrDefault(b =>
                 b != null && b.teleportPoint != null && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix));
@@ -346,20 +433,22 @@ namespace NineSolsMemoryPractice
                 button.teleportPoint = point;
                 button.bindingUIPanel = panel;
                 AutoAttributeManager.AutoReferenceAllChildren(clone);
-                if (button.image != null)
+                string symbol = NoEnemyScenes.Contains(scene) ? "Map_Icons_1" : MiniBossScenes.Contains(scene) ? "Map_Icons_2" : null;
+                var framed = symbol != null && button.image != null ? MapIcons.Framed(button.image.sprite, symbol) : null;
+                if (framed != null)
                 {
-                    button.image.color = EntryTint;
-                    if (NoEnemyScenes.Contains(scene))
-                    {
-                        button.image.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                        button.image.transform.localScale *= 0.75f;
-                    }
+                    button.image.sprite = framed;
+                    Tint(button, MiniBossScenes.Contains(scene) ? BossButtonMerge.BossTint : Color.white);
+                }
+                else
+                {
+                    Tint(button, EntryTint);
                 }
                 if (after != null)
                 {
                     var afterRect = (RectTransform)after.transform;
                     ((RectTransform)clone.transform).anchoredPosition =
-                        afterRect.anchoredPosition + new Vector2(Mathf.Max(afterRect.rect.width, 30f), 0f);
+                        afterRect.anchoredPosition + new Vector2(Mathf.Max(afterRect.rect.width, 30f) * IconGap, 0f);
                 }
                 else
                 {
@@ -405,13 +494,10 @@ namespace NineSolsMemoryPractice
                 button.teleportPoint = point;
                 button.bindingUIPanel = panel;
                 AutoAttributeManager.AutoReferenceAllChildren(clone);
-                if (button.image != null)
-                {
-                    button.image.color = VariantTint;
-                }
+                Tint(button, VariantTint);
                 var sourceRect = (RectTransform)source.transform;
                 ((RectTransform)clone.transform).anchoredPosition =
-                    sourceRect.anchoredPosition + new Vector2(Mathf.Max(sourceRect.rect.width, 30f), 0f);
+                    sourceRect.anchoredPosition + new Vector2(Mathf.Max(sourceRect.rect.width, 30f) * IconGap, 0f);
                 Plugin.Log.LogInfo($"[Entries] {variant.Scene} {variant.Name}: \"{point.Title}\" from {source.teleportPoint.name} "
                     + $"at {((RectTransform)clone.transform).anchoredPosition}");
                 panel.teleportPointButtons.Add(button);

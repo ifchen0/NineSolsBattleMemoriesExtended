@@ -8,7 +8,8 @@ Nine Sols - Memory Practice {VERSION}
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上（紅色圖示），選了就直接進入 boss 戰，打完回到起點。
   原本的「交戰」入口已併入神遊，所以會隱藏。
 - 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
-  沒有敵人的區域是較小的菱形圖示，名稱後面標示「(無敵人)」。
+  有小 boss 的區域顯示紅色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。
+  沒有敵人的區域顯示放大鏡。
 - 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用。
 - 四季閣以最終決戰前的和平狀態進入。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
@@ -62,8 +63,9 @@ Features
   starts the boss fight and returns you to the start afterwards. The original boss
   challenge entry is hidden, as it is merged into the map.
 - Side areas without a save point get their own blue icons; areas that share a name
-  get a part name. Areas without enemies use a smaller diamond icon and end with
-  "(No enemies)".
+  get a part name. Areas with a mini boss show the mini boss symbol in red (on the
+  save point nearest the mini boss where the area has save points); areas without
+  enemies show a magnifier.
 - The map, inventory and encyclopedia tabs of the pause menu work in Battle Memories.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
   battle.
