@@ -12,7 +12,9 @@ namespace NineSolsMemoryPractice
     ///    flags in the Battle Memories save, which only lets the tab open at the YiBase save point.
     /// Both are overridden only for conditions directly under that tab and only in memory mode.
     /// The map, inventory and encyclopedia tabs carry the same inverted IsBattleMemoryChallengeCondition
-    /// (next to "not sitting at a save point", which is kept); it is overridden for them as well.
+    /// next to "not sitting at a save point". In memory mode the first is overridden for all three, the second
+    /// for the inventory and encyclopedia only, so those two open from the save point menu too (the original
+    /// game hides them there); the map stays out of it, as the teleport tab shows the same map.
     /// Other uses of these condition types (e.g. the Boss Challenge tab) are left unchanged.
     /// The teleport panel itself already unlocks all of its points in memory mode (TeleportUIPanelController.UpdateView).
     /// </summary>
@@ -25,6 +27,13 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static readonly System.Collections.Generic.HashSet<string> MenuTabNames =
             new System.Collections.Generic.HashSet<string> { "MapTab", "Inventory Tab", "Encyclopedia TabItem" };
+
+        /// <summary>
+        /// Of those, the tabs also shown in the save point menu; the map is left out, as the teleport tab there
+        /// already shows it.
+        /// </summary>
+        private static readonly System.Collections.Generic.HashSet<string> SavePointTabNames =
+            new System.Collections.Generic.HashSet<string> { "Inventory Tab", "Encyclopedia TabItem" };
 
         /// <summary>
         /// True for conditions directly under the teleport tab, or directly under the save point menu's
@@ -65,6 +74,20 @@ namespace NineSolsMemoryPractice
             {
                 // The tabs use this condition inverted, so report "not in memory mode"
                 if (__result && (IsOnTeleportTab(__instance) || IsOnMenuTab(__instance)))
+                {
+                    __result = false;
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(PlayerSitAtSavePointCondition), "isValid", MethodType.Getter)]
+        private static class SitAtSavePointPatch
+        {
+            private static void Postfix(PlayerSitAtSavePointCondition __instance, ref bool __result)
+            {
+                // The tabs use this condition inverted, so report "not sitting" to show them at save points too
+                var parent = __instance.transform.parent;
+                if (__result && InMemoryMode && parent != null && SavePointTabNames.Contains(parent.name))
                 {
                     __result = false;
                 }

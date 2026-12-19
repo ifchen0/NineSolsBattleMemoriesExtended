@@ -6,6 +6,7 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// Battle Memories practice: opens the regular teleport map in the save point menu during
     /// Battle Memories with the boss challenge points, side area entries and story-state entries merged into it.
+    /// Boss rooms can also be entered on foot from the neighbouring areas.
     /// Story cutscenes and dialogues are left to the game; players skip them with the game's own skip.
     /// Everything only applies in the game's own memory mode, which starts from the built-in data with every
     /// save blocked, so no save slot is ever written.
@@ -26,6 +27,7 @@ namespace NineSolsMemoryPractice
             Instance = this;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
             gameObject.AddComponent<StuckCutsceneFallback>();
+            gameObject.AddComponent<BossRoomAccess>();
             MemoryStateReset.Init();
             if (Config.Bind("Debug", "FlagScan", false,
                 "Log every game flag that each loaded scene refers to, with its current value").Value)

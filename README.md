@@ -13,9 +13,10 @@ An unofficial mod for Nine Sols that turns **Battle Memories** into a practice m
 Map
 - In Battle Memories, the save point menu gets the regular teleport map, so every save point can be reached for practice.
 - Battle Memories boss challenges are shown on the same map as gold icons. Picking one starts the boss fight and returns you to the start afterwards. The original boss challenge entry is hidden, since it is merged into the map.
+- The Battle Memories doors of boss rooms are removed, so boss rooms can also be entered on foot.
 - Side areas without a save point get their own blue icons. Areas that share a name are told apart by a part name (e.g. "Section A").
 - Areas with a mini boss show the mini boss symbol in gold; in areas with save points, the save point nearest the mini boss shows it. Areas without enemies show a magnifier.
-- The map, inventory and encyclopedia tabs of the pause menu are available in Battle Memories. The encyclopedia has every entry unlocked.
+- The map, inventory and encyclopedia tabs are available in Battle Memories, in the pause menu; the inventory and encyclopedia also in the save point menu. The encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 
 Story states
@@ -65,9 +66,10 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 地圖
 - 「交戰回憶」模式中，存檔點選單會出現「神遊」，可以傳送到所有存檔點，用來練習任何區域。
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上，以金黃色圖示標示。選了就直接進入 boss 戰，打完回到起點。原本的「交戰」入口已併入神遊，所以會隱藏。
+- 移除 boss 房的交戰回憶門，也可以走進 boss 房。
 - 沒有存檔點的支線區域，地圖上另有藍色圖示可以直接進入。名稱相同的區域，會在後面加上分區名稱（例如「A 區」）。
 - 有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。沒有敵人的區域顯示放大鏡。
-- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用，圖鑑全部解開。
+- 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
 
 劇情狀態

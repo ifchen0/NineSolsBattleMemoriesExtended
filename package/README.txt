@@ -7,10 +7,11 @@ Nine Sols - Memory Practice {VERSION}
 - 「交戰回憶」模式中，存檔點選單會出現「神遊」，可以傳送到所有存檔點，用來練習任何區域。
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上（金黃色圖示），選了就直接進入 boss 戰，打完回到起點。
   原本的「交戰」入口已併入神遊，所以會隱藏。
+- 移除 boss 房的交戰回憶門，也可以走進 boss 房。
 - 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
   有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。
   沒有敵人的區域顯示放大鏡。
-- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用，圖鑑全部解開。
+- 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
 - 四季閣以最終決戰前的和平狀態進入。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
@@ -63,11 +64,14 @@ Features
 - Battle Memories boss challenges are shown on the same map (gold icons); picking one
   starts the boss fight and returns you to the start afterwards. The original boss
   challenge entry is hidden, as it is merged into the map.
+- The Battle Memories doors of boss rooms are removed, so boss rooms can also be
+  entered on foot.
 - Side areas without a save point get their own blue icons; areas that share a name
   get a part name. Areas with a mini boss show the mini boss symbol in gold (on the
   save point nearest the mini boss where the area has save points); areas without
   enemies show a magnifier.
-- The map, inventory and encyclopedia tabs of the pause menu work in Battle Memories;
+- The map, inventory and encyclopedia tabs work in Battle Memories (the inventory and
+  encyclopedia also in the save point menu);
   the encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final

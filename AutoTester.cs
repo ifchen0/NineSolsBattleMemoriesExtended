@@ -459,6 +459,34 @@ namespace NineSolsMemoryPractice
                 ScreenCapture.CaptureScreenshot(file);
                 Plugin.Log.LogInfo($"[Shot] {file}: {m.name} active={m.gameObject.activeInHierarchy} dead={m.IsDead()} at ({pos.x:F0},{pos.y:F0}) now ({m.transform.position.x:F0},{m.transform.position.y:F0})");
                 yield return new WaitForSecondsRealtime(0.5f);
+                LogBossDoors(scene, "near boss +2s");
+                yield return new WaitForSecondsRealtime(10f);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{scene}_{n - 1:D2}_later.png"));
+                Plugin.Log.LogInfo($"[Shot] +12s: {m.name} active={m.gameObject.activeInHierarchy} dead={m.IsDead()} player ({Player.i.transform.position.x:F0},{Player.i.transform.position.y:F0})");
+                LogBossDoors(scene, "near boss +12s");
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+        }
+
+        /// <summary>
+        /// Logs the door objects of a boss room (boss fight doors and Battle Memories challenge doors) with their
+        /// active state and the clip their animators play, to see which doors the fight closes.
+        /// </summary>
+        private static void LogBossDoors(string scene, string label)
+        {
+            foreach (var t in Object.FindObjectsOfType<Transform>(true).Where(t => t.gameObject.scene.name == scene
+                && (t.name.Contains("BossDoor") || t.name.Contains("BlastDoor") || t.name.Contains("Door6x"))
+                && (t.parent == null || !(t.parent.name.Contains("BossDoor") || t.parent.name.Contains("BlastDoor") || t.parent.name.Contains("Door6x")))))
+            {
+                string path = t.name;
+                for (var p = t.parent; p != null; p = p.parent)
+                {
+                    path = p.name + "/" + path;
+                }
+                string anims = string.Join(", ", t.GetComponentsInChildren<Animator>(true).Where(a => a.isActiveAndEnabled && a.runtimeAnimatorController != null)
+                    .Select(a => a.name + ":" + string.Join("+", a.GetCurrentAnimatorClipInfo(0).Select(c => c.clip.name))));
+                string comps = string.Join(",", t.GetComponents<Component>().Select(c => c.GetType().Name));
+                Plugin.Log.LogInfo($"[Doors2] {label} {path} self={t.gameObject.activeSelf} inHierarchy={t.gameObject.activeInHierarchy} x={t.position.x:F0} comps={comps} anim={anims}");
             }
         }
 
@@ -491,6 +519,30 @@ namespace NineSolsMemoryPractice
             string named = string.Join(", ", monsters.Where(m => m.monsterStat != null && m.monsterStat.Title.Trim().Length > 0)
                 .GroupBy(m => $"{m.monsterStat.monsterLevel} {m.monsterStat.Title}").Select(g => $"{g.Key} x{g.Count()} @({g.First().transform.position.x:F0},{g.First().transform.position.y:F0})"));
             Plugin.Log.LogInfo($"[Named] {scene}: {named}");
+            foreach (var door in Object.FindObjectsOfType<Collider2D>(true).Where(c => c.gameObject.scene.name == scene && c.name == "DoorCollider"))
+            {
+                string path = door.name;
+                for (var p = door.transform.parent; p != null; p = p.parent)
+                {
+                    path = p.name + "/" + path;
+                }
+                Plugin.Log.LogInfo($"[DoorState] {path} active={door.gameObject.activeInHierarchy} enabled={door.enabled} at ({door.bounds.center.x:F0},{door.bounds.center.y:F0})");
+            }
+            foreach (var t in Object.FindObjectsOfType<Transform>(true).Where(t => t.gameObject.scene.name == scene
+                && (t.name.Contains("MemoryChallenge") || t.name.Contains("VR"))))
+            {
+                foreach (var c in t.GetComponentsInChildren<Collider2D>(true).Where(c => !c.isTrigger))
+                {
+                    string path = c.name;
+                    for (var p = c.transform.parent; p != null && p != t.parent; p = p.parent)
+                    {
+                        path = p.name + "/" + path;
+                    }
+                    Plugin.Log.LogInfo($"[DoorState] VR collider {path} active={c.gameObject.activeInHierarchy} enabled={c.enabled} at ({c.bounds.center.x:F0},{c.bounds.center.y:F0}) size ({c.bounds.size.x:F0},{c.bounds.size.y:F0})");
+                }
+            }
+            LogBossDoors(scene, "arrival");
+            Plugin.Log.LogInfo($"[DoorState] player at ({Player.i.transform.position.x:F0},{Player.i.transform.position.y:F0})");
             Plugin.Log.LogInfo($"[Content] {scene}: monsters {levels}" + (bosses.Length > 0 ? $" (mini boss/boss: {bosses})" : "") + $" | {things}");
         }
 
@@ -614,7 +666,14 @@ namespace NineSolsMemoryPractice
             var monsters = Object.FindObjectsOfType<MonsterBase>(true).Where(m => m.gameObject.scene.name == scene).ToList();
             steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
             LogSceneContent(scene, monsters);
-            if (Mode == "scenes" && Filter.Length > 0)
+            if (Mode == "points" && Filter.Length > 0)
+            {
+                string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "arrival");
+                System.IO.Directory.CreateDirectory(dir);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, scene + ".png"));
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+            if (Filter.Length > 0)
             {
                 yield return ShootBosses(scene, monsters);
             }
