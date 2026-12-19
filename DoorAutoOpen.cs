@@ -18,14 +18,16 @@ namespace NineSolsMemoryPractice
     ///  - exits that an FSM switched off are switched on, unless they belong to a cutscene, another exit is
     ///    already open at the same place (exits that swap with the story), or the object switched off holds
     ///    more than that exit (a whole story phase);
-    ///  - switches still red (not used yet): hack and interact panels (HoloPanel FSMs, red while in a Hackable_ or
-    ///    Interactable_ state, sent to their success state), control panel buttons (FooButton) and one-time drone
+    ///  - switches still red (not used yet): interact panels (HoloPanel FSMs, red while in an Interactable_
+    ///    state, sent to their success state), control panel buttons (FooButton) and one-time drone
     ///    scan points of mechanisms are triggered as if the player had
     ///    used them, and the game's own events open the door, let down the rope, etc. Their switch is often on
     ///    one side only, which makes routes one-way; the player could use them anyway, so no route appears that
-    ///    the level does not have. Toggles (DroneHackSwitch, repeatable scans) and boss, cutscene, save point and
-    ///    teleport objects are left alone. Ropes driven by a switch are also let down directly, as a panel's
-    ///    event does not always reach them.
+    ///    the level does not have. Hack panels (with a mini game) are left to the player, as what they drive
+    ///    waits for the mini game's completion. Toggles (DroneHackSwitch, repeatable scans) and boss, cutscene,
+    ///    save point and teleport objects are left alone. Ropes driven by a switch are also let down directly,
+    ///    as a panel's event does not always reach them. Breakable walls (often breakable from one side only)
+    ///    are broken the same way.
     /// Doors with no switch that are only an animator and a collider (A0_S10's shelter BlastDoor4x6) are left
     /// shut on purpose: opening them let the player walk into A0_S9 from a side the level does not expect,
     /// which killed them.
@@ -44,7 +46,6 @@ namespace NineSolsMemoryPractice
         private const string LockedState = "[State] Locked";
         private const string HackableStates = "[State] Hackable_";
         private const string InteractableStates = "[State] Interactable_";
-        private const string HackedState = "[State] Play Hacking Success Animation";
         private const string InteractedState = "[State] Interacting";
         private const string UnlockingState = "[State] Unlocking";
         private const string ActivableState = "[State] Activable";
@@ -147,36 +148,6 @@ namespace NineSolsMemoryPractice
                 var ropes = root.GetComponentsInChildren<ClimbableLineController>(true).Select(r => $"{r.name}:{RopeState(r)}");
                 Plugin.Log.LogInfo($"[AfterUse] +{wait}s {root.name} @({root.position.x:F0},{root.position.y:F0}) fsm[{string.Join(", ", fsms)}] "
                     + $"door[{string.Join(", ", colliders)}] rope[{string.Join(", ", ropes)}]");
-            }
-        }
-
-        /// <summary>
-        /// Door FSMs of the mechanism a switch belongs to that are still "[State] Closed" are sent to
-        /// "[State] Opening". Their own events are not sent: besides the hack's "FooGameComplete" (a global event)
-        /// they include fight-end events, which other FSMs listen to as well.
-        /// </summary>
-        private static void OpenDoorsOf(Transform t)
-        {
-            var root = t;
-            while (root != null && !root.name.StartsWith("[Mech]"))
-            {
-                root = root.parent;
-            }
-            if (root == null)
-            {
-                return;
-            }
-            foreach (var owner in root.GetComponentsInChildren<StateMachineOwner>(true))
-            {
-                var states = owner.FsmContext != null ? owner.FsmContext.GetAllStates() : null;
-                var closed = states?.FirstOrDefault(x => x != null && x.name == "[State] Closed");
-                var opening = states?.FirstOrDefault(x => x != null && x.name == "[State] Opening");
-                if (closed == null || opening == null || !closed.IsCurrentPlaying)
-                {
-                    continue;
-                }
-                owner.FsmContext.ChangeState(opening);
-                Plugin.Log.LogInfo($"[AutoOpen] Opened door FSM {Path(owner.transform)}");
             }
         }
 
@@ -411,8 +382,10 @@ namespace NineSolsMemoryPractice
                     Use = () => button.activeInteraction.OnInteractionEvent.Invoke(),
                 });
             }
-            // Hack / interact panels (HoloPanel_FSM_Hack, HoloPanel_FSM_Interact) of doors, ropes and the like: red
-            // while in a Hackable_ / Interactable_ state; their success state sets the flag the door or rope follows
+            // Interact panels (HoloPanel_FSM_Interact) of doors, ropes and the like: red while in an Interactable_
+            // state; their success state sets the flag the door or rope follows. Hack panels (Hackable_ states) are
+            // left to the player: what they drive waits for the hack mini game's own completion, which skipping the
+            // game never sends (A4_S2's RightFrogPuzzle crates stayed Idle after an auto hack, 2026-12-19)
             foreach (var owner in all.OfType<StateMachineOwner>().Where(o => o.name.StartsWith("HoloPanel")))
             {
                 var states = owner.FsmContext != null ? owner.FsmContext.GetAllStates() : null;
@@ -420,8 +393,11 @@ namespace NineSolsMemoryPractice
                 {
                     continue;
                 }
-                var red = states.Where(x => x != null && (x.name.StartsWith(HackableStates) || x.name.StartsWith(InteractableStates))).ToList();
-                var hacked = states.FirstOrDefault(x => x != null && x.name == HackedState);
+                if (states.Any(x => x != null && x.name.StartsWith(HackableStates)))
+                {
+                    continue;
+                }
+                var red = states.Where(x => x != null && x.name.StartsWith(InteractableStates)).ToList();
                 var interacted = states.FirstOrDefault(x => x != null && x.name == InteractedState);
                 if (red.Count == 0)
                 {
@@ -436,14 +412,14 @@ namespace NineSolsMemoryPractice
                     Use = () =>
                     {
                         var current = red.First(x => x.IsCurrentPlaying);
-                        var success = current.name.StartsWith(HackableStates) ? hacked : interacted;
+                        var success = interacted;
                         if (success == null)
                         {
                             Plugin.Log.LogWarning($"[AutoOpen] No success state for {current.name} in {Path(panel.transform)}");
                             return;
                         }
-                        // The hack's success state hands input back after the mini game; used from afar it must not
-                        // take input away instead
+                        // The success state may hand input to a cutscene state; used from afar it must not take
+                        // input away
                         foreach (var act in (success.Actions ?? new AbstractStateAction[0]).OfType<RCGFSM.Input.ChangeInputStateAction>())
                         {
                             if (act.stateType != PlayerInputStateType.Action)
@@ -469,9 +445,35 @@ namespace NineSolsMemoryPractice
                         {
                             panel.FsmContext.ChangeState(success);
                         }
-                        // A hack panel's door waits for an event of the hack mini game, which was skipped
-                        OpenDoorsOf(panel.transform);
                     },
+                });
+            }
+            // Breakable walls (A1_BreakableWall_FSM, BreakableWall_Stone_FSM): many can only be broken from one
+            // side, which makes routes one-way. Broken through their own Breaking state, which plays the break and
+            // sets their Broken flag. Walls inside another FSM (A5_S2's warden intro barricade) belong to a story
+            // sequence and are left alone.
+            foreach (var owner in all.OfType<StateMachineOwner>().Where(o => o.name.Contains("BreakableWall")))
+            {
+                var states = owner.FsmContext != null ? owner.FsmContext.GetAllStates() : null;
+                var idle = states?.FirstOrDefault(x => x != null && x.name == "[State] Idle");
+                var breaking = states?.FirstOrDefault(x => x != null && x.name == "[State] Breaking");
+                if (SkipSwitch(owner.transform) || (owner.transform.parent != null
+                    && owner.transform.parent.GetComponentInParent<StateMachineOwner>(true) != null))
+                {
+                    continue;
+                }
+                if (idle == null || breaking == null)
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Breakable wall without Idle/Breaking {Path(owner.transform)}");
+                    continue;
+                }
+                var wall = owner;
+                _switches.Add(new Switch
+                {
+                    Comp = owner,
+                    Kind = "wall",
+                    IsRed = () => idle.IsCurrentPlaying,
+                    Use = () => wall.FsmContext.ChangeState(breaking),
                 });
             }
             // Drone (Nymph) hack points of mechanisms: the drone buttons' and drone ropes' scans, and any other

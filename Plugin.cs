@@ -34,6 +34,11 @@ namespace NineSolsMemoryPractice
             DoorAutoOpen.Radius = Config.Bind("Gameplay", "AutoOpenRadius", 300f,
                 "How close the player has to be, in world units").Value;
             gameObject.AddComponent<DoorAutoOpen>();
+            if (Config.Bind("Debug", "FsmTrace", false,
+                "Log every change of the current state of every FSM in the level, with the player's position").Value)
+            {
+                gameObject.AddComponent<FsmTrace>();
+            }
             if (Config.Bind("Debug", "FlagScan", false,
                 "Log every game flag that each loaded scene refers to, with its current value").Value)
             {

@@ -77,11 +77,12 @@ Features
   encyclopedia also in the save point menu);
   the encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
-- Switches that are still unused are used for you when you come near: hack and
-  interact panels, Nymph hack points, and rolled-up ropes. Nearby locked lifts and
-  story-locked exits open too. Many switches work from one side only, so this lets
-  routes be taken in both directions. Turn it off with Gameplay.AutoOpenDoors in the
-  config file.
+- Switches that are still unused are used for you when you come near: interact
+  panels, Nymph hack points, and rolled-up ropes. Breakable walls nearby are broken,
+  and nearby locked lifts and story-locked exits open too. Many switches and walls
+  work from one side only, so this lets routes be taken in both directions. Hack
+  panels with a mini game are left for you to hack. Turn it off with
+  Gameplay.AutoOpenDoors in the config file.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
   battle.
 - The "Escape" icon next to the lab save point starts the escape right after Yi
