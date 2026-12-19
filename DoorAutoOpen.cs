@@ -13,7 +13,8 @@ namespace NineSolsMemoryPractice
     ///  - shut doors (SwitchAnimationController) are forced open; only doors shut by default that have not been
     ///    seen open during this visit, so fight locks (open by default, or open until the fight starts) and boss
     ///    doors are left alone;
-    ///  - FSMs held in "[State] Locked" (lifts) are sent to their Unlock state, or Idle;
+    ///  - FSMs held in "[State] Locked" (lifts, two-point platforms) are sent to their Unlock state, or Idle, or
+    ///    Unlocking (ElevatorPlatform FSM);
     ///  - exits that an FSM switched off are switched on, unless they belong to a cutscene, another exit is
     ///    already open at the same place (exits that swap with the story), or the object switched off holds
     ///    more than that exit (a whole story phase);
@@ -45,7 +46,7 @@ namespace NineSolsMemoryPractice
         private const string InteractableStates = "[State] Interactable_";
         private const string HackedState = "[State] Play Hacking Success Animation";
         private const string InteractedState = "[State] Interacting";
-        private static readonly string[] UnlockStates = { "[State] Unlock", "[State] Idle", "[State] UnlockedAndButtonActivated" };
+        private static readonly string[] UnlockStates = { "[State] Unlock", "[State] Idle", "[State] UnlockedAndButtonActivated", "[State] Unlocking" };
 
         private sealed class LockedFsm
         {
@@ -314,6 +315,14 @@ namespace NineSolsMemoryPractice
                 {
                     _fsms.Add(new LockedFsm { Owner = owner, Locked = locked, Unlock = unlock });
                 }
+                else
+                {
+                    // Diagnosis: a lock with no known way out
+                    Plugin.Log.LogInfo($"[AutoOpen] Locked FSM without unlock state {Path(owner.transform)}: "
+                        + string.Join(" ; ", states.Where(x => x != null).Select(x => x.name + (x.IsCurrentPlaying ? " *" : "") + " -> "
+                            + string.Join("/", (x.Transitions ?? new AbstractStateTransition[0]).Where(t => t != null && t.target != null)
+                                .Select(t => t.target.name + (t is RCGEventReceiveTransition ? "<event>" : ""))))));
+                }
             }
             foreach (var exit in all.OfType<SceneConnectionPoint>())
             {
@@ -324,9 +333,41 @@ namespace NineSolsMemoryPractice
                 }
             }
             ScanSwitches(all);
-            foreach (var w in _switches)
+            // The inventory below is for the auto test's visit (Debug.AutoOpenVisit); it is long
+            if (AutoTester.AutoOpenVisit)
             {
-                Plugin.Log.LogInfo($"[AutoOpen] Switch {w.Kind} red={w.IsRed()} active={w.Comp.gameObject.activeInHierarchy} at ({w.Comp.transform.position.x:F0},{w.Comp.transform.position.y:F0}) {Path(w.Comp.transform)}");
+                // Diagnosis: every other kind of hack point or switch, to find what a switch that is not handled is
+                string At(Component c) => $"({c.transform.position.x:F0},{c.transform.position.y:F0}) {Path(c.transform)}";
+                foreach (var sc in all.OfType<Scannable>())
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Scan repeatable={sc.Repeatable} scanned={(sc._isScanned != null ? sc.isScanned.ToString() : "?")} handled={_switches.Any(w => w.Comp == sc)} at {At(sc)}");
+                }
+                foreach (var d in all.OfType<DroneHackSwitch>())
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Drone toggle at {At(d)}");
+                }
+                foreach (var i in all.OfType<AbstractInteraction>().Where(i => !i.name.Contains("Absorb")))
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Interaction {i.GetType().Name} at {At(i)}");
+                }
+                foreach (var o in all.OfType<StateMachineOwner>().Where(o => o.name.IndexOf("platform", StringComparison.OrdinalIgnoreCase) >= 0 || o.name.Contains("Hack")))
+                {
+                    var cur = o.FsmContext?.GetAllStates()?.FirstOrDefault(x => x != null && x.IsCurrentPlaying);
+                    Plugin.Log.LogInfo($"[AutoOpen] FSM {(cur != null ? cur.name : "-")} at {At(o)}");
+                }
+                // Hack interactions are not handled (most are chests); listed to tell the ones of mechanisms apart
+                foreach (var h in all.OfType<HackInteraction>())
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Hack interaction red={h.isControlledable} active={h.gameObject.activeInHierarchy} "
+                        + $"at ({h.transform.position.x:F0},{h.transform.position.y:F0}) {Path(h.transform)} :: "
+                        + string.Join(",", h.OnInteractionEvent.GetPersistentEventCount() > 0
+                            ? Enumerable.Range(0, h.OnInteractionEvent.GetPersistentEventCount()).Select(i => $"{h.OnInteractionEvent.GetPersistentTarget(i)?.GetType().Name}.{h.OnInteractionEvent.GetPersistentMethodName(i)}")
+                            : new[] { "-" }));
+                }
+                foreach (var w in _switches)
+                {
+                    Plugin.Log.LogInfo($"[AutoOpen] Switch {w.Kind} red={w.IsRed()} active={w.Comp.gameObject.activeInHierarchy} at ({w.Comp.transform.position.x:F0},{w.Comp.transform.position.y:F0}) {Path(w.Comp.transform)}");
+                }
             }
             Plugin.Log.LogInfo($"[AutoOpen] {scene}: watching {_doors.Count} doors, {_fsms.Count} locked FSMs, {_exits.Count} FSM exits, {_switches.Count} switches");
         }
