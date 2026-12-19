@@ -52,6 +52,8 @@ namespace NineSolsMemoryPractice
                     "Appended to the source slot folder name, e.g. _BeforeNoReturnPoint").Value;
                 AutoTester.QuitWhenDone = Config.Bind("Debug", "AutoTestQuit", true,
                     "Quit the game when the auto test is done").Value;
+                DoorProbe.Enabled = Config.Bind("Debug", "DoorProbe", false,
+                    "During the auto test, log each scene's shut doors with their flag and the objects that refer to them").Value;
                 gameObject.AddComponent<AutoTester>();
             }
             Log.LogInfo($"{PluginName} {PluginVersion} loaded");

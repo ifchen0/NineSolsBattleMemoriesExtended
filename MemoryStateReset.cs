@@ -10,6 +10,7 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// Keep every Battle Memories visit starting from the same state:
     ///  - the built-in data gets the key items (<see cref="KeyItems"/>), so no door stays shut;
+    ///  - the lifts the story unlocks from the far side are unlocked (<see cref="LiftUnlockFlags"/>);
     ///  - every database entry is unlocked and read (the database only shows text);
     ///  - it also gets the talisman kill on Tianhuo monsters ("1_符爆殺死天禍"), which the story grants
     ///    before the Tiandao Research Institute; without it the flesh walls and monsters there cannot be cleared;
@@ -28,6 +29,17 @@ namespace NineSolsMemoryPractice
         /// data: the sky elevator pass and the Abandoned Mines pass. Without them some doors stay shut.
         /// </summary>
         private static readonly string[] KeyItems = { "(重要道具)13_電梯卡", "(重要道具)16_礦坑鑰匙" };
+
+        /// <summary>
+        /// Unlock flags of the lifts ("[Mech]PodLift FSM") that the story unlocks from the far side; without them
+        /// the lifts stay in their Locked state. Door probe 2026-12-19: only the lifts themselves read these flags.
+        /// The A11_S1 lifts (市內電梯IsHacked, Finished2) are left out: other FSMs read those flags too.
+        /// </summary>
+        private static readonly string[] LiftUnlockFlags =
+        {
+            "A5_S1_Local_PodLift_Unlock", "A5_S1_To_A6_S1_PodLift_UnLock", "A5_S1_To_A5_S4_Left_PodLift_Unlock",
+            "A5_S1_To_A5_S4_Right_PodLift_Unlock", "A5_S2_To_A5_S3_PodLift_Unlock", "A5_S4_To_A5_S5_PodLift_Unlock",
+        };
 
         /// <summary>
         /// Flag types that are not story state: map and teleport unlocks, map logs, tips, achievements, and
@@ -94,6 +106,17 @@ namespace NineSolsMemoryPractice
                     item.ownNum.CurrentValue = 1;
                     Plugin.Log.LogInfo($"[Reset] Granted {name}");
                 }
+                foreach (string name in LiftUnlockFlags)
+                {
+                    var flag = allFlags.FlagDict.Values.OfType<ScriptableDataBool>().FirstOrDefault(f => f.name == name);
+                    if (flag == null)
+                    {
+                        Plugin.Log.LogWarning($"[Reset] {name} not found");
+                        continue;
+                    }
+                    flag.CurrentValue = true;
+                }
+                Plugin.Log.LogInfo($"[Reset] Unlocked {LiftUnlockFlags.Length} lifts");
             }
         }
 
