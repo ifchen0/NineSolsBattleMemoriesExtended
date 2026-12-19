@@ -87,6 +87,7 @@ namespace NineSolsMemoryPractice
             }
             yield return new WaitForSecondsRealtime(2f);
 
+            LogItems();
             if (Mode == "map")
             {
                 yield return CheckMapLayout();
@@ -163,6 +164,33 @@ namespace NineSolsMemoryPractice
         /// <summary>
         /// Every scene in the build with its teleport points, to see which scenes the map cannot reach.
         /// </summary>
+        /// <summary>
+        /// Lists every item collection with its items, their type text and whether the Battle Memories data
+        /// holds them, to find the key items doors and NPCs check.
+        /// </summary>
+        private static void LogItems()
+        {
+            foreach (var collection in Resources.FindObjectsOfTypeAll<ItemDataCollection>().OrderBy(c => c.name))
+            {
+                Plugin.Log.LogInfo($"[Items] collection {collection.name}: {collection.gameFlagDataList.Count} items");
+                foreach (var item in collection.gameFlagDataList.Where(i => i != null))
+                {
+                    string title, type;
+                    try
+                    {
+                        title = item.Title;
+                        type = item.typeStr.ToString();
+                    }
+                    catch (System.Exception e)
+                    {
+                        title = type = e.GetType().Name;
+                    }
+                    Plugin.Log.LogInfo($"[Items]   {item.name} | {title} | type={type} | acquired={item.acquired?.CurrentValue} "
+                        + $"unlocked={item.unlocked?.CurrentValue} important={item.IsImportantObject} class={item.GetType().Name}");
+                }
+            }
+        }
+
         private static void LogSceneInventory()
         {
             var core = SingletonBehaviour<GameCore>.Instance;

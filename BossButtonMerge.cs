@@ -20,7 +20,8 @@ namespace NineSolsMemoryPractice
         private const string BossTabName = "Boss Challenge Tab";
         private const string ClonePrefix = "MergedBoss_";
         private const float OverlapDistance = 10f;
-        internal static readonly Color BossTint = new Color(1f, 0.45f, 0.45f, 1f);
+        // The gold of the HUD frame (sampled from a screenshot, 248,232,152)
+        internal static readonly Color BossTint = new Color(0.97f, 0.91f, 0.6f, 1f);
 
         private static readonly List<GameObject> Clones = new List<GameObject>();
 

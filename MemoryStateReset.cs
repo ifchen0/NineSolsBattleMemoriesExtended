@@ -9,7 +9,8 @@ namespace NineSolsMemoryPractice
 {
     /// <summary>
     /// Keep every Battle Memories visit starting from the same state:
-    ///  - the built-in data gets the talisman kill on Tianhuo monsters ("1_符爆殺死天禍"), which the story grants
+    ///  - the built-in data gets the key items (<see cref="KeyItems"/>), so no door stays shut;
+    ///  - it also gets the talisman kill on Tianhuo monsters ("1_符爆殺死天禍"), which the story grants
     ///    before the Tiandao Research Institute; without it the flesh walls and monsters there cannot be cleared;
     ///  - the flag state is recorded when the hub is left for the first time in a session, and put back every
     ///    time the player returns to the hub, so story sequences played elsewhere (the final phase hides the
@@ -20,6 +21,12 @@ namespace NineSolsMemoryPractice
     {
         private const string HubScene = "VR_Challenge_Hub";
         private const string TalismanKillAbility = "(Ability) 1_符爆殺死天禍";
+
+        /// <summary>
+        /// The key items of the important objects (auto test item dump 2026-12-20), not held by the built-in
+        /// data: the sky elevator pass and the Abandoned Mines pass. Without them some doors stay shut.
+        /// </summary>
+        private static readonly string[] KeyItems = { "(重要道具)13_電梯卡", "(重要道具)16_礦坑鑰匙" };
 
         /// <summary>
         /// Flag types that are not story state: map and teleport unlocks, map logs, tips, achievements, and
@@ -54,13 +61,27 @@ namespace NineSolsMemoryPractice
                 if (ability == null)
                 {
                     Plugin.Log.LogWarning($"[Reset] {TalismanKillAbility} not found");
-                    return;
                 }
-                // Before the game's flag init, which equips acquired abilities (AutoEquipCheck)
-                ability.acquired.CurrentValue = true;
-                ability.unlocked.CurrentValue = true;
-                ability.equipped.CurrentValue = true;
-                Plugin.Log.LogInfo($"[Reset] Granted {TalismanKillAbility}");
+                else
+                {
+                    // Before the game's flag init, which equips acquired abilities (AutoEquipCheck)
+                    ability.acquired.CurrentValue = true;
+                    ability.unlocked.CurrentValue = true;
+                    ability.equipped.CurrentValue = true;
+                    Plugin.Log.LogInfo($"[Reset] Granted {TalismanKillAbility}");
+                }
+                foreach (string name in KeyItems)
+                {
+                    var item = allFlags.FlagDict.Values.OfType<ItemData>().FirstOrDefault(i => i.name == name);
+                    if (item == null)
+                    {
+                        Plugin.Log.LogWarning($"[Reset] {name} not found");
+                        continue;
+                    }
+                    // ItemData.FlagInitStart sets acquired and unlocked from the count
+                    item.ownNum.CurrentValue = 1;
+                    Plugin.Log.LogInfo($"[Reset] Granted {name}");
+                }
             }
         }
 
