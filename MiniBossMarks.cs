@@ -22,12 +22,14 @@ namespace NineSolsMemoryPractice
             internal readonly Vector2 At;
             internal readonly string Zh;
             internal readonly string En;
+            internal readonly bool Main;
 
-            internal Boss(float x, float y, string zh, string en)
+            internal Boss(float x, float y, string zh, string en, bool main = false)
             {
                 At = new Vector2(x, y);
                 Zh = zh;
                 En = en;
+                Main = main;
             }
         }
 
@@ -50,6 +52,8 @@ namespace NineSolsMemoryPractice
             { "A6_S3_Tutorial_And_SecretBoss_Remake", new Boss(5991, -6288, "隱月", "Yinyue") },  // MonsterLevel.Elite
             { "A9_S1_Remake_4wei", new Boss(-3148, 352, "天守", "Tianshou") },
             { "A10_S4_HistoryTomb_Left", new Boss(33, -367, "刺行", "Cixing") },                  // after the 3 parry rooms
+            // A main story boss that is not a Battle Memories challenge: marked like the bosses
+            { "A5_S2_Jail_Remake_Final", new Boss(8, -5840, "康回", "Kanghui", main: true) },     // MrX Variant(BossFight)
         };
 
         /// <summary>
@@ -59,6 +63,7 @@ namespace NineSolsMemoryPractice
         {
             { "A0_S9_AltarReturned", new Boss(94, -64, "獵官", "Lieguan") },
             { "A11_SG1_ShinTenRoom", new Boss(-5383, -464, "刑天", "Xingtian") },
+            { "A7_S2_SectionF_MiniBossFight", new Boss(7968, 572, "幻仙", "Huanxian") },  // MonsterLevel.Minion
         };
 
         private static readonly Dictionary<TeleportPointData, Boss> MarkedPoints = new Dictionary<TeleportPointData, Boss>();
@@ -112,7 +117,10 @@ namespace NineSolsMemoryPractice
                     Plugin.Log.LogWarning($"[MiniBoss] No save point in {boss.Key}");
                     continue;
                 }
-                var framed = MapIcons.Framed(nearest.image.sprite, "Map_Icons_2");
+                // Main bosses get the boss faction symbol, drawn as BossButtonMerge does
+                var framed = boss.Value.Main
+                    ? MapIcons.Framed(nearest.image.sprite, "Map_MapSymbols Big_7", 0.7f, 2f)
+                    : MapIcons.Framed(nearest.image.sprite, "Map_Icons_2");
                 if (framed == null)
                 {
                     continue;

@@ -666,7 +666,7 @@ namespace NineSolsMemoryPractice
             var monsters = Object.FindObjectsOfType<MonsterBase>(true).Where(m => m.gameObject.scene.name == scene).ToList();
             steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
             LogSceneContent(scene, monsters);
-            if (Mode == "points" && Filter.Length > 0)
+            if (Filter.Length > 0)
             {
                 string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "arrival");
                 System.IO.Directory.CreateDirectory(dir);

@@ -45,6 +45,7 @@ namespace NineSolsMemoryPractice
             ["A7_S2_SectionB"] = new[] { "B 區", "Section B" },
             ["A7_S2_SectionC"] = new[] { "C 區", "Section C" },
             ["A7_S2_SectionD"] = new[] { "D 區", "Section D" },
+            ["A7_S2_SectionF_MiniBossFight"] = new[] { "F 區", "Section F" },
             ["A3_SG1"] = new[] { "支線 1", "Side 1" },
             ["A3_SG2"] = new[] { "支線 2", "Side 2" },
             ["A3_SG4"] = new[] { "支線 4", "Side 4" },
@@ -75,7 +76,7 @@ namespace NineSolsMemoryPractice
         {
             // AG_SG1 has a MiniBoss level Double_Axe_Fat, but it has no name and is not on the wiki's mini boss
             // list (likely the Axe Guard Officer, a regular enemy there), so it keeps the default icon
-            "A0_S9_AltarReturned", "A11_SG1_ShinTenRoom",
+            "A0_S9_AltarReturned", "A11_SG1_ShinTenRoom", "A7_S2_SectionF_MiniBossFight",
         };
 
         /// <summary>
@@ -139,6 +140,8 @@ namespace NineSolsMemoryPractice
             Placement.Next("A7_S2_SectionB", "A7_S2_SectionA"),
             Placement.Next("A7_S2_SectionC", "A7_S2_SectionB"),
             Placement.Next("A7_S2_SectionD", "A7_S2_SectionC"),
+            // Lady Ethereal's soulscape hot spring with Huanxian at its far end; entered next to him (SpawnOverrides)
+            Placement.Next("A7_S2_SectionF_MiniBossFight", "A7_S2_SectionD"),
             new Placement("A9_SG1", "A9_S2_Remake_4wei", 0.2744f, 0.4180f),
             Placement.Next("A9_SG2_SisterMemory", "A9_SG1"),
             new Placement("AG_SG1", "AG_S1_SenateHall", 0.2051f, 0.2852f),
@@ -550,8 +553,22 @@ namespace NineSolsMemoryPractice
         /// PlayerStartSpawnPoint, otherwise
         /// its first SceneConnectionPoint. Called once the scene has loaded. Logs the doors and where they lead.
         /// </summary>
+        /// <summary>
+        /// Entries that start next to their mini boss instead of at the level's spawn, which is a whole level
+        /// away (auto test 2026-12-20: Huanxian at (7968, 572), the level spawn at x 5899).
+        /// </summary>
+        private static readonly Dictionary<string, Vector3> SpawnOverrides = new Dictionary<string, Vector3>
+        {
+            ["A7_S2_SectionF_MiniBossFight"] = new Vector3(7668f, 592f, 0f),
+        };
+
         internal static Vector3 SpawnPosition(string scene)
         {
+            if (SpawnOverrides.TryGetValue(scene, out var at))
+            {
+                Plugin.Log.LogInfo($"[Entries] {scene}: spawn at {at} (next to the mini boss)");
+                return at;
+            }
             var doors = Object.FindObjectsOfType<SceneConnectionPoint>()
                 .Where(d => d.gameObject.scene.name == scene).OrderBy(d => d.name).ToList();
             Plugin.Log.LogInfo($"[Entries] {scene}: {doors.Count} doors: "
