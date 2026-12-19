@@ -13,6 +13,9 @@ Nine Sols - Memory Practice {VERSION}
   沒有敵人的區域顯示放大鏡。
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
+- 靠近還沒啟動的機關時會自動啟動：駭入與互動面板、玄蝶駭入點，收起的繩子也會放下；
+  附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關只能從單側操作，這樣路線就能雙向走。
+  可在設定檔用 Gameplay.AutoOpenDoors 關閉。
 - 四季閣以最終決戰前的和平狀態進入。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
   途中死掉也在那裡重生，HUD 會保持顯示。
@@ -74,6 +77,11 @@ Features
   encyclopedia also in the save point menu);
   the encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
+- Switches that are still unused are used for you when you come near: hack and
+  interact panels, Nymph hack points, and rolled-up ropes. Nearby locked lifts and
+  story-locked exits open too. Many switches work from one side only, so this lets
+  routes be taken in both directions. Turn it off with Gameplay.AutoOpenDoors in the
+  config file.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
   battle.
 - The "Escape" icon next to the lab save point starts the escape right after Yi
