@@ -25,6 +25,42 @@ namespace NineSolsMemoryPractice
         private static readonly Color EntryTint = new Color(0.45f, 0.85f, 1f, 1f);
 
         /// <summary>
+        /// Part names (local, English) for entries that share their area's name with another entry, taken from
+        /// the scene names; "Side n" is the scene's SG number.
+        /// </summary>
+        private static readonly Dictionary<string, string[]> PartNames = new Dictionary<string, string[]>
+        {
+            ["A9_SG1"] = new[] { "支線 1", "Side 1" },
+            ["A9_SG2_SisterMemory"] = new[] { "妹妹回憶", "Sister memory" },
+            ["A4_S4_Container_Final"] = new[] { "貨櫃", "Containers" },
+            ["A4_SG4"] = new[] { "支線 4", "Side 4" },
+            ["A4_SG6_Fifth_Container"] = new[] { "第五貨櫃", "Fifth container" },
+            ["A7_S2_SectionA"] = new[] { "A 區", "Section A" },
+            ["A7_S2_SectionB"] = new[] { "B 區", "Section B" },
+            ["A7_S2_SectionC"] = new[] { "C 區", "Section C" },
+            ["A7_S2_SectionD"] = new[] { "D 區", "Section D" },
+            ["A3_SG1"] = new[] { "支線 1", "Side 1" },
+            ["A3_SG2"] = new[] { "支線 2", "Side 2" },
+            ["A3_SG4"] = new[] { "支線 4", "Side 4" },
+            ["A10_SG1_Cave1"] = new[] { "石窟 1", "Cave 1" },
+            ["A10_SG2_Cave2"] = new[] { "石窟 2", "Cave 2" },
+            ["A10_SG4_Cave4"] = new[] { "石窟 4", "Cave 4" },
+            ["A10_SG5_LearZone"] = new[] { "李耳", "Lear" },
+            ["A10_SG6_SisterMemory"] = new[] { "妹妹回憶", "Sister memory" },
+        };
+
+        /// <summary>
+        /// Entries whose scene has no enemies (auto test 2026-12-19, inactive ones counted): drawn as a smaller
+        /// diamond and named as such, so they stand apart from the ones with something to fight.
+        /// </summary>
+        private static readonly HashSet<string> NoEnemyScenes = new HashSet<string>
+        {
+            "A10_SG5_LearZone", "A10_SG6_SisterMemory", "A2_SG1_ReactorControlRoom", "A3_SG2", "A3_SG4",
+            "A4_S6_DaoBase_Final", "A4_SG1", "A4_SG4", "A4_SG6_Fifth_Container", "A5_S4b_HerbRoom_Remake",
+            "A5_S4d_PoisonRoom", "A9_SG1", "A9_SG2_SisterMemory",
+        };
+
+        /// <summary>
         /// Auto test 2026-12-19: OK when entered through the spawn point.
         /// </summary>
         internal static string[] Scenes => Placements.Select(p => p.Scene).ToArray();
@@ -88,7 +124,46 @@ namespace NineSolsMemoryPractice
             new Placement("A9_SG1", "A9_S2_Remake_4wei", 0.2744f, 0.4180f),
             Placement.Next("A9_SG2_SisterMemory", "A9_SG1"),
             new Placement("AG_SG1", "AG_S1_SenateHall", 0.2051f, 0.2852f),
+            // Peach village after the return (the village rescue); their areas are on the map but have no save point
+            new Placement("A0_S7_CaveReturned", "A0_S7_CaveReturned"),
+            new Placement("A0_S8_VillageReturned", "A0_S8_VillageReturned"),
+            new Placement("A0_S9_AltarReturned", "A0_S9_AltarReturned"),
         };
+
+        /// <summary>
+        /// A second entry for a scene that has a teleport point, entering it in another story state: a copy of
+        /// the scene's own teleport point, one icon to its right, entered with the given flag values
+        /// (see <see cref="ScenePresets.VariantSpawn"/>), which stay while the player is in one of
+        /// <see cref="Scenes"/>. With <see cref="AtForceSave"/> the player spawns where the values' forced save
+        /// point puts them (ForceSaveScene with CurrentScene / CurrentPosX / CurrentPosY), as the game's own
+        /// respawn after a death there does.
+        /// </summary>
+        private sealed class Variant
+        {
+            public string Scene;
+            public string Name;
+            public string LocalName;
+            public string[][] Values;
+            public string[] Scenes;
+            public bool AtForceSave;
+        }
+
+        private const string VariantPrefix = "SceneVariant_";
+        private static readonly Color VariantTint = new Color(1f, 0.55f, 0.35f, 1f);
+
+        private static readonly Variant[] Variants =
+        {
+            // Just after waking up from the Eigong memory (sleep pod), the start of the escape, in the state a
+            // death there respawns into: the wake-up cutscene and its dialogue are already done
+            new Variant
+            {
+                Scene = "A11_S2_Laboratory_remake", Name = "Escape", LocalName = "逃出研究所", Values = WakePreset.Values,
+                Scenes = new[] { "A11_S2_Laboratory_remake", "A11_S1_Hospital_remake" },
+                AtForceSave = true,
+            },
+        };
+
+        private static readonly Dictionary<TeleportPointData, Variant> VariantPoints = new Dictionary<TeleportPointData, Variant>();
 
         private static readonly Dictionary<TeleportPointData, string> EntryScenes = new Dictionary<TeleportPointData, string>();
         private static readonly List<GameObject> Clones = new List<GameObject>();
@@ -133,7 +208,36 @@ namespace NineSolsMemoryPractice
                 {
                     __result.playerSpawnPosition = () => SpawnPosition(scene);
                 }
+                else if (VariantPoints.TryGetValue(__instance, out var variant))
+                {
+                    var spawn = __result.playerSpawnPosition;
+                    if (variant.AtForceSave)
+                    {
+                        // Read once the values are applied (VariantSpawn applies them before asking the position)
+                        var fallback = spawn;
+                        spawn = () => ForceSavePosition(variant) ?? fallback();
+                    }
+                    __result.playerSpawnPosition = new ScenePresets.VariantSpawn(
+                        $"{variant.Scene} ({variant.Name})", variant.Values, variant.Scenes, spawn).Position;
+                }
             }
+        }
+
+        /// <summary>
+        /// The forced save point's position, as PlayerSpawnPointManager places a respawn: relative to the level.
+        /// </summary>
+        private static Vector3? ForceSavePosition(Variant variant)
+        {
+            var save = SingletonBehaviour<SaveManager>.Instance;
+            var level = SingletonBehaviour<GameCore>.Instance.gameLevel;
+            if (!save.forceSaveFlag.CurrentValue || save.forceSaveLevel.CurrentValue != variant.Scene
+                || level == null || level.SceneName != variant.Scene)
+            {
+                Plugin.Log.LogWarning($"[Entries] {variant.Scene} {variant.Name}: no forced save point here, using the teleport point");
+                return null;
+            }
+            var origin = level.gameObject.transform.position;
+            return new Vector3(origin.x + save.forceSaveScenePositionX.CurrentValue, origin.y + save.forceSaveScenePositionY.CurrentValue, 0f);
         }
 
         [HarmonyPatch(typeof(TeleportPointData), nameof(TeleportPointData.Title), MethodType.Getter)]
@@ -145,6 +249,20 @@ namespace NineSolsMemoryPractice
                 {
                     string area = __instance.levelMapData != null ? __instance.levelMapData.MinimapSceneName.ToString() : "";
                     __result = area.Trim().Length > 0 ? area : scene;
+                    bool cjk = __result.Any(c => c >= 0x2E80);
+                    if (PartNames.TryGetValue(scene, out var part))
+                    {
+                        __result += cjk ? "・" + part[0] : " - " + part[1];
+                    }
+                    if (NoEnemyScenes.Contains(scene))
+                    {
+                        __result += cjk ? " (無敵人)" : " (No enemies)";
+                    }
+                }
+                else if (VariantPoints.TryGetValue(__instance, out var variant))
+                {
+                    bool cjk = __result != null && __result.Any(c => c >= 0x2E80);
+                    __result = $"{__result} ({(cjk ? variant.LocalName : variant.Name)})";
                 }
             }
         }
@@ -152,7 +270,7 @@ namespace NineSolsMemoryPractice
         /// <summary>
         /// The entry points created so far (for the auto test).
         /// </summary>
-        internal static IEnumerable<TeleportPointData> EntryPoints => EntryScenes.Keys;
+        internal static IEnumerable<TeleportPointData> EntryPoints => EntryScenes.Keys.Concat(VariantPoints.Keys);
 
         /// <summary>
         /// Create the entries without opening the map (for the auto test).
@@ -231,6 +349,11 @@ namespace NineSolsMemoryPractice
                 if (button.image != null)
                 {
                     button.image.color = EntryTint;
+                    if (NoEnemyScenes.Contains(scene))
+                    {
+                        button.image.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                        button.image.transform.localScale *= 0.75f;
+                    }
                 }
                 if (after != null)
                 {
@@ -247,10 +370,52 @@ namespace NineSolsMemoryPractice
                 panel.teleportPointButtons.Add(button);
                 Clones.Add(clone);
             }
+            AddVariants(panel, content, skipped);
             Plugin.Log.LogInfo($"[Entries] Added {Clones.Count} scene entries to the teleport map");
             if (skipped.Count > 0)
             {
                 Plugin.Log.LogWarning($"[Entries] Not placed: {string.Join(", ", skipped)}");
+            }
+        }
+
+        /// <summary>
+        /// Add the <see cref="Variants"/> entries, each next to the scene's own teleport button.
+        /// </summary>
+        private static void AddVariants(TeleportUIPanelController panel, RectTransform content, List<string> skipped)
+        {
+            foreach (var variant in Variants)
+            {
+                var source = panel.teleportPointButtons
+                    .Where(b => b != null && b.teleportPoint != null && b.teleportPoint.sceneName == variant.Scene
+                        && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
+                    .OrderBy(b => b.teleportPoint.name.Contains("SavePoint") ? 0 : 1)
+                    .FirstOrDefault();
+                if (source == null)
+                {
+                    skipped.Add($"{variant.Scene} {variant.Name} (no teleport point of the scene)");
+                    continue;
+                }
+                var point = Object.Instantiate(source.teleportPoint);
+                point.name = VariantPrefix + variant.Scene;
+                VariantPoints[point] = variant;
+
+                GameObject clone = Object.Instantiate(source.gameObject, content, worldPositionStays: false);
+                clone.name = VariantPrefix + variant.Scene;
+                var button = clone.GetComponent<TeleportPointButton>();
+                button.teleportPoint = point;
+                button.bindingUIPanel = panel;
+                AutoAttributeManager.AutoReferenceAllChildren(clone);
+                if (button.image != null)
+                {
+                    button.image.color = VariantTint;
+                }
+                var sourceRect = (RectTransform)source.transform;
+                ((RectTransform)clone.transform).anchoredPosition =
+                    sourceRect.anchoredPosition + new Vector2(Mathf.Max(sourceRect.rect.width, 30f), 0f);
+                Plugin.Log.LogInfo($"[Entries] {variant.Scene} {variant.Name}: \"{point.Title}\" from {source.teleportPoint.name} "
+                    + $"at {((RectTransform)clone.transform).anchoredPosition}");
+                panel.teleportPointButtons.Add(button);
+                Clones.Add(clone);
             }
         }
 
@@ -295,7 +460,8 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
-        /// Where the player appears in a scene without a teleport point: its PlayerStartSpawnPoint, otherwise
+        /// Where the player appears in a scene without a teleport point: the level's SpawnPoint, otherwise its
+        /// PlayerStartSpawnPoint, otherwise
         /// its first SceneConnectionPoint. Called once the scene has loaded. Logs the doors and where they lead.
         /// </summary>
         internal static Vector3 SpawnPosition(string scene)
@@ -304,6 +470,14 @@ namespace NineSolsMemoryPractice
                 .Where(d => d.gameObject.scene.name == scene).OrderBy(d => d.name).ToList();
             Plugin.Log.LogInfo($"[Entries] {scene}: {doors.Count} doors: "
                 + string.Join(" | ", doors.Select(d => $"{d.name} -> {SafeTarget(d)}")));
+            // The level's own default spawn, the game's last fallback for placing the player in the level
+            // (PlayerSpawnPointManager.GetPlayerSpawnPosition)
+            var level = SingletonBehaviour<GameCore>.Instance.gameLevel;
+            if (level != null && level.gameObject.scene.name == scene && level.SpawnPoint != null)
+            {
+                Plugin.Log.LogInfo($"[Entries] {scene}: spawn at level SpawnPoint {level.SpawnPoint.name} {level.SpawnPoint.transform.position}");
+                return level.SpawnPoint.transform.position;
+            }
             var start = Object.FindObjectsOfType<PlayerStartSpawnPoint>().FirstOrDefault(p => p.gameObject.scene.name == scene);
             if (start != null)
             {

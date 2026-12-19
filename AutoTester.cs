@@ -26,6 +26,17 @@ namespace NineSolsMemoryPractice
         internal static string Mode = "points";
 
         /// <summary>
+        /// When 0 or more, Battle Memories is started from this regular save slot (read-only, every save
+        /// blocked) instead of the built-in data, to read the flags of a real playthrough.
+        /// </summary>
+        internal static int SourceSlot = -1;
+
+        /// <summary>
+        /// Appended to the SourceSlot folder name, e.g. "_BeforeNoReturnPoint".
+        /// </summary>
+        internal static string SourceSlotSuffix = "";
+
+        /// <summary>
         /// Scenes never worth an entry: system screens, prologue and endings, story memories, tutorials.
         /// </summary>
         private static readonly string[] ExcludedScenePrefixes =
@@ -55,8 +66,20 @@ namespace NineSolsMemoryPractice
             if (menu != null)
             {
                 yield return new WaitForSecondsRealtime(TitleWaitSeconds);
-                Plugin.Log.LogInfo("[AutoTest] Starting Battle Memories");
-                menu.StartMemoryChallenge();
+                if (SourceSlot >= 0)
+                {
+                    MemorySaveBlock.BlockAllSaves = true;
+                    MemorySaveBlock.AllowSlot = SourceSlot;
+                    MemorySaveBlock.AllowSlotSuffix = SourceSlotSuffix;
+                    Plugin.Log.LogInfo($"[AutoTest] Starting Battle Memories from slot {SourceSlot} (read-only)");
+                    Cysharp.Threading.Tasks.UniTaskExtensions.Forget(
+                        menu.CreateOrLoadSaveSlotAndPlay(SourceSlot, false, false, true));
+                }
+                else
+                {
+                    Plugin.Log.LogInfo("[AutoTest] Starting Battle Memories");
+                    menu.StartMemoryChallenge();
+                }
             }
             while (!InHubReady())
             {
@@ -70,9 +93,10 @@ namespace NineSolsMemoryPractice
             if (Mode == "entries")
             {
                 SceneEntryButtons.EnsureEntries();
-                foreach (var point in SceneEntryButtons.EntryPoints.OrderBy(p => p.sceneName).ToList())
+                foreach (var point in SceneEntryButtons.EntryPoints.OrderBy(p => p.sceneName).ThenBy(p => p.name).ToList())
                 {
-                    entries.Add(new KeyValuePair<string, System.Action>(point.sceneName, () => core.TeleportToSavePoint(point)));
+                    entries.Add(new KeyValuePair<string, System.Action>(
+                        $"{point.name} ({point.sceneName})", () => core.TeleportToSavePoint(point)));
                 }
             }
             else if (Mode == "scenes")
@@ -99,6 +123,12 @@ namespace NineSolsMemoryPractice
                     break;
                 }
                 yield return TestEntry($"{i + 1}/{entries.Count} {entries[i].Key}", entries[i].Value);
+            }
+            if (TeleportTabUnlock.InMemoryMode)
+            {
+                // Back to the hub, so the hub return (MemoryStateReset) is covered too
+                var hub = ScriptableObjectSingleton<GameConfig>.Instance.memoryChallengeStartPoint;
+                yield return TestEntry("hub return", () => core.TeleportToSavePoint(hub));
             }
 
             Plugin.Log.LogInfo("[AutoTest] ===== Summary =====");
@@ -310,6 +340,10 @@ namespace NineSolsMemoryPractice
                     : "")
                 + (dialoguesSkipped > 0 ? $" dialogues={dialoguesSkipped}" : "");
             string scene = core.gameLevel != null ? core.gameLevel.gameObject.scene.name : "-";
+            // Enemies in the scene (inactive ones included, as many wait for a trigger), to find entries with
+            // nothing to fight
+            var monsters = Object.FindObjectsOfType<MonsterBase>(true).Where(m => m.gameObject.scene.name == scene).ToList();
+            steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
             if (actionFor >= StableActionSeconds)
             {
                 string result = StuckCutsceneFallback.StepsTaken.Contains("3") ? "HUB"

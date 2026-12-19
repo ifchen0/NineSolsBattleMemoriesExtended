@@ -6,19 +6,36 @@ using HarmonyLib;
 namespace NineSolsMemoryPractice
 {
     /// <summary>
-    /// In Battle Memories, leaving a scene on foot or by elevator returns to the hub instead of loading the
-    /// next scene. Scenes are then only ever entered through the teleport map (or a boss challenge), which is
-    /// what the auto test covers; walking into a neighbouring scene under the memory flags is what got
-    /// players stuck (cutscenes and elevators waiting on story state that never comes).
+    /// In Battle Memories, walking (or riding an elevator) into a scene known to break under the memory flags
+    /// returns to the hub instead. Other exits work as in the game: many save points sit in small rooms of
+    /// their own, so the area itself is only reached through a door.
     ///  - Scene changes whose call stack comes from a SceneConnectionPoint (doors, edges, jump exits,
-    ///    elevators that change scene) or from GameCore.ElevatorToPoint (the giant elevator) go to the hub.
+    ///    elevators that change scene) or from GameCore.ElevatorToPoint (the giant elevator) are checked
+    ///    against ProblemScenes, found with the auto test.
     ///  - Seamless connections (neighbouring scene loaded additively, no GameCore.ChangeScene) are turned
     ///    into normal ones so the rule above sees them.
+    /// Anything else that gets stuck is left to StuckCutsceneFallback.
     /// Teleport map, boss challenges, death respawn, StuckCutsceneFallback and AutoTester are not affected.
     /// </summary>
     internal static class SceneExitToHub
     {
         private static bool _redirecting;
+
+        /// <summary>
+        /// Scenes that cannot be played under the memory flags, with the reason found by the auto test.
+        /// </summary>
+        private static readonly System.Collections.Generic.Dictionary<string, string> ProblemScenes =
+            new System.Collections.Generic.Dictionary<string, string>
+            {
+                // The giant elevator cutscene waits on the mini boss fight FSM, which keeps the elevator inactive
+                ["A1_S2_ConnectionToElevator_Final"] = "giant elevator cutscene never ends",
+                // Story memories: stuck in a cutscene or dialogue, or leave on their own right away
+                ["A2_SG4_MemoryGondola_Final"] = "story scene, stuck in dialogue",
+                ["A2_SG5_LaserRoom"] = "story scene, leaves on its own",
+                ["A4_SG3_MemoryCrate New"] = "story scene, stuck in cutscene",
+                ["A4_SG5"] = "story scene, leaves on its own",
+                ["A5_AC2_Jie&Jee"] = "story scene, leaves on its own",
+            };
 
         [HarmonyPatch]
         private static class ChangeScenePatch
@@ -39,12 +56,16 @@ namespace NineSolsMemoryPractice
                 {
                     return true;
                 }
+                if (changeSceneData.sceneName == null || !ProblemScenes.TryGetValue(changeSceneData.sceneName, out string reason))
+                {
+                    return true;
+                }
                 string exit = FindExitCaller();
                 if (exit == null)
                 {
                     return true;
                 }
-                Plugin.Log.LogInfo($"[Exit] {current} -> {changeSceneData.sceneName} via {exit}: returning to the hub");
+                Plugin.Log.LogInfo($"[Exit] {current} -> {changeSceneData.sceneName} via {exit} ({reason}): returning to the hub");
                 _redirecting = true;
                 try
                 {
