@@ -10,7 +10,8 @@ Nine Sols - Memory Practice {VERSION}
 - 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
   有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。
   沒有敵人的區域顯示放大鏡。
-- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用。
+- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用，圖鑑全部解開。
+- 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
 - 四季閣以最終決戰前的和平狀態進入。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
   途中死掉也在那裡重生，HUD 會保持顯示。
@@ -66,7 +67,9 @@ Features
   get a part name. Areas with a mini boss show the mini boss symbol in gold (on the
   save point nearest the mini boss where the area has save points); areas without
   enemies show a magnifier.
-- The map, inventory and encyclopedia tabs of the pause menu work in Battle Memories.
+- The map, inventory and encyclopedia tabs of the pause menu work in Battle Memories;
+  the encyclopedia has every entry unlocked.
+- Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
   battle.
 - The "Escape" icon next to the lab save point starts the escape right after Yi

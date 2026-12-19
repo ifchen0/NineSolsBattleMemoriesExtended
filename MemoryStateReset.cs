@@ -10,6 +10,7 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// Keep every Battle Memories visit starting from the same state:
     ///  - the built-in data gets the key items (<see cref="KeyItems"/>), so no door stays shut;
+    ///  - every database entry is unlocked and read (the database only shows text);
     ///  - it also gets the talisman kill on Tianhuo monsters ("1_符爆殺死天禍"), which the story grants
     ///    before the Tiandao Research Institute; without it the flesh walls and monsters there cannot be cleared;
     ///  - the flag state is recorded when the hub is left for the first time in a session, and put back every
@@ -70,6 +71,17 @@ namespace NineSolsMemoryPractice
                     ability.equipped.CurrentValue = true;
                     Plugin.Log.LogInfo($"[Reset] Granted {TalismanKillAbility}");
                 }
+                // The whole database, read: it only shows text, and every entry would otherwise be new to the player
+                int entries = 0;
+                foreach (var entry in allFlags.FlagDict.Values.OfType<EncyclopediaItem>())
+                {
+                    entry.unlocked.CurrentValue = true;
+                    entry.acquired.CurrentValue = true;
+                    entry.viewed.CurrentValue = true;
+                    entry.promptViewed.CurrentValue = true;
+                    entries++;
+                }
+                Plugin.Log.LogInfo($"[Reset] Unlocked {entries} database entries");
                 foreach (string name in KeyItems)
                 {
                     var item = allFlags.FlagDict.Values.OfType<ItemData>().FirstOrDefault(i => i.name == name);

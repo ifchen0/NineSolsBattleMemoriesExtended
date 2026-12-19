@@ -170,6 +170,19 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static void LogItems()
         {
+            foreach (var entry in Resources.FindObjectsOfTypeAll<EncyclopediaItem>().Where(e => e.type == EncyclepediaItemType.Enemy || e.type == EncyclepediaItemType.Character).OrderBy(e => e.name))
+            {
+                string title;
+                try
+                {
+                    title = entry.Title;
+                }
+                catch (System.Exception e)
+                {
+                    title = e.GetType().Name;
+                }
+                Plugin.Log.LogInfo($"[Pedia] {entry.type} {entry.name} | {title} | static={(entry.staticSprite != null ? entry.staticSprite.name : "-")} ref={entry.spriteRef != null}");
+            }
             foreach (var collection in Resources.FindObjectsOfTypeAll<ItemDataCollection>().OrderBy(c => c.name))
             {
                 Plugin.Log.LogInfo($"[Items] collection {collection.name}: {collection.gameFlagDataList.Count} items");
