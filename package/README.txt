@@ -6,8 +6,17 @@ Nine Sols - Memory Practice {VERSION}
 功能
 - 「交戰回憶」模式中，存檔點選單會出現「神遊」，可以傳送到所有存檔點，用來練習任何區域。
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上（紅色圖示），選了就直接進入 boss 戰，打完回到起點。
-- 原本的「交戰」入口在交戰回憶模式中隱藏，功能已併入神遊。
-- 只在交戰回憶模式生效，使用遊戲本身的交戰回憶存檔，不會動到一般存檔。
+  原本的「交戰」入口已併入神遊，所以會隱藏。
+- 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
+  沒有敵人的區域是較小的菱形圖示，名稱後面標示「(無敵人)」。
+- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用。
+- 四季閣以最終決戰前的和平狀態進入。
+- 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
+  途中死掉也在那裡重生，HUD 會保持顯示。
+- 每次都從遊戲內建的交戰回憶資料開始，也不會存檔；玉石、符咒流派、弓箭的組合會沿用上一次的設定。
+- 一律開啟摧毀天禍肉塊的符咒能力；回到起點時，會還原在各區域造成的劇情變化。
+- 少數在劇情外無法運作的區域，走進去會直接送回起點；劇情動畫卡住時會嘗試重播，不行就送回起點。
+- 只在交戰回憶模式生效，不會寫入一般存檔，也不會寫入交戰回憶的存檔欄位。
 
 安裝
 1. 先關閉遊戲。
@@ -50,11 +59,24 @@ Features
 - In Battle Memories, the save point menu gets the regular teleport map, so every
   save point can be reached for practice.
 - Battle Memories boss challenges are shown on the same map (red icons); picking one
-  starts the boss fight and returns you to the start afterwards.
-- The original boss challenge entry is hidden in Battle Memories, as it is merged
-  into the teleport map.
-- Only active in Battle Memories, which uses its own save slot; regular saves are
-  never touched.
+  starts the boss fight and returns you to the start afterwards. The original boss
+  challenge entry is hidden, as it is merged into the map.
+- Side areas without a save point get their own blue icons; areas that share a name
+  get a part name. Areas without enemies use a smaller diamond icon and end with
+  "(No enemies)".
+- The map, inventory and encyclopedia tabs of the pause menu work in Battle Memories.
+- The Four Seasons Pavilion is entered in its peaceful state from before the final
+  battle.
+- The "Escape" icon next to the lab save point starts the escape right after Yi
+  wakes up from Eigong's memory; a death respawns there, and the HUD stays visible.
+- Every run starts from the built-in Battle Memories data and nothing is saved;
+  your jades, talisman style and arrows are kept between runs.
+- The talisman skill that destroys Tianhuo growths is always unlocked; returning to
+  the hub undoes the story changes made in the areas you visited.
+- A few areas that cannot work outside the story send you back to the hub; a stuck
+  cutscene is restarted, or sends you back to the hub if that fails.
+- Only active in Battle Memories. Regular saves and the Battle Memories save slot are
+  never written.
 
 Install
 1. Close the game.

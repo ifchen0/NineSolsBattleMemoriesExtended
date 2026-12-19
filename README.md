@@ -10,10 +10,28 @@ An unofficial mod for Nine Sols that turns **Battle Memories** into a practice m
 
 ### Features
 
+Map
 - In Battle Memories, the save point menu gets the regular teleport map, so every save point can be reached for practice.
-- Battle Memories boss challenges are shown on the same map as red icons. Picking one starts the boss fight and returns you to the start afterwards.
-- The original boss challenge entry is hidden in Battle Memories, since it is merged into the teleport map.
-- Only active in Battle Memories, which uses its own save slot. Regular saves are never touched.
+- Battle Memories boss challenges are shown on the same map as red icons. Picking one starts the boss fight and returns you to the start afterwards. The original boss challenge entry is hidden, since it is merged into the map.
+- Side areas without a save point get their own blue icons. Areas that share a name are told apart by a part name (e.g. "Section A").
+- Areas without enemies use a smaller diamond-shaped icon, and their name ends with "(No enemies)".
+- The map, inventory and encyclopedia tabs of the pause menu are available in Battle Memories.
+
+Story states
+- The Four Seasons Pavilion is entered in its peaceful state from before the final battle.
+- An extra icon labelled "Escape", next to the save point of the lab where Yi wakes up from Eigong's memory, starts the escape right after the wake-up scene. A death during the escape respawns there too.
+- The HUD stays visible during the escape. The original game hides it there.
+
+Yi's state
+- Every run starts from the game's built-in Battle Memories data, and nothing is saved, so no area is left changed by an earlier run.
+- Your jades, talisman style and arrows are kept between runs.
+- The talisman skill that destroys Tianhuo growths is always unlocked, so the late-game areas can be played.
+- Returning to the hub undoes the story changes made in the areas you visited.
+
+Safety
+- A few areas that cannot work outside the story (some story memories and the giant elevator) send you back to the hub when you walk into them.
+- If a cutscene gets stuck, the mod tries to restart it, and sends you back to the hub if that fails.
+- Only active in Battle Memories. Regular saves and the Battle Memories save slot are never written.
 
 ### Install
 
@@ -43,10 +61,28 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 
 ### 功能
 
+地圖
 - 「交戰回憶」模式中，存檔點選單會出現「神遊」，可以傳送到所有存檔點，用來練習任何區域。
-- 交戰回憶的 boss 挑戰點合併到神遊地圖上，以紅色圖示標示。選了就直接進入 boss 戰，打完回到起點。
-- 原本的「交戰」入口在交戰回憶模式中隱藏，功能已併入神遊。
-- 只在交戰回憶模式生效，使用遊戲本身的交戰回憶存檔，不會動到一般存檔。
+- 交戰回憶的 boss 挑戰點合併到神遊地圖上，以紅色圖示標示。選了就直接進入 boss 戰，打完回到起點。原本的「交戰」入口已併入神遊，所以會隱藏。
+- 沒有存檔點的支線區域，地圖上另有藍色圖示可以直接進入。名稱相同的區域，會在後面加上分區名稱（例如「A 區」）。
+- 沒有敵人的區域，圖示是較小的菱形，名稱後面標示「(無敵人)」。
+- 暫停選單的地圖、物品欄、圖鑑分頁在交戰回憶中也能使用。
+
+劇情狀態
+- 四季閣以最終決戰前的和平狀態進入。
+- 羿從易公回憶中醒來的研究所存檔點旁邊，多一個「逃出研究所」圖示，從甦醒劇情之後直接開始逃出。逃出途中死掉也會在那裡重生。
+- 逃出研究所途中 HUD 會保持顯示（原版遊戲在那段會隱藏 HUD）。
+
+羿的狀態
+- 每次都從遊戲內建的交戰回憶資料開始，也不會存檔，所以不會留下前一次遊玩造成的變化。
+- 玉石、符咒流派、弓箭的組合會沿用上一次的設定。
+- 一律開啟摧毀天禍肉塊的符咒能力，後期區域才能正常推進。
+- 回到起點（hub）時，會還原在各區域造成的劇情變化。
+
+安全機制
+- 少數在劇情外無法正常運作的區域（部分劇情回憶、巨型電梯），走進去時會直接送回起點。
+- 劇情動畫卡住時，會嘗試重新播放；還是不行就送回起點。
+- 只在交戰回憶模式生效，不會寫入一般存檔，也不會寫入交戰回憶的存檔欄位。
 
 ### 安裝
 
