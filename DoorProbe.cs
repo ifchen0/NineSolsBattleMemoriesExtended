@@ -53,9 +53,9 @@ namespace NineSolsMemoryPractice
             internal GameFlagBase Flag;
         }
 
-        internal static void Probe(string scene)
+        internal static void Probe(string scene, bool again = false)
         {
-            if (!Enabled || scene == null || !Probed.Add(scene))
+            if (!Enabled || scene == null || (!Probed.Add(scene) && !again))
             {
                 return;
             }
@@ -71,6 +71,7 @@ namespace NineSolsMemoryPractice
                     LogDoor(scene, door, index);
                 }
                 ProbeFsms(scene, index);
+                LogDoorNamed(scene);
             }
             catch (Exception e)
             {
@@ -249,9 +250,29 @@ namespace NineSolsMemoryPractice
                 .Select(mb => new { Door = mb, Owner = mb.GetComponentInParent<StateMachineOwner>(true) })
                 .Where(x => x.Owner != null)
                 .GroupBy(x => x.Owner, x => x.Door);
+            // FSMs named like doors, whatever they hold (blast doors are animated views with colliders)
+            var named = Resources.FindObjectsOfTypeAll<StateMachineOwner>()
+                .Where(o => o != null && o.gameObject.scene.name == scene && DoorWords.Any(w => o.name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0))
+                .ToList();
+            foreach (var owner in named)
+            {
+                try
+                {
+                    Plugin.Log.LogInfo($"[DoorFsm] (named) active={owner.gameObject.activeInHierarchy} solid={string.Join(",", owner.GetComponentsInChildren<Collider2D>(true).Where(c => !c.isTrigger).Select(c => $"{c.name}:{(c.enabled && c.gameObject.activeInHierarchy ? "on" : "off")}"))}");
+                    LogFsm(scene, owner, new List<MonoBehaviour>(), index);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[DoorFsm] {scene} {Path(owner.transform)} failed: {e}");
+                }
+            }
             foreach (var g in groups.OrderBy(g => Path(g.Key.transform)))
             {
                 var owner = g.Key;
+                if (named.Contains(owner))
+                {
+                    continue;
+                }
                 var doors = g.ToList();
                 bool anyShut = doors.Any(d => OffBetween(d.transform, owner.transform) != null
                     || (d is SwitchAnimationController sw && !sw.IsOn));
@@ -442,6 +463,61 @@ namespace NineSolsMemoryPractice
             bool IEqualityComparer<object>.Equals(object a, object b) => ReferenceEquals(a, b);
 
             int IEqualityComparer<object>.GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+        }
+
+        private static readonly string[] DoorWords = { "door", "gate", "門", "閘" };
+
+        /// <summary>
+        /// Every object whose name looks like a door, whatever its components, with the topmost one of a
+        /// group only: to find doors built in ways the other checks do not know.
+        /// </summary>
+        private static void LogDoorNamed(string scene)
+        {
+            bool Named(Transform t) => t != null && DoorWords.Any(w => t.name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+            foreach (var t in Resources.FindObjectsOfTypeAll<Transform>())
+            {
+                if (t == null || t.gameObject.scene.name != scene || !Named(t) || Named(t.parent))
+                {
+                    continue;
+                }
+                var off = (Transform)null;
+                for (var p = t; p != null; p = p.parent)
+                {
+                    if (!p.gameObject.activeSelf)
+                    {
+                        off = p;
+                        break;
+                    }
+                }
+                string comps = string.Join(",", t.GetComponentsInChildren<Component>(true)
+                    .Where(c => c != null && !(c is Transform) && !(c is SpriteRenderer))
+                    .Select(c => c.GetType().Name + (c is Collider2D col && !col.isTrigger ? "(solid)" : ""))
+                    .GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Key}x{g.Count()}" : g.Key).Take(15));
+                Plugin.Log.LogInfo($"[DoorName] {scene} {Path(t)} at ({t.position.x:F0},{t.position.y:F0}) "
+                    + (off != null ? $"off at {off.name}" : "on") + $" :: {comps}");
+                if (off != null)
+                {
+                    continue;
+                }
+                // Animated doors: their clips, what plays now, and the FSM actions that play them
+                foreach (var anim in t.GetComponentsInChildren<Animator>(true).Where(a => a.runtimeAnimatorController != null))
+                {
+                    string now = anim.isActiveAndEnabled ? string.Join("+", anim.GetCurrentAnimatorClipInfo(0).Select(c => c.clip.name)) : "-";
+                    string clips = string.Join(",", anim.runtimeAnimatorController.animationClips.Select(c => c.name).Distinct());
+                    var players = Resources.FindObjectsOfTypeAll<RCGFSM.Animation.AnimatorPlayAction>()
+                        .Where(a => a != null && a.animator == anim)
+                        .Select(a => $"{a.stateName}@{Path(a.transform)}").ToList();
+                    Plugin.Log.LogInfo($"[DoorAnim] {Path(anim.transform)} now={now} clips={clips}");
+                    foreach (string p in players)
+                    {
+                        Plugin.Log.LogInfo($"[DoorAnim]   played by {p}");
+                    }
+                }
+                foreach (var col in t.GetComponentsInChildren<Collider2D>(true).Where(c => !c.isTrigger))
+                {
+                    Plugin.Log.LogInfo($"[DoorAnim] solid {Path(col.transform)} enabled={col.enabled && col.gameObject.activeInHierarchy} bounds=({col.bounds.center.x:F0},{col.bounds.center.y:F0}) size ({col.bounds.size.x:F0},{col.bounds.size.y:F0})");
+                }
+            }
         }
 
         private static RefIndex BuildIndex(string scene)

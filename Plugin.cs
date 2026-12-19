@@ -29,6 +29,11 @@ namespace NineSolsMemoryPractice
             gameObject.AddComponent<StuckCutsceneFallback>();
             gameObject.AddComponent<BossRoomAccess>();
             MemoryStateReset.Init();
+            DoorAutoOpen.Enabled = Config.Bind("Gameplay", "AutoOpenDoors", true,
+                "In Battle Memories, when the player comes close: unlock lifts and story-locked exits, use switches still red (hack and interact panels, Nymph hack points) and let down rolled-up ropes").Value;
+            DoorAutoOpen.Radius = Config.Bind("Gameplay", "AutoOpenRadius", 300f,
+                "How close the player has to be, in world units").Value;
+            gameObject.AddComponent<DoorAutoOpen>();
             if (Config.Bind("Debug", "FlagScan", false,
                 "Log every game flag that each loaded scene refers to, with its current value").Value)
             {
@@ -52,6 +57,16 @@ namespace NineSolsMemoryPractice
                     "Appended to the source slot folder name, e.g. _BeforeNoReturnPoint").Value;
                 AutoTester.QuitWhenDone = Config.Bind("Debug", "AutoTestQuit", true,
                     "Quit the game when the auto test is done").Value;
+                AutoTester.AutoOpenVisit = Config.Bind("Debug", "AutoOpenVisit", false,
+                    "During the auto test, move the player next to everything Gameplay.AutoOpenDoors would open and log whether it opened").Value;
+                string probeAt = Config.Bind("Debug", "DoorProbeAt", "",
+                    "x,y: run the door probe a second time with the player moved there (empty: off)").Value;
+                var xy = probeAt.Split(',');
+                if (xy.Length == 2 && float.TryParse(xy[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float px)
+                    && float.TryParse(xy[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float py))
+                {
+                    AutoTester.ProbeAt = new UnityEngine.Vector3(px, py, 0f);
+                }
                 DoorProbe.Enabled = Config.Bind("Debug", "DoorProbe", false,
                     "During the auto test, log each scene's shut doors with their flag and the objects that refer to them").Value;
                 gameObject.AddComponent<AutoTester>();

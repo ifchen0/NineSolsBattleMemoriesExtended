@@ -18,6 +18,7 @@ Map
 - Areas with a mini boss show the mini boss symbol in gold; in areas with save points, the save point nearest the mini boss shows it. Areas without enemies show a magnifier.
 - The map, inventory and encyclopedia tabs are available in Battle Memories, in the pause menu; the inventory and encyclopedia also in the save point menu. The encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
+- Switches that are still unused are used for you when you come near: hack and interact panels, Nymph hack points, and rolled-up ropes. Nearby locked lifts and story-locked exits open too. Many switches work from one side only, so this lets routes be taken in both directions. It can be turned off with `Gameplay.AutoOpenDoors` in the config file.
 
 Story states
 - The Four Seasons Pavilion is entered in its peaceful state from before the final battle.
@@ -71,6 +72,7 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。沒有敵人的區域顯示放大鏡。
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
+- 靠近還沒啟動的機關時會自動啟動：駭入與互動面板、玄蝶駭入點，收起的繩子也會放下；附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關只能從單側操作，這樣路線就能雙向走。可在設定檔用 `Gameplay.AutoOpenDoors` 關閉。
 
 劇情狀態
 - 四季閣以最終決戰前的和平狀態進入。

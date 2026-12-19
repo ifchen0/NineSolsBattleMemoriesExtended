@@ -590,6 +590,70 @@ namespace NineSolsMemoryPractice
             return path;
         }
 
+        /// <summary>
+        /// When set, after arriving in a scene the player is moved next to everything DoorAutoOpen would open,
+        /// one after another, and whether it opened is logged as "[OpenTest]".
+        /// </summary>
+        internal static bool AutoOpenVisit;
+
+        /// <summary>
+        /// When set, the door probe runs a second time with the player moved to this spot.
+        /// </summary>
+        internal static Vector3? ProbeAt;
+
+        private const float VisitOffset = 150f;
+        private const float VisitWaitSeconds = 2.5f;
+
+        private static IEnumerator VisitAutoOpenTargets(string scene)
+        {
+            var auto = DoorAutoOpen.Instance;
+            if (auto == null || !DoorAutoOpen.Enabled)
+            {
+                Plugin.Log.LogWarning("[OpenTest] DoorAutoOpen is off");
+                yield break;
+            }
+            for (float t = 0f; !auto.Scanned && t < 5f; t += 0.5f)
+            {
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+            var core = SingletonBehaviour<GameCore>.Instance;
+            var start = Player.i.transform.position;
+            var targets = auto.TestTargets();
+            Plugin.Log.LogInfo($"[OpenTest] {scene}: {targets.Count} targets");
+            foreach (var target in targets)
+            {
+                if (core.currentCoreState != GameCore.GameCoreState.Playing || core.gameLevel == null
+                    || core.gameLevel.gameObject.scene.name != scene)
+                {
+                    Plugin.Log.LogWarning($"[OpenTest] {scene}: left the scene, stopping");
+                    yield break;
+                }
+                if (target.Where == null)
+                {
+                    continue;
+                }
+                // Beside it rather than on it, so an exit that opens is not walked into
+                Player.i.transform.position = target.Where.position + new Vector3(-VisitOffset, 0f, 0f);
+                yield return new WaitForSecondsRealtime(VisitWaitSeconds);
+                bool open;
+                try
+                {
+                    open = target.IsOpen();
+                }
+                catch (System.Exception e)
+                {
+                    Plugin.Log.LogWarning($"[OpenTest] {target.Label}: {e.GetType().Name}");
+                    continue;
+                }
+                Plugin.Log.LogInfo($"[OpenTest] {(open ? "OPEN  " : "SHUT  ")} {scene} {target.Label}");
+            }
+            if (core.currentCoreState == GameCore.GameCoreState.Playing && core.gameLevel != null && core.gameLevel.gameObject.scene.name == scene)
+            {
+                Player.i.transform.position = start;
+                yield return new WaitForSecondsRealtime(1f);
+            }
+        }
+
         private static string Label(TeleportPointButton b) => $"{b.name} \"{b.teleportPoint?.Title}\"";
 
         private IEnumerator TestEntry(string label, System.Action start)
@@ -668,6 +732,18 @@ namespace NineSolsMemoryPractice
             steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
             LogSceneContent(scene, monsters);
             DoorProbe.Probe(scene);
+            if (ProbeAt != null)
+            {
+                // Probe again from a given spot, so what is culled from the arrival spot is on
+                Player.i.transform.position = ProbeAt.Value;
+                yield return new WaitForSecondsRealtime(3f);
+                Plugin.Log.LogInfo($"[DoorProbe] again from {ProbeAt.Value}");
+                DoorProbe.Probe(scene, true);
+            }
+            if (AutoOpenVisit)
+            {
+                yield return VisitAutoOpenTargets(scene);
+            }
             if (Filter.Length > 0)
             {
                 string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "arrival");
