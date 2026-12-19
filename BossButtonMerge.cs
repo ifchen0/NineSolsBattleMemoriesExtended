@@ -152,7 +152,7 @@ namespace NineSolsMemoryPractice
         /// image (the bounds of its opaque lines).
         /// </summary>
         // The middle of the tomb's opaque lines in Map_MapSymbols Big_3 (113x77, lines 12-103 x 9-63)
-        private static readonly Vector2 TombCentre = new Vector2(0.5133f, 0.526f);
+        internal static readonly Vector2 TombCentre = new Vector2(0.5133f, 0.526f);
 
         private static readonly (string Key, string Sprite, string Parent, Vector2 Ratio)[] MapArtSpots =
         {
@@ -211,20 +211,17 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        private static bool PlaceOnMapArt(GameObject icon, string buttonName, TeleportUIPanelController panel)
+        /// <summary>
+        /// World position of a point of a drawing on the teleport map: the image showing sprite (under a parent
+        /// whose name contains parent, null: any), at ratio of the drawing from its bottom left.
+        /// </summary>
+        internal static bool ArtPoint(TeleportUIPanelController panel, string sprite, string parent, Vector2 ratio, out Vector3 world)
         {
-            var content = panel.scrollRect.content;
-            var spot = MapArtSpots.FirstOrDefault(s => buttonName.Trim().EndsWith("_" + s.Key));
-            if (spot.Key == null)
-            {
-                Plugin.Log.LogInfo($"[Merge] {buttonName}: kept the boss panel's place");
-                return false;
-            }
-            var art = content.GetComponentsInChildren<UnityEngine.UI.Image>(true).FirstOrDefault(i => i.sprite != null
-                && i.sprite.name == spot.Sprite && (spot.Parent == null || (i.transform.parent != null && i.transform.parent.name.Contains(spot.Parent))));
+            world = Vector3.zero;
+            var art = panel.scrollRect.content.GetComponentsInChildren<UnityEngine.UI.Image>(true).FirstOrDefault(i => i.sprite != null
+                && i.sprite.name == sprite && (parent == null || (i.transform.parent != null && i.transform.parent.name.Contains(parent))));
             if (art == null)
             {
-                Plugin.Log.LogWarning($"[Merge] {buttonName}: no {spot.Sprite} under {spot.Parent} on the map");
                 return false;
             }
             var r = art.rectTransform.rect;
@@ -242,8 +239,26 @@ namespace NineSolsMemoryPractice
                 var drawn = r.width / r.height > aspect ? new Vector2(r.height * aspect, r.height) : new Vector2(r.width, r.width / aspect);
                 r = new Rect(r.center - drawn / 2f, drawn);
             }
-            icon.transform.position = art.rectTransform.TransformPoint(new Vector2(r.xMin + r.width * spot.Ratio.x, r.yMin + r.height * spot.Ratio.y));
-            Plugin.Log.LogInfo($"[Merge] {buttonName}: on {spot.Sprite} of {art.transform.parent?.name} at {spot.Ratio}");
+            world = art.rectTransform.TransformPoint(new Vector2(r.xMin + r.width * ratio.x, r.yMin + r.height * ratio.y));
+            return true;
+        }
+
+        private static bool PlaceOnMapArt(GameObject icon, string buttonName, TeleportUIPanelController panel)
+        {
+            var content = panel.scrollRect.content;
+            var spot = MapArtSpots.FirstOrDefault(s => buttonName.Trim().EndsWith("_" + s.Key));
+            if (spot.Key == null)
+            {
+                Plugin.Log.LogInfo($"[Merge] {buttonName}: kept the boss panel's place");
+                return false;
+            }
+            if (!ArtPoint(panel, spot.Sprite, spot.Parent, spot.Ratio, out var at))
+            {
+                Plugin.Log.LogWarning($"[Merge] {buttonName}: no {spot.Sprite} under {spot.Parent} on the map");
+                return false;
+            }
+            icon.transform.position = at;
+            Plugin.Log.LogInfo($"[Merge] {buttonName}: on {spot.Sprite} of {spot.Parent ?? "its area"} at {spot.Ratio}");
             AlignArea(icon.transform.position, buttonName, panel);
             return true;
         }

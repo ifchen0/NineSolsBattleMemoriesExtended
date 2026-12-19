@@ -167,6 +167,9 @@ namespace NineSolsMemoryPractice
             public string[][] Values;
             public string[] Scenes;
             public bool AtForceSave;
+            /// <summary>Parent (part of its name) of a tomb symbol the entry goes on; the scene's own save point
+            /// then goes on the mirror place, across the middle of the area (null: next to the save point).</summary>
+            public string TombParent;
         }
 
         private const string VariantPrefix = "SceneVariant_";
@@ -181,8 +184,12 @@ namespace NineSolsMemoryPractice
                 Scene = "A11_S2_Laboratory_remake", Name = "Escape", LocalName = "逃出研究所", Values = WakePreset.Values,
                 Scenes = new[] { "A11_S2_Laboratory_remake", "A11_S1_Hospital_remake" },
                 AtForceSave = true,
+                TombParent = "A11_S2 Symbol",
             },
         };
+
+        /// <summary>Icons placed on a drawing of the map, kept there by the layout.</summary>
+        private static readonly HashSet<GameObject> Pinned = new HashSet<GameObject>();
 
         private static readonly Dictionary<TeleportPointData, Variant> VariantPoints = new Dictionary<TeleportPointData, Variant>();
 
@@ -210,7 +217,7 @@ namespace NineSolsMemoryPractice
                     var groups = Clones.Where(c => c.name.StartsWith(ClonePrefix + DreamPrefix)).ToDictionary(c => c, c => DreamGroup);
                     MapLayout.GroupSlots[DreamGroup] = DreamSlots;
                     MapLayout.Arrange(__instance, HomeAreas.Where(p => p.Key != null).ToDictionary(p => p.Key, p => p.Value), Clones,
-                        BossButtonMerge.Pinned, groups);
+                        new HashSet<GameObject>(BossButtonMerge.Pinned.Concat(Pinned)), groups);
                 }
             }
         }
@@ -371,6 +378,7 @@ namespace NineSolsMemoryPractice
             }
             _spread = false;
             HomeAreas.Clear();
+            Pinned.Clear();
             Traverse.Create(panel).Method("Init").GetValue();
             var template = panel.teleportPointButtons.FirstOrDefault(b =>
                 b != null && b.teleportPoint != null && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix));
@@ -494,11 +502,36 @@ namespace NineSolsMemoryPractice
                 var sourceRect = (RectTransform)source.transform;
                 ((RectTransform)clone.transform).anchoredPosition =
                     sourceRect.anchoredPosition + new Vector2(Mathf.Max(sourceRect.rect.width, 30f) * IconGap, 0f);
+                if (variant.TombParent != null)
+                {
+                    PlaceOnTomb(panel, content, variant, clone, source);
+                }
                 Plugin.Log.LogInfo($"[Entries] {variant.Scene} {variant.Name}: \"{point.Title}\" from {source.teleportPoint.name} "
                     + $"at {((RectTransform)clone.transform).anchoredPosition}");
                 panel.teleportPointButtons.Add(button);
                 Clones.Add(clone);
             }
+        }
+
+        /// <summary>
+        /// Put a variant entry on its tomb symbol and the scene's own save point on the mirror place across the
+        /// middle of the area; both stay there (<see cref="Pinned"/>).
+        /// </summary>
+        private static void PlaceOnTomb(TeleportUIPanelController panel, RectTransform content, Variant variant, GameObject clone, TeleportPointButton source)
+        {
+            var area = panel.GetComponentsInChildren<MinimapAreaUIButton>(true).FirstOrDefault(a => a.mapData == source.teleportPoint.levelMapData);
+            if (area == null || area.MapImage == null
+                || !BossButtonMerge.ArtPoint(panel, "Map_MapSymbols Big_3", variant.TombParent, BossButtonMerge.TombCentre, out var tomb))
+            {
+                Plugin.Log.LogWarning($"[Entries] {variant.Scene} {variant.Name}: no tomb under {variant.TombParent} or no area, kept next to the save point");
+                return;
+            }
+            clone.transform.position = tomb;
+            Vector3 middle = AreaPoint(area, new Vector2(0.5f, 0.5f));
+            MapLayout.MoveHome(source.transform, new Vector3(2f * middle.x - tomb.x, tomb.y, tomb.z), content);
+            Pinned.Add(clone);
+            Pinned.Add(source.gameObject);
+            Plugin.Log.LogInfo($"[Entries] {variant.Scene} {variant.Name}: on the tomb of {variant.TombParent}, {source.name} across the area");
         }
 
         /// <summary>
