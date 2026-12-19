@@ -14,7 +14,7 @@ namespace NineSolsMemoryPractice
     ///    seen open during this visit, so fight locks (open by default, or open until the fight starts) and boss
     ///    doors are left alone;
     ///  - FSMs held in "[State] Locked" (lifts, two-point platforms) are sent to their Unlock state, or Idle, or
-    ///    Unlocking (ElevatorPlatform FSM);
+    ///    Unlocking (only platforms and elevators, the FSMs with an Activable state);
     ///  - exits that an FSM switched off are switched on, unless they belong to a cutscene, another exit is
     ///    already open at the same place (exits that swap with the story), or the object switched off holds
     ///    more than that exit (a whole story phase);
@@ -46,7 +46,9 @@ namespace NineSolsMemoryPractice
         private const string InteractableStates = "[State] Interactable_";
         private const string HackedState = "[State] Play Hacking Success Animation";
         private const string InteractedState = "[State] Interacting";
-        private static readonly string[] UnlockStates = { "[State] Unlock", "[State] Idle", "[State] UnlockedAndButtonActivated", "[State] Unlocking" };
+        private const string UnlockingState = "[State] Unlocking";
+        private const string ActivableState = "[State] Activable";
+        private static readonly string[] UnlockStates = { "[State] Unlock", "[State] Idle", "[State] UnlockedAndButtonActivated", UnlockingState };
 
         private sealed class LockedFsm
         {
@@ -235,6 +237,7 @@ namespace NineSolsMemoryPractice
         private readonly List<SwitchAnimationController> _doors = new List<SwitchAnimationController>();
         private readonly HashSet<SwitchAnimationController> _seenOpen = new HashSet<SwitchAnimationController>();
         private readonly List<LockedFsm> _fsms = new List<LockedFsm>();
+        private static readonly HashSet<string> Surveyed = new HashSet<string>();
         private readonly List<OffExit> _exits = new List<OffExit>();
         private readonly List<Switch> _switches = new List<Switch>();
         private readonly HashSet<Component> _used = new HashSet<Component>();
@@ -305,12 +308,28 @@ namespace NineSolsMemoryPractice
             foreach (var owner in all.OfType<StateMachineOwner>())
             {
                 var states = owner.FsmContext != null ? owner.FsmContext.GetAllStates() : null;
+                if (DoorProbe.Enabled && states != null)
+                {
+                    // Survey: every distinct state set once per session, to find other kinds of one-time locks
+                    string sig = string.Join("|", states.Where(x => x != null).Select(x => x.name).OrderBy(n => n));
+                    if (Surveyed.Add(sig))
+                    {
+                        Plugin.Log.LogInfo($"[FsmSurvey] {Path(owner.transform)}: "
+                            + string.Join(" ; ", states.Where(x => x != null).Select(x => x.name + (x.IsCurrentPlaying ? " *" : "") + " -> "
+                                + string.Join("/", (x.Transitions ?? new AbstractStateTransition[0]).Where(t => t != null && t.target != null)
+                                    .Select(t => t.target.name + (t is RCGEventReceiveTransition ? "<event>" : ""))))));
+                    }
+                }
                 var locked = states?.FirstOrDefault(s => s != null && s.name == LockedState);
                 if (locked == null)
                 {
                     continue;
                 }
-                var unlock = UnlockStates.Select(n => states.FirstOrDefault(s => s != null && s.name == n)).FirstOrDefault(s => s != null);
+                // Unlocking also leads out of Locked in report machines and puzzle doors; only platforms and
+                // elevators (which have an Activable state) are meant to be unlocked through it
+                bool movable = states.Any(s => s != null && s.name == ActivableState);
+                var unlock = UnlockStates.Where(n => n != UnlockingState || movable)
+                    .Select(n => states.FirstOrDefault(s => s != null && s.name == n)).FirstOrDefault(s => s != null);
                 if (unlock != null)
                 {
                     _fsms.Add(new LockedFsm { Owner = owner, Locked = locked, Unlock = unlock });
