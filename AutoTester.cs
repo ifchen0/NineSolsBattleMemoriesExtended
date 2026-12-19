@@ -391,9 +391,32 @@ namespace NineSolsMemoryPractice
                     }
                 }
             }
+            // The map's drawings (tombs, trees, ...) besides the icons, to place boss icons on what the map draws
+            var content = panel.scrollRect.content;
+            foreach (var img in content.GetComponentsInChildren<UnityEngine.UI.Image>(true)
+                .Where(i => i.sprite != null && i.GetComponentInParent<TeleportPointButton>(true) == null))
+            {
+                Vector2 at = content.InverseTransformPoint(img.transform.position);
+                var area = img.GetComponentInParent<MinimapAreaUIButton>(true);
+                Plugin.Log.LogInfo($"[MapArt] {img.sprite.name} \"{img.name}\" at ({at.x:F0},{at.y:F0}) size {img.rectTransform.rect.width:F0}x{img.rectTransform.rect.height:F0} "
+                    + $"active={img.gameObject.activeInHierarchy} area={(area != null && area.mapData != null ? area.mapData.sceneID : "-")} parent={img.transform.parent?.name}");
+            }
+            foreach (var b in buttons)
+            {
+                Vector2 at = content.InverseTransformPoint(b.transform.position);
+                Plugin.Log.LogInfo($"[MapIcon] {b.name} at ({at.x:F0},{at.y:F0})");
+            }
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots");
             System.IO.Directory.CreateDirectory(dir);
             ExportMapSprites(System.IO.Path.Combine(dir, "sprites"));
+            // Every boss icon too, to check where it sits on the map's drawings
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (buttons[i].name.StartsWith("MergedBoss_"))
+                {
+                    close.Add(i);
+                }
+            }
             foreach (int i in close.OrderBy(i => i))
             {
                 buttons[i].GetComponent<UnityEngine.UI.Selectable>()?.Select();
@@ -417,7 +440,10 @@ namespace NineSolsMemoryPractice
             var sprites = Resources.FindObjectsOfTypeAll<UnityEngine.UI.Image>()
                 .Where(i => i.sprite != null && i.gameObject.scene.IsValid())
                 .Select(i => i.sprite)
-                .Where(sp => sp.name.StartsWith("Map_MapSymbols") || sp.name.StartsWith("Map_Icons") || sp.name.StartsWith("Map_icon"))
+                .Where(sp => sp.name.StartsWith("Map_MapSymbols") || sp.name.StartsWith("Map_Icons") || sp.name.StartsWith("Map_icon") || sp.name == "Map_古樹")
+                // The teleport map's area images too, to see what MapLayout reads as an area's shape
+                .Concat(Resources.FindObjectsOfTypeAll<MinimapAreaUIButton>().Where(a => a.gameObject.scene.IsValid() && a.MapImage != null && a.MapImage.sprite != null)
+                    .Select(a => a.MapImage.sprite))
                 .GroupBy(sp => sp.name).Select(g => g.First()).ToList();
             foreach (var sprite in sprites)
             {

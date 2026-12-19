@@ -206,7 +206,11 @@ namespace NineSolsMemoryPractice
                 if (__instance.name == TeleportPanelName && TeleportTabUnlock.InMemoryMode && !_spread && Clones.Count > 0)
                 {
                     _spread = true;
-                    Spread(__instance);
+                    Clones.RemoveAll(c => c == null);
+                    var groups = Clones.Where(c => c.name.StartsWith(ClonePrefix + DreamPrefix)).ToDictionary(c => c, c => DreamGroup);
+                    MapLayout.GroupSlots[DreamGroup] = DreamSlots;
+                    MapLayout.Arrange(__instance, HomeAreas.Where(p => p.Key != null).ToDictionary(p => p.Key, p => p.Value), Clones,
+                        BossButtonMerge.Pinned, groups);
                 }
             }
         }
@@ -229,49 +233,29 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
-        /// Moves the added entries off any icon closer than <see cref="IconGap"/> icon widths (measured
-        /// 2026-12-20: several sat within a quarter icon of a save point or a boss, so the cursor could hardly
-        /// pick one of them). Each entry, in placement order, takes the nearest free spot on rings of one and two
-        /// gaps around where it was placed; the game's own and the boss icons stay where they are.
+        /// The area each added entry belongs to (the area its door is on; for a chained entry, its first
+        /// entry's), which <see cref="MapLayout"/> keeps it inside.
         /// </summary>
-        private static void Spread(TeleportUIPanelController panel)
+        private static readonly Dictionary<GameObject, MinimapAreaUIButton> HomeAreas = new Dictionary<GameObject, MinimapAreaUIButton>();
+
+        /// <summary>
+        /// Lady Ethereal's soulscape sections: a dream with no place of its own on the map and one door for all,
+        /// so the entries are laid out as one group in their area.
+        /// </summary>
+        private const string DreamPrefix = "A7_S2_Section";
+
+        private const string DreamGroup = "A7 soulscape";
+
+        /// <summary>
+        /// The soulscape group goes like the six of a die, two columns of three, spread evenly over the tall left
+        /// part of the L-shaped A7_S1 room (Map_A7_S1 515x299: inside of the left part x 12-210, full height).
+        /// </summary>
+        private static readonly Vector2[] DreamSlots =
         {
-            var content = panel.scrollRect.content;
-            var all = panel.GetComponentsInChildren<TeleportPointButton>(true).Where(b => b.gameObject.activeSelf).ToList();
-            if (all.Count == 0)
-            {
-                return;
-            }
-            float size = Mathf.Max(((RectTransform)all[0].transform).rect.width, 30f);
-            Vector2 InContent(Component c) => content.InverseTransformPoint(c.transform.position);
-            var cloneSet = new HashSet<GameObject>(Clones);
-            var taken = all.Where(b => !cloneSet.Contains(b.gameObject)).Select(b => InContent(b)).ToList();
-            var directions = new[]
-            {
-                Vector2.right, Vector2.down, Vector2.left, Vector2.up,
-                new Vector2(1f, -1f).normalized, new Vector2(-1f, -1f).normalized,
-                new Vector2(-1f, 1f).normalized, new Vector2(1f, 1f).normalized,
-            };
-            int moved = 0;
-            foreach (var clone in Clones.Where(c => c != null && c.activeSelf))
-            {
-                Vector2 at = InContent(clone.transform);
-                bool Free(Vector2 p) => taken.All(t => Vector2.Distance(t, p) >= size * IconGap * 0.95f);
-                if (!Free(at))
-                {
-                    var spot = new[] { 1f, 2f }.SelectMany(r => directions.Select(d => at + d * size * IconGap * r)).FirstOrDefault(Free);
-                    if (spot != default)
-                    {
-                        Plugin.Log.LogInfo($"[Entries] {clone.name}: moved {(spot - at).magnitude / size:F1} icons off an icon");
-                        clone.transform.position = content.TransformPoint(spot);
-                        at = spot;
-                        moved++;
-                    }
-                }
-                taken.Add(at);
-            }
-            Plugin.Log.LogInfo($"[Entries] Spread: moved {moved} entries, icon size {size:F0}");
-        }
+            new Vector2(0.119f, 0.833f), new Vector2(0.312f, 0.833f),
+            new Vector2(0.119f, 0.5f), new Vector2(0.312f, 0.5f),
+            new Vector2(0.119f, 0.167f), new Vector2(0.312f, 0.167f),
+        };
 
         [HarmonyPatch(typeof(TeleportUIPanelController), "UpdateView")]
         private static class UpdateViewPatch
@@ -282,6 +266,8 @@ namespace NineSolsMemoryPractice
                 {
                     return;
                 }
+                MapLayout.Restore(__instance);
+                _spread = false;
                 foreach (var clone in Clones)
                 {
                     if (clone != null)
@@ -384,6 +370,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             _spread = false;
+            HomeAreas.Clear();
             Traverse.Create(panel).Method("Init").GetValue();
             var template = panel.teleportPointButtons.FirstOrDefault(b =>
                 b != null && b.teleportPoint != null && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix));
@@ -449,13 +436,19 @@ namespace NineSolsMemoryPractice
                 }
                 if (after != null)
                 {
+                    // Just right of the previous entry; MapLayout spreads the chain out inside its area, in order
                     var afterRect = (RectTransform)after.transform;
                     ((RectTransform)clone.transform).anchoredPosition =
-                        afterRect.anchoredPosition + new Vector2(Mathf.Max(afterRect.rect.width, 30f) * IconGap, 0f);
+                        afterRect.anchoredPosition + new Vector2(Mathf.Max(afterRect.rect.width, 30f) * 0.3f, 0f);
+                    if (HomeAreas.TryGetValue(after, out var afterArea))
+                    {
+                        HomeAreas[clone] = afterArea;
+                    }
                 }
                 else
                 {
                     clone.transform.position = placement.Ratio.x >= 0f ? AreaPoint(area, placement.Ratio) : AreaPoint(area, new Vector2(0.5f, 0.5f));
+                    HomeAreas[clone] = area;
                 }
                 placed[scene] = clone;
                 Plugin.Log.LogInfo($"[Entries] {scene}: \"{point.Title}\" at {((RectTransform)clone.transform).anchoredPosition}");
@@ -511,7 +504,7 @@ namespace NineSolsMemoryPractice
         /// <summary>
         /// World position of a map-image ratio (0..1 from the bottom left) inside an area of the teleport map.
         /// </summary>
-        private static Vector3 AreaPoint(MinimapAreaUIButton area, Vector2 ratio)
+        internal static Vector3 AreaPoint(MinimapAreaUIButton area, Vector2 ratio)
         {
             var corners = new Vector3[4];
             area.MapImage.rectTransform.GetWorldCorners(corners);
