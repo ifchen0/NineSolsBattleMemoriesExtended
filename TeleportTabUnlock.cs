@@ -94,6 +94,26 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// MenuUIPanel.ShowTab sends a request for the map (the M key, UIManager.ShowMenu) to the status tab in
+        /// Battle Memories, so the map tab had to be picked by hand. With the map tab shown again, the map is
+        /// opened as in the regular game.
+        /// </summary>
+        [HarmonyPatch(typeof(MenuUIPanel), nameof(MenuUIPanel.ShowTab))]
+        private static class ShowMapTabPatch
+        {
+            private static bool Prefix(MenuUIPanel __instance, PlayerInfoPanelType panelType)
+            {
+                if (!InMemoryMode || (panelType != PlayerInfoPanelType.Map && panelType != PlayerInfoPanelType.WorldMap))
+                {
+                    return true;
+                }
+                Traverse.Create(__instance).Method("ShowUIEasy").GetValue();
+                __instance.GoToTab(panelType);
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(TeleportPointMatchSavePanelCondition), "isValid", MethodType.Getter)]
         private static class MatchSavePointPatch
         {

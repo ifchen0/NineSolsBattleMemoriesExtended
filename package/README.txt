@@ -10,14 +10,17 @@ Nine Sols - Battle Memories Extended {VERSION}
 - 移除 boss 房的交戰回憶門，也可以走進 boss 房。
 - 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
   有小 boss 的區域顯示金黃色小 boss 符號和名字；有存檔點的區域則標在離小 boss 最近的存檔點上。
-  沒有敵人的區域顯示放大鏡。
-- 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
+  沒有敵人的區域顯示放大鏡。新增的圖示會顯示所在區域的預覽圖。
+- 新崑崙中央大殿多一個巨型電梯的圖示，進入時從電梯走出來。
+- 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。按地圖鍵會直接顯示地圖。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
 - 靠近還沒啟動的機關時會自動啟動：互動面板、玄蝶駭入點，收起的繩子也會放下；
   附近可破壞的牆會被打破，上鎖的升降梯和因劇情關閉的出口也會打開。很多開關和牆只能從
   單側操作，這樣路線就能雙向走。需要玩小遊戲的駭入面板會留給你自己駭入。
   可在設定檔用 Gameplay.AutoOpenDoors 關閉。
-- 四季閣以最終決戰前的和平狀態進入。
+- 守著單向門的砲台一開始就是關閉的，這些路線也能雙向走。
+- 四季閣以最終決戰前的和平狀態進入，古樹可以當一般存檔點使用。
+- 跳過新崑崙中央大殿的無線電通話。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
   途中死掉也在那裡重生，HUD 會保持顯示。
 - 每次都從遊戲內建的交戰回憶資料開始，也不會存檔；玉石、符咒流派、弓箭的組合會沿用上一次的設定。
@@ -73,10 +76,13 @@ Features
 - Side areas without a save point get their own blue icons; areas that share a name
   get a part name. Areas with a mini boss show the mini boss symbol in gold and the
   mini boss name (on the save point nearest the mini boss where the area has save
-  points); areas without enemies show a magnifier.
+  points); areas without enemies show a magnifier. The added icons show the preview
+  picture of the area they are in.
+- The New Kunlun Central Hall gets an icon at its giant elevator; you walk out of
+  the elevator.
 - The map, inventory and encyclopedia tabs work in Battle Memories (the inventory and
   encyclopedia also in the save point menu);
-  the encyclopedia has every entry unlocked.
+  the encyclopedia has every entry unlocked. The map key opens the map directly.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 - Switches that are still unused are used for you when you come near: interact
   panels, Nymph hack points, and rolled-up ropes. Breakable walls nearby are broken,
@@ -84,8 +90,11 @@ Features
   work from one side only, so this lets routes be taken in both directions. Hack
   panels with a mini game are left for you to hack. Turn it off with
   Gameplay.AutoOpenDoors in the config file.
+- Turrets that guard one-way doors start shut down, so those routes can be taken in
+  both directions too.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
-  battle.
+  battle; its tree works as a regular save point.
+- The radio call in the New Kunlun Central Hall is skipped.
 - The "Escape" icon next to the lab save point starts the escape right after Yi
   wakes up from Eigong's memory; a death respawns there, and the HUD stays visible.
 - Every run starts from the built-in Battle Memories data and nothing is saved;

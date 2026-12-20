@@ -397,6 +397,16 @@ namespace NineSolsMemoryPractice
             RectTransform content = panel.scrollRect.content;
             var skipped = new List<string>();
             CheckRatioPlacement(panel, areas);
+            // First, so the entries placed in their areas can take their pictures
+            try
+            {
+                AddHiddenPoints(panel, content, areas, skipped, template);
+            }
+            catch (System.Exception e)
+            {
+                // Never leave the teleport map half built
+                Plugin.Log.LogError($"[Entries] Hidden points failed: {e}");
+            }
             var placed = new Dictionary<string, GameObject>();
             foreach (var placement in Placements)
             {
@@ -423,6 +433,7 @@ namespace NineSolsMemoryPractice
                 point.sceneName = scene;
                 point.sceneGuid = "";
                 point.levelMapData = mapData;
+                CopyPicture(panel, point, area != null ? area.mapData.sceneID : after.GetComponent<TeleportPointButton>().teleportPoint.sceneName);
                 EntryScenes[point] = scene;
 
                 GameObject clone = Object.Instantiate(template.gameObject, content, worldPositionStays: false);
@@ -468,6 +479,86 @@ namespace NineSolsMemoryPractice
             if (skipped.Count > 0)
             {
                 Plugin.Log.LogWarning($"[Entries] Not placed: {string.Join(", ", skipped)}");
+            }
+        }
+
+        /// <summary>
+        /// Gives an entry the preview picture of the area it is placed in (that area's save point, otherwise
+        /// another of its teleport points) instead of the copied template's. Scenes without a teleport point
+        /// have no picture of their own. Kept as is when the area has no teleport point.
+        /// </summary>
+        private static void CopyPicture(TeleportUIPanelController panel, TeleportPointData point, string areaScene)
+        {
+            var from = panel.teleportPointButtons
+                .Where(b => b != null && b.teleportPoint != null && b.teleportPoint.sceneName == areaScene
+                    && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
+                .Select(b => b.teleportPoint)
+                .OrderBy(t => t.name.Contains("SavePoint") ? 0 : 1)
+                .FirstOrDefault(t => t.staticSprite != null || t.spriteRef != null);
+            if (from == null)
+            {
+                Plugin.Log.LogInfo($"[Entries] {point.name}: no picture in {areaScene}, keeping the default");
+                return;
+            }
+            point.staticSprite = from.staticSprite;
+            point.spriteRef = from.spriteRef;
+            point.smallSpriteRef = from.smallSpriteRef;
+        }
+
+        /// <summary>
+        /// The game's own teleport points that the teleport map never shows (giant elevator arrivals), added as
+        /// entries at their own map position. Teleporting uses the point itself, so the game's arrival runs as usual.
+        /// AG_S1's giant elevator (2026-12-20): the Central Hall has no save point, and its other way in (A2_S6's
+        /// alarm door, or AG_SG1 behind a turret) is shut in Battle Memories; the player walks out of the elevator.
+        /// </summary>
+        private static readonly string[] HiddenPoints = { "AG_S1_Elevator_Interactable_TeleportPoint" };
+
+        private const string HiddenPrefix = "HiddenPoint_";
+
+        private static void AddHiddenPoints(TeleportUIPanelController panel, RectTransform content, MinimapAreaUIButton[] areas, List<string> skipped,
+            TeleportPointButton template)
+        {
+            var all = Resources.FindObjectsOfTypeAll<TeleportPointData>();
+            foreach (string name in HiddenPoints)
+            {
+                var point = all.FirstOrDefault(t => t != null && t.name == name);
+                var area = point == null ? null : areas.FirstOrDefault(a => a.mapData != null && a.mapData.sceneID == point.sceneName);
+                var source = point == null ? null : panel.teleportPointButtons
+                    .Where(b => b != null && b.teleportPoint != null && b.teleportPoint.sceneName == point.sceneName
+                        && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
+                    .FirstOrDefault() ?? template;
+                if (point == null || area == null || area.MapImage == null || source == null)
+                {
+                    skipped.Add($"{name} (point {(point != null)}, area {(area != null)}, button {(source != null)})");
+                    continue;
+                }
+                if (panel.teleportPointButtons.Any(b => b != null && b.teleportPoint == point))
+                {
+                    continue;
+                }
+                if (point.levelMapData == null)
+                {
+                    // Elevator points have none; the teleport map reads it for every button (position,
+                    // description), so it is filled in memory only, never saved
+                    point.levelMapData = area.mapData;
+                }
+                if (point.staticSprite == null && point.spriteRef == null)
+                {
+                    CopyPicture(panel, point, point.sceneName);
+                }
+                GameObject clone = Object.Instantiate(source.gameObject, content, worldPositionStays: false);
+                clone.name = HiddenPrefix + name;
+                var button = clone.GetComponent<TeleportPointButton>();
+                button.teleportPoint = point;
+                button.bindingUIPanel = panel;
+                AutoAttributeManager.AutoReferenceAllChildren(clone);
+                Tint(button, EntryTint);
+                // The point's own map data can be missing (elevator points), so its position is read through its area
+                clone.transform.position = AreaPoint(area, area.mapData.WorldPositionToImageRatio(point.TeleportPosition));
+                HomeAreas[clone] = area;
+                Plugin.Log.LogInfo($"[Entries] {name}: map={(point.levelMapData != null ? point.levelMapData.name : "none")} at {((RectTransform)clone.transform).anchoredPosition}");
+                panel.teleportPointButtons.Add(button);
+                Clones.Add(clone);
             }
         }
 

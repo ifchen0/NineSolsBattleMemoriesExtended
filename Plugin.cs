@@ -37,6 +37,8 @@ namespace NineSolsMemoryPractice
             if (Config.Bind("Debug", "FsmTrace", false,
                 "Log every change of the current state of every FSM in the level, with the player's position").Value)
             {
+                FsmTrace.GraphFilter = Config.Bind("Debug", "FsmGraphFilter", "",
+                    "With FsmTrace: FSMs whose path contains one of these texts ('|' between them) have their states and conditions logged on scene load").Value;
                 gameObject.AddComponent<FsmTrace>();
             }
             if (Config.Bind("Debug", "FlagScan", false,

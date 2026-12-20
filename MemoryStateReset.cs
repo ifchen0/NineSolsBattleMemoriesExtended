@@ -117,6 +117,16 @@ namespace NineSolsMemoryPractice
                     flag.CurrentValue = true;
                 }
                 Plugin.Log.LogInfo($"[Reset] Unlocked {LiftUnlockFlags.Length} lifts");
+                // Turret one-way doors ("砲台 單向門"): the turret is shut down for good once the player presses
+                // the button on its back, which sets its flag. From the front its button FSM stays inactive, so a
+                // player arriving there is trapped (AG_SG1 into AG_S1, 2026-12-20); they start shut down instead
+                int turrets = 0;
+                foreach (var flag in allFlags.FlagDict.Values.OfType<ScriptableDataBool>().Where(f => f.name.Contains("砲台 單向門")))
+                {
+                    flag.CurrentValue = true;
+                    turrets++;
+                }
+                Plugin.Log.LogInfo($"[Reset] Shut down {turrets} turret one-way doors");
             }
         }
 

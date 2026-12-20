@@ -24,6 +24,12 @@ namespace NineSolsMemoryPractice
         private static readonly Dictionary<string, string[][]> Presets = new Dictionary<string, string[][]>
         {
             ["AG_S2_YiBase"] = YiBasePreset.Values,
+            // The Central Hall's "Tree intro" radio cutscene (about 130 s) marked as played; it played on every
+            // visit, as returning to the hub resets the flag (2026-12-20)
+            ["AG_S1_SenateHall"] = new[]
+            {
+                new[] { "8ca2b447-1e28-4e0c-9bd8-e7a1a00fc11e_09c649f3025c44ffe85c0861f2963914ScriptableDataBool", "True" },
+            },
         };
 
         private sealed class SavedValue

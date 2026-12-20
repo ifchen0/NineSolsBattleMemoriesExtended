@@ -175,6 +175,10 @@ namespace NineSolsMemoryPractice
             new[] { "f93c389cc29d68b4c85e54e49d7c57b6ScriptableDataBool", "True" }, // NPC_ShinNong_BaseVer Variant_[Variable] 看過鰲蠍
             new[] { "bb83b82deb9bd0046be8994a61fd7478ScriptableDataBool", "True" }, // NPC_山海九千_[Variable] 第一次找小倩演出完畢
             new[] { "06f83ec86e7e27a46b4e271e32d26198ScriptableDataBool", "True" }, // NPC_山海九千_[Variable] 第二次找小倩演出完畢
+            // The Fusang horn: the tree's save point FSM (議會古樹管理) picks "第一次爆走" while it is not acquired,
+            // which happens on resting at the tree and never ends; the "還沒摸古樹打電話提醒（初次拿 回家笛 一面）" call
+            // that blocks the way out has the same condition (FSM graph, auto test 2026-12-20)
+            new[] { "name:裝備_扶桑號角", "True", "acquired" },
         };
     }
 }

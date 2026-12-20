@@ -368,7 +368,7 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        private static string ConditionText(AbstractStateTransition t, HashSet<GameFlagBase> flags)
+        internal static string ConditionText(AbstractStateTransition t, HashSet<GameFlagBase> flags)
         {
             var conditions = ConditionsField?.GetValue(t) as AbstractConditionComp[];
             if (conditions == null || conditions.Length == 0)
@@ -388,6 +388,26 @@ namespace NineSolsMemoryPractice
                 catch (Exception e)
                 {
                     result = "err:" + e.GetType().Name;
+                }
+                // A flag field condition reads one field of one flag (e.g. an item's "acquired")
+                if (c is RCGMaker.Core.GameFlagPropertyCondition prop && prop.FieldBool != null)
+                {
+                    var entry = prop.FieldBool;
+                    string fieldValue;
+                    try
+                    {
+                        fieldValue = entry.field != null ? entry.Value.ToString() : "no field";
+                    }
+                    catch (Exception e)
+                    {
+                        fieldValue = "err:" + e.GetType().Name;
+                    }
+                    if (entry.flagBase != null)
+                    {
+                        flags.Add(entry.flagBase);
+                    }
+                    return $"{(c.FinalResultInverted ? "!" : "")}FlagField({(entry.IsResultInverted ? "not " : "")}"
+                        + $"{(entry.flagBase != null ? entry.flagBase.name : "null")}.{entry.fieldName}={fieldValue})={result}";
                 }
                 return $"{(c.FinalResultInverted ? "!" : "")}{c.GetType().Name}"
                     + (condFlags.Count > 0 ? "(" + string.Join(",", condFlags.Select(f => $"{f.name}={FlagScannerValue(f)}")) + ")" : "")
