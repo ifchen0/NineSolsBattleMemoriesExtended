@@ -51,7 +51,7 @@ def main() -> None:
 
     dist = REPO / "dist"
     dist.mkdir(exist_ok=True)
-    out = dist / f"NineSolsBattleMemoriesExtended-v{version}.zip"
+    out = dist / f"NineSolsMemoryExtended-v{version}.zip"
     readme = (PACKAGE / "README.txt").read_text(encoding="utf-8").replace("{VERSION}", f"v{version}")
 
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
