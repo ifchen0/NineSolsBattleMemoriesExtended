@@ -1,4 +1,4 @@
-# Nine Sols - Memory Practice
+# Nine Sols - Battle Memories Extended
 
 [English](#english) | [繁體中文](#繁體中文)
 

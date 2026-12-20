@@ -1,4 +1,4 @@
-# Install Memory Practice (and BepInEx when missing) into the Nine Sols game folder.
+# Install Battle Memories Extended (and BepInEx when missing) into the Nine Sols game folder.
 # Run through Install.bat. -GameDir skips the search; -NoPause is for testing.
 param([string]$GameDir, [switch]$NoPause)
 
@@ -28,7 +28,7 @@ function Enable-HideManager([string]$cfgPath) {
 }
 
 try {
-    Write-Host '=== Nine Sols - Memory Practice 安裝 / Install ===' -ForegroundColor Cyan
+    Write-Host '=== Nine Sols - Battle Memories Extended 安裝 / Install ===' -ForegroundColor Cyan
     if (-not (Test-Path -LiteralPath $Payload)) {
         Write-Fail '找不到 files 資料夾。請先把整個 zip 解壓縮，再執行 Install.bat。' `
                    'The files folder is missing. Extract the whole zip first, then run Install.bat.'

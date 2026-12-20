@@ -1,4 +1,4 @@
-# Remove Memory Practice from the Nine Sols game folder; also offers to remove BepInEx when no other mod uses it.
+# Remove Battle Memories Extended from the Nine Sols game folder; also offers to remove BepInEx when no other mod uses it.
 # Run through Uninstall.bat. -GameDir skips the search; -RemoveBepInEx answers the question; -NoPause is for testing.
 param([string]$GameDir, [ValidateSet('', 'yes', 'no')][string]$RemoveBepInEx = '', [switch]$NoPause)
 
@@ -10,7 +10,7 @@ function Finish([int]$code) {
 }
 
 try {
-    Write-Host '=== Nine Sols - Memory Practice 移除 / Uninstall ===' -ForegroundColor Cyan
+    Write-Host '=== Nine Sols - Battle Memories Extended 移除 / Uninstall ===' -ForegroundColor Cyan
     $game = Resolve-GameDir $GameDir
     if (-not $game) {
         Write-Fail '已取消，沒有刪除任何東西。' 'Cancelled; nothing was removed.'
@@ -22,9 +22,9 @@ try {
     $pluginDir = Join-Path $game $PluginFolder
     if (Test-Path -LiteralPath $pluginDir) {
         Remove-Item -LiteralPath $pluginDir -Recurse -Force
-        Write-Info '已移除 Memory Practice。' 'Removed Memory Practice.'
+        Write-Info '已移除 Battle Memories Extended。' 'Removed Battle Memories Extended.'
     } else {
-        Write-Info '沒有找到 Memory Practice，可能已經移除過了。' 'Memory Practice was not found; it may already be removed.'
+        Write-Info '沒有找到 Battle Memories Extended，可能已經移除過了。' 'Battle Memories Extended was not found; it may already be removed.'
     }
 
     $pluginsRoot = Join-Path $game 'BepInEx\plugins'
