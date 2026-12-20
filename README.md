@@ -15,7 +15,7 @@ Map
 - Battle Memories boss challenges are shown on the same map as gold icons. Picking one starts the boss fight and returns you to the start afterwards. The original boss challenge entry is hidden, since it is merged into the map.
 - The Battle Memories doors of boss rooms are removed, so boss rooms can also be entered on foot.
 - Side areas without a save point get their own blue icons. Areas that share a name are told apart by a part name (e.g. "Section A").
-- Areas with a mini boss show the mini boss symbol in gold; in areas with save points, the save point nearest the mini boss shows it. Areas without enemies show a magnifier.
+- Areas with a mini boss show the mini boss symbol in gold and the mini boss name; in areas with save points, the save point nearest the mini boss shows them. Areas without enemies show a magnifier.
 - The map, inventory and encyclopedia tabs are available in Battle Memories, in the pause menu; the inventory and encyclopedia also in the save point menu. The encyclopedia has every entry unlocked.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 - Switches that are still unused are used for you when you come near: interact panels, Nymph hack points, and rolled-up ropes. Breakable walls nearby are broken, and nearby locked lifts and story-locked exits open too. Many switches and walls work from one side only, so this lets routes be taken in both directions. Hack panels with a mini game are left for you to hack. It can be turned off with `Gameplay.AutoOpenDoors` in the config file.
@@ -39,7 +39,7 @@ Safety
 ### Install
 
 1. Close the game.
-2. Download the latest zip from [Releases](https://github.com/ifchen0/NineSolsMemoryExtended/releases) or [itch.io](https://ifchen0.itch.io/nine-sols-memory-extended) and extract the whole zip anywhere (e.g. the desktop).
+2. Download the latest zip from [Releases](https://github.com/ifchen0/NineSolsBattleMemoriesExtended/releases) or [itch.io](https://ifchen0.itch.io/nine-sols-battle-memories-extended) and extract the whole zip anywhere (e.g. the desktop).
 3. Double-click `Install.bat`. It finds the game folder in Steam and installs the mod; if it cannot, drag the game folder into the window when asked.
 4. Start the game normally and choose Battle Memories from the main menu.
 
@@ -58,7 +58,7 @@ Double-click `Uninstall.bat`. If no other mod uses BepInEx, it asks whether to r
 
 ### License
 
-All rights reserved. You may download and use this mod for personal play. Re-uploading, redistributing, selling, or publishing modified versions is not allowed without permission. Please share the link to this page or the [itch.io page](https://ifchen0.itch.io/nine-sols-memory-extended) instead. See [LICENSE](LICENSE).
+All rights reserved. You may download and use this mod for personal play. Re-uploading, redistributing, selling, or publishing modified versions is not allowed without permission. Please share the link to this page or the [itch.io page](https://ifchen0.itch.io/nine-sols-battle-memories-extended) instead. See [LICENSE](LICENSE).
 
 ## 繁體中文
 
@@ -69,10 +69,10 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上，以金黃色圖示標示。選了就直接進入 boss 戰，打完回到起點。原本的「交戰」入口已併入神遊，所以會隱藏。
 - 移除 boss 房的交戰回憶門，也可以走進 boss 房。
 - 沒有存檔點的支線區域，地圖上另有藍色圖示可以直接進入。名稱相同的區域，會在後面加上分區名稱（例如「A 區」）。
-- 有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。沒有敵人的區域顯示放大鏡。
+- 有小 boss 的區域顯示金黃色小 boss 符號和小 boss 名字；有存檔點的區域則標在離小 boss 最近的存檔點上。沒有敵人的區域顯示放大鏡。
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
-- 靠近還沒啟動的機關時會自動啟動：駭入與互動面板、玄蝶駭入點，收起的繩子也會放下；附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關只能從單側操作，這樣路線就能雙向走。可在設定檔用 `Gameplay.AutoOpenDoors` 關閉。
+- 靠近還沒啟動的機關時會自動啟動：互動面板、玄蝶駭入點，收起的繩子也會放下；附近可破壞的牆會被打破，附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關和牆只能從單側操作，這樣路線就能雙向走。需要玩小遊戲的駭入面板會留給你自己駭入。可在設定檔用 `Gameplay.AutoOpenDoors` 關閉。
 
 劇情狀態
 - 四季閣以最終決戰前的和平狀態進入。
@@ -93,7 +93,7 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 ### 安裝
 
 1. 先關閉遊戲。
-2. 從 [Releases](https://github.com/ifchen0/NineSolsMemoryExtended/releases) 或 [itch.io](https://ifchen0.itch.io/nine-sols-memory-extended) 下載最新的 zip，把整個 zip 解壓縮到任意位置（例如桌面）。
+2. 從 [Releases](https://github.com/ifchen0/NineSolsBattleMemoriesExtended/releases) 或 [itch.io](https://ifchen0.itch.io/nine-sols-battle-memories-extended) 下載最新的 zip，把整個 zip 解壓縮到任意位置（例如桌面）。
 3. 雙擊 `Install.bat`。會自動找到 Steam 裡的遊戲資料夾並安裝；找不到時，照畫面指示把遊戲資料夾拖進視窗即可。
 4. 正常啟動遊戲，從主選單進入「交戰回憶」。
 
@@ -112,4 +112,4 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 
 ### 授權
 
-保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，或發布修改版本。想分享請貼這個頁面或 [itch.io 頁面](https://ifchen0.itch.io/nine-sols-memory-extended) 的連結。詳見 [LICENSE](LICENSE)。
+保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，或發布修改版本。想分享請貼這個頁面或 [itch.io 頁面](https://ifchen0.itch.io/nine-sols-battle-memories-extended) 的連結。詳見 [LICENSE](LICENSE)。

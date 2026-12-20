@@ -9,12 +9,13 @@ Nine Sols - Battle Memories Extended {VERSION}
   原本的「交戰」入口已併入神遊，所以會隱藏。
 - 移除 boss 房的交戰回憶門，也可以走進 boss 房。
 - 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
-  有小 boss 的區域顯示金黃色小 boss 符號；有存檔點的區域則標在離小 boss 最近的存檔點上。
+  有小 boss 的區域顯示金黃色小 boss 符號和名字；有存檔點的區域則標在離小 boss 最近的存檔點上。
   沒有敵人的區域顯示放大鏡。
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
-- 靠近還沒啟動的機關時會自動啟動：駭入與互動面板、玄蝶駭入點，收起的繩子也會放下；
-  附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關只能從單側操作，這樣路線就能雙向走。
+- 靠近還沒啟動的機關時會自動啟動：互動面板、玄蝶駭入點，收起的繩子也會放下；
+  附近可破壞的牆會被打破，上鎖的升降梯和因劇情關閉的出口也會打開。很多開關和牆只能從
+  單側操作，這樣路線就能雙向走。需要玩小遊戲的駭入面板會留給你自己駭入。
   可在設定檔用 Gameplay.AutoOpenDoors 關閉。
 - 四季閣以最終決戰前的和平狀態進入。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
@@ -54,8 +55,8 @@ Nine Sols - Battle Memories Extended {VERSION}
 授權
 - 保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，
   或發布修改版本。想分享請貼原始連結：
-  https://github.com/ifchen0/NineSolsMemoryExtended
-  https://ifchen0.itch.io/nine-sols-memory-extended
+  https://github.com/ifchen0/NineSolsBattleMemoriesExtended
+  https://ifchen0.itch.io/nine-sols-battle-memories-extended
 - 詳見 LICENSE.txt。
 
 
@@ -70,9 +71,9 @@ Features
 - The Battle Memories doors of boss rooms are removed, so boss rooms can also be
   entered on foot.
 - Side areas without a save point get their own blue icons; areas that share a name
-  get a part name. Areas with a mini boss show the mini boss symbol in gold (on the
-  save point nearest the mini boss where the area has save points); areas without
-  enemies show a magnifier.
+  get a part name. Areas with a mini boss show the mini boss symbol in gold and the
+  mini boss name (on the save point nearest the mini boss where the area has save
+  points); areas without enemies show a magnifier.
 - The map, inventory and encyclopedia tabs work in Battle Memories (the inventory and
   encyclopedia also in the save point menu);
   the encyclopedia has every entry unlocked.
@@ -132,6 +133,6 @@ License
 - All rights reserved. You may download and use this mod for personal play.
   Re-uploading, redistributing, selling, or publishing modified versions is not
   allowed without permission. Please share the original link instead:
-  https://github.com/ifchen0/NineSolsMemoryExtended
-  https://ifchen0.itch.io/nine-sols-memory-extended
+  https://github.com/ifchen0/NineSolsBattleMemoriesExtended
+  https://ifchen0.itch.io/nine-sols-battle-memories-extended
 - See LICENSE.txt.
