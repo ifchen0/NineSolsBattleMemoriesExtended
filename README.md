@@ -39,7 +39,7 @@ Safety
 ### Install
 
 1. Close the game.
-2. Download the latest zip from [Releases](https://github.com/ifchen0/NineSolsMemoryPractice/releases) or [itch.io](https://ifchen0.itch.io/nine-sols-memory-practice) and extract the whole zip anywhere (e.g. the desktop).
+2. Download the latest zip from [Releases](https://github.com/ifchen0/NineSolsMemoryExtended/releases) or [itch.io](https://ifchen0.itch.io/nine-sols-memory-extended) and extract the whole zip anywhere (e.g. the desktop).
 3. Double-click `Install.bat`. It finds the game folder in Steam and installs the mod; if it cannot, drag the game folder into the window when asked.
 4. Start the game normally and choose Battle Memories from the main menu.
 
@@ -58,7 +58,7 @@ Double-click `Uninstall.bat`. If no other mod uses BepInEx, it asks whether to r
 
 ### License
 
-All rights reserved. You may download and use this mod for personal play. Re-uploading, redistributing, selling, or publishing modified versions is not allowed without permission. Please share the link to this page or the [itch.io page](https://ifchen0.itch.io/nine-sols-memory-practice) instead. See [LICENSE](LICENSE).
+All rights reserved. You may download and use this mod for personal play. Re-uploading, redistributing, selling, or publishing modified versions is not allowed without permission. Please share the link to this page or the [itch.io page](https://ifchen0.itch.io/nine-sols-memory-extended) instead. See [LICENSE](LICENSE).
 
 ## 繁體中文
 
@@ -93,7 +93,7 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 ### 安裝
 
 1. 先關閉遊戲。
-2. 從 [Releases](https://github.com/ifchen0/NineSolsMemoryPractice/releases) 或 [itch.io](https://ifchen0.itch.io/nine-sols-memory-practice) 下載最新的 zip，把整個 zip 解壓縮到任意位置（例如桌面）。
+2. 從 [Releases](https://github.com/ifchen0/NineSolsMemoryExtended/releases) 或 [itch.io](https://ifchen0.itch.io/nine-sols-memory-extended) 下載最新的 zip，把整個 zip 解壓縮到任意位置（例如桌面）。
 3. 雙擊 `Install.bat`。會自動找到 Steam 裡的遊戲資料夾並安裝；找不到時，照畫面指示把遊戲資料夾拖進視窗即可。
 4. 正常啟動遊戲，從主選單進入「交戰回憶」。
 
@@ -112,4 +112,4 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 
 ### 授權
 
-保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，或發布修改版本。想分享請貼這個頁面或 [itch.io 頁面](https://ifchen0.itch.io/nine-sols-memory-practice) 的連結。詳見 [LICENSE](LICENSE)。
+保留所有權利。可以下載並在個人遊玩中使用；未經同意，禁止重新上傳、轉載、販售，或發布修改版本。想分享請貼這個頁面或 [itch.io 頁面](https://ifchen0.itch.io/nine-sols-memory-extended) 的連結。詳見 [LICENSE](LICENSE)。
