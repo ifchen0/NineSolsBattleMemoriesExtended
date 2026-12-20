@@ -433,7 +433,8 @@ namespace NineSolsMemoryPractice
                 point.sceneName = scene;
                 point.sceneGuid = "";
                 point.levelMapData = mapData;
-                CopyPicture(panel, point, area != null ? area.mapData.sceneID : after.GetComponent<TeleportPointButton>().teleportPoint.sceneName);
+                var pictureArea = area ?? (HomeAreas.TryGetValue(after, out var chainArea) ? chainArea : null);
+                CopyPicture(point, pictureArea != null ? pictureArea.mapData.sceneID : after.GetComponent<TeleportPointButton>().teleportPoint.sceneName);
                 EntryScenes[point] = scene;
 
                 GameObject clone = Object.Instantiate(template.gameObject, content, worldPositionStays: false);
@@ -483,23 +484,59 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
-        /// Gives an entry the preview picture of the area it is placed in (that area's save point, otherwise
-        /// another of its teleport points) instead of the copied template's. Scenes without a teleport point
-        /// have no picture of their own. Kept as is when the area has no teleport point.
+        /// Areas whose teleport points all show the WIP placeholder (or that have none): the entries there take
+        /// the picture of the area next to them instead.
         /// </summary>
-        private static void CopyPicture(TeleportUIPanelController panel, TeleportPointData point, string areaScene)
+        private static readonly Dictionary<string, string> PictureFallback = new Dictionary<string, string>
         {
-            var from = panel.teleportPointButtons
-                .Where(b => b != null && b.teleportPoint != null && b.teleportPoint.sceneName == areaScene
-                    && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
-                .Select(b => b.teleportPoint)
-                .OrderBy(t => t.name.Contains("SavePoint") ? 0 : 1)
-                .FirstOrDefault(t => t.staticSprite != null || t.spriteRef != null);
+            ["AG_S1_SenateHall"] = "AG_S2_YiBase",
+            ["A4_S6_DaoBase_Final"] = "A4_S3_ControlRoom_Final",
+            ["A0_S7_CaveReturned"] = "A0_S10_SpaceshipYard",
+            ["A0_S8_VillageReturned"] = "A0_S10_SpaceshipYard",
+            ["A0_S9_AltarReturned"] = "A0_S10_SpaceshipYard",
+        };
+
+        /// <summary>
+        /// The placeholder the game gives teleport points it never shows (elevators, test points).
+        /// </summary>
+        private const string PlaceholderPicture = "WIP";
+
+        private static bool HasPicture(TeleportPointData t)
+        {
+            return t.staticSprite != null
+                || (t.spriteRef != null && t.spriteRef.IsRuntimeKeyValid && t.spriteRef.AssetName != PlaceholderPicture);
+        }
+
+        /// <summary>
+        /// Gives an entry the preview picture of the area it is placed in (that area's save point, otherwise
+        /// another of its teleport points, never a boss figure or the WIP placeholder) instead of the copied
+        /// template's. Areas without one use <see cref="PictureFallback"/>.
+        /// </summary>
+        private static void CopyPicture(TeleportPointData point, string areaScene)
+        {
+            var all = Resources.FindObjectsOfTypeAll<TeleportPointData>()
+                .Where(t => t != null && t != point && !t.name.StartsWith(BossClonePrefix) && !t.name.StartsWith(ClonePrefix)
+                    && !t.name.StartsWith(VariantPrefix) && !t.name.StartsWith("VR_Challenge") && HasPicture(t))
+                .ToList();
+            string scene = areaScene;
+            TeleportPointData from = null;
+            while (scene != null)
+            {
+                from = all.Where(t => t.sceneName == scene)
+                    .OrderBy(t => t.name.Contains("SavePoint") ? 0 : 1)
+                    .ThenBy(t => t.name, System.StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (from != null || !PictureFallback.TryGetValue(scene, out scene))
+                {
+                    break;
+                }
+            }
             if (from == null)
             {
                 Plugin.Log.LogInfo($"[Entries] {point.name}: no picture in {areaScene}, keeping the default");
                 return;
             }
+            Plugin.Log.LogInfo($"[Entries] {point.name}: picture of {from.name} ({from.sceneName})");
             point.staticSprite = from.staticSprite;
             point.spriteRef = from.spriteRef;
             point.smallSpriteRef = from.smallSpriteRef;
@@ -542,9 +579,9 @@ namespace NineSolsMemoryPractice
                     // description), so it is filled in memory only, never saved
                     point.levelMapData = area.mapData;
                 }
-                if (point.staticSprite == null && point.spriteRef == null)
+                if (!HasPicture(point))
                 {
-                    CopyPicture(panel, point, point.sceneName);
+                    CopyPicture(point, point.sceneName);
                 }
                 GameObject clone = Object.Instantiate(source.gameObject, content, worldPositionStays: false);
                 clone.name = HiddenPrefix + name;
@@ -582,6 +619,10 @@ namespace NineSolsMemoryPractice
                 var point = Object.Instantiate(source.teleportPoint);
                 point.name = VariantPrefix + variant.Scene;
                 VariantPoints[point] = variant;
+                if (!HasPicture(point))
+                {
+                    CopyPicture(point, variant.Scene);
+                }
 
                 GameObject clone = Object.Instantiate(source.gameObject, content, worldPositionStays: false);
                 clone.name = VariantPrefix + variant.Scene;
