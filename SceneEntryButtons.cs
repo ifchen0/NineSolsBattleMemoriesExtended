@@ -31,29 +31,13 @@ namespace NineSolsMemoryPractice
         internal const float IconGap = 1.5f;
 
         /// <summary>
-        /// Part names (local, English) for entries that share their area's name with another entry, taken from
-        /// the scene names; "Side n" is the scene's SG number.
+        /// Part names (local, English) added to an entry's area name.
         /// </summary>
         private static readonly Dictionary<string, string[]> PartNames = new Dictionary<string, string[]>
         {
-            ["A9_SG1"] = new[] { "支線 1", "Side 1" },
-            ["A9_SG2_SisterMemory"] = new[] { "妹妹回憶", "Sister memory" },
-            ["A4_S4_Container_Final"] = new[] { "貨櫃", "Containers" },
-            ["A4_SG4"] = new[] { "支線 4", "Side 4" },
-            ["A4_SG6_Fifth_Container"] = new[] { "第五貨櫃", "Fifth container" },
-            ["A7_S2_SectionA"] = new[] { "A 區", "Section A" },
-            ["A7_S2_SectionB"] = new[] { "B 區", "Section B" },
-            ["A7_S2_SectionC"] = new[] { "C 區", "Section C" },
-            ["A7_S2_SectionD"] = new[] { "D 區", "Section D" },
-            ["A7_S2_SectionF_MiniBossFight"] = new[] { "F 區", "Section F" },
-            ["A3_SG1"] = new[] { "支線 1", "Side 1" },
-            ["A3_SG2"] = new[] { "支線 2", "Side 2" },
-            ["A3_SG4"] = new[] { "支線 4", "Side 4" },
-            ["A10_SG1_Cave1"] = new[] { "石窟 1", "Cave 1" },
-            ["A10_SG2_Cave2"] = new[] { "石窟 2", "Cave 2" },
-            ["A10_SG4_Cave4"] = new[] { "石窟 4", "Cave 4" },
-            ["A10_SG5_LearZone"] = new[] { "李耳", "Lear" },
-            ["A10_SG6_SisterMemory"] = new[] { "妹妹回憶", "Sister memory" },
+            // Lock-in wave fight led by a nameless twin-axe heavy (Double_Axe_Fat); the game names none of the
+            // monsters there, the name is the user's (2026-12-21)
+            ["AG_SG1"] = new[] { "斧兵", "Axe soldier" },
         };
 
         /// <summary>
@@ -63,9 +47,7 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static readonly HashSet<string> NoEnemyScenes = new HashSet<string>
         {
-            "A10_SG5_LearZone", "A10_SG6_SisterMemory", "A2_SG1_ReactorControlRoom", "A3_SG2", "A3_SG4",
-            "A4_S6_DaoBase_Final", "A4_SG1", "A4_SG4", "A4_SG6_Fifth_Container", "A5_S4b_HerbRoom_Remake",
-            "A5_S4d_PoisonRoom", "A9_SG1", "A9_SG2_SisterMemory",
+            // None left: every entry without enemies was dropped (2026-12-21)
         };
 
         /// <summary>
@@ -118,32 +100,18 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static readonly Placement[] Placements =
         {
-            new Placement("A10_SG1_Cave1", "A10_S3_HistoryTomb_Right", 0.6152f, 0.5664f),
-            new Placement("A10_SG2_Cave2", "A10_S3_HistoryTomb_Right", 0.3770f, 0.6016f),
-            new Placement("A10_SG4_Cave4", "A10_S4_HistoryTomb_Left", 0.5430f, 0.5977f),
-            new Placement("A10_SG5_LearZone", "A10_S4_HistoryTomb_Left", 0.6114f, 0.2227f),
-            new Placement("A10_SG6_SisterMemory", "A10_S4_HistoryTomb_Left", 0.7993f, 0.6406f),
+            // Left out (2026-12-21): caves 1, 2 and 4 (A10_SG1/SG2/SG4: nothing to fight, and their door stays
+            // shut until the switch outside is used) and both sister memories (A9_SG2, A10_SG6: their cutscene
+            // only plays when walked into through the story, entered from the map it freezes) and Lear's room
+            // (A10_SG5: its cutscene does not start when entered from the map); warehouse side rooms A4_SG1,
+            // A4_SG4, A4_S4_Container_Final, A4_SG6_Fifth_Container, Daoist base A4_S6_DaoBase_Final,
+            // garden ruins side rooms A3_SG1/SG2/SG4, Empyrean side room A9_SG1 and the factory
+            // herb and poison rooms A5_S4b/A5_S4d and the reactor control room A2_SG1 (user, 2026-12-21)
             new Placement("A11_SG1_ShinTenRoom", "A11_S1_Hospital_remake", 0.2637f, 0.6523f),
-            new Placement("A2_SG1_ReactorControlRoom", "A2_S1_ReactorMiddle_Final", 0.5273f, 0.2754f),
-            new Placement("A3_SG1", "A3_S1_GardenRuins_Final", 0.4135f, 0.3838f),
-            new Placement("A3_SG2", "A3_S1_GardenRuins_Final", 0.6742f, 0.4209f),
-            new Placement("A3_SG4", "A3_S1_GardenRuins_Final", 0.3638f, 0.5234f),
-            new Placement("A4_S4_Container_Final", "A4_S3_ControlRoom_Final", 0.3594f, 0.2813f),
-            new Placement("A4_S6_DaoBase_Final", "A4_S6_DaoBase_Final"),
-            new Placement("A4_SG1", "A4_S2_RouteToControlRoom_Final", 0.2900f, 0.3799f),
-            new Placement("A4_SG4", "A4_S3_ControlRoom_Final", 0.4453f, 0.4895f),
-            new Placement("A4_SG6_Fifth_Container", "A4_S3_ControlRoom_Final", 0.8008f, 0.2813f),
-            new Placement("A4_SG7_ZRoom_Arena", "A4_S1_NewBridgeToWarehouse_Final", 0.4355f, 0.5088f),
-            new Placement("A5_S4b_HerbRoom_Remake", "A5_S1_CastleHub_remake", 0.6763f, 0.6118f),
-            new Placement("A5_S4d_PoisonRoom", "A5_S4_CastleMid_Remake_5wei", 0.4638f, 0.5754f),
-            new Placement("A7_S2_SectionA", "A7_S1_BrainRoom_Remake", 0.6445f, 0.2813f),
-            Placement.Next("A7_S2_SectionB", "A7_S2_SectionA"),
-            Placement.Next("A7_S2_SectionC", "A7_S2_SectionB"),
-            Placement.Next("A7_S2_SectionD", "A7_S2_SectionC"),
+            // Only section F of the soulscape is kept, titled by its mini boss alone (sections A-D and the
+            // A4_SG7 arena left out, user 2026-12-21)
             // Lady Ethereal's soulscape hot spring with Huanxian at its far end; entered next to him (SpawnOverrides)
-            Placement.Next("A7_S2_SectionF_MiniBossFight", "A7_S2_SectionD"),
-            new Placement("A9_SG1", "A9_S2_Remake_4wei", 0.2744f, 0.4180f),
-            Placement.Next("A9_SG2_SisterMemory", "A9_SG1"),
+            new Placement("A7_S2_SectionF_MiniBossFight", "A7_S1_BrainRoom_Remake", 0.6445f, 0.2813f),
             new Placement("AG_SG1", "AG_S1_SenateHall", 0.2051f, 0.2852f),
             // Peach village after the return (the village rescue); their areas are on the map but have no save point
             new Placement("A0_S7_CaveReturned", "A0_S7_CaveReturned"),
@@ -490,7 +458,6 @@ namespace NineSolsMemoryPractice
         private static readonly Dictionary<string, string> PictureFallback = new Dictionary<string, string>
         {
             ["AG_S1_SenateHall"] = "AG_S2_YiBase",
-            ["A4_S6_DaoBase_Final"] = "A4_S3_ControlRoom_Final",
             ["A0_S7_CaveReturned"] = "A0_S10_SpaceshipYard",
             ["A0_S8_VillageReturned"] = "A0_S10_SpaceshipYard",
             ["A0_S9_AltarReturned"] = "A0_S10_SpaceshipYard",
@@ -717,7 +684,6 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private static readonly Dictionary<string, Vector3> SpawnOverrides = new Dictionary<string, Vector3>
         {
-            ["A7_S2_SectionF_MiniBossFight"] = new Vector3(7668f, 592f, 0f),
         };
 
         internal static Vector3 SpawnPosition(string scene)

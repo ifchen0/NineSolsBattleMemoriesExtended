@@ -8,9 +8,9 @@ Nine Sols - Battle Memories Extended {VERSION}
 - 交戰回憶的 boss 挑戰點合併到神遊地圖上（金黃色圖示），選了就直接進入 boss 戰，打完回到起點。
   原本的「交戰」入口已併入神遊，所以會隱藏。
 - 移除 boss 房的交戰回憶門，也可以走進 boss 房。
-- 沒有存檔點的支線區域另有藍色圖示可以直接進入；名稱相同的區域會加上分區名稱。
+- 少數沒有存檔點、但有戰鬥的支線區域另有藍色圖示可以直接進入。
   有小 boss 的區域顯示金黃色小 boss 符號和名字；有存檔點的區域則標在離小 boss 最近的存檔點上。
-  沒有敵人的區域顯示放大鏡。新增的圖示會顯示所在區域的預覽圖。
+  新增的圖示會顯示所在區域的預覽圖。
 - 新崑崙中央大殿多一個巨型電梯的圖示，進入時從電梯走出來。
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。按地圖鍵會直接顯示地圖。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
@@ -75,11 +75,10 @@ Features
   challenge entry is hidden, as it is merged into the map.
 - The Battle Memories doors of boss rooms are removed, so boss rooms can also be
   entered on foot.
-- Side areas without a save point get their own blue icons; areas that share a name
-  get a part name. Areas with a mini boss show the mini boss symbol in gold and the
-  mini boss name (on the save point nearest the mini boss where the area has save
-  points); areas without enemies show a magnifier. The added icons show the preview
-  picture of the area they are in.
+- A few side areas without a save point, ones with a fight, get their own blue
+  icons. Areas with a mini boss show the mini boss symbol in gold and the mini boss
+  name (on the save point nearest the mini boss where the area has save points). The
+  added icons show the preview picture of the area they are in.
 - The New Kunlun Central Hall gets an icon at its giant elevator; you walk out of
   the elevator.
 - The map, inventory and encyclopedia tabs work in Battle Memories (the inventory and
