@@ -28,6 +28,10 @@ namespace NineSolsMemoryPractice
     ///    save point and teleport objects are left alone. Ropes driven by a switch are also let down directly,
     ///    as a panel's event does not always reach them. Breakable walls (often breakable from one side only)
     ///    are broken the same way.
+    /// In the Cortex Center and the Central Hall (<see cref="OpenAllScenePrefixes"/>), door FSMs still shut are
+    /// opened as well, those of hack panels and drone tunnels included (user request 2026-12-21): those areas
+    /// are only walked through on the way to their fights. A door the game itself had open during the visit
+    /// (a fight lock that closes later) is left to the game.
     /// Doors with no switch that are only an animator and a collider (A0_S10's shelter BlastDoor4x6) are left
     /// shut on purpose: opening them let the player walk into A0_S9 from a side the level does not expect,
     /// which killed them.
@@ -49,6 +53,10 @@ namespace NineSolsMemoryPractice
         private const string InteractedState = "[State] Interacting";
         private const string UnlockingState = "[State] Unlocking";
         private const string ActivableState = "[State] Activable";
+        private const string ClosedState = "[State] Closed";
+        private const string OpeningState = "[State] Opening";
+        private const string OpenedState = "[State] Opened";
+        private static readonly string[] OpenAllScenePrefixes = { "A7_S1_", "AG_S1_" };
         private static readonly string[] UnlockStates = { "[State] Unlock", "[State] Idle", "[State] UnlockedAndButtonActivated", UnlockingState };
 
         private sealed class LockedFsm
@@ -56,6 +64,19 @@ namespace NineSolsMemoryPractice
             internal StateMachineOwner Owner;
             internal GeneralState Locked;
             internal GeneralState Unlock;
+        }
+
+        /// <summary>
+        /// A door FSM (Closed / Opening / Opened) of an area where every door is opened.
+        /// </summary>
+        private sealed class DoorFsm
+        {
+            internal StateMachineOwner Owner;
+            internal GeneralState Closed;
+            internal GeneralState Opening;
+            internal GeneralState Opened;
+            internal bool Forced;
+            internal bool GameOwned;
         }
 
         /// <summary>
@@ -107,6 +128,8 @@ namespace NineSolsMemoryPractice
                 .Select(d => new Target { Label = "door " + Path(d.transform), Where = d.transform, IsOpen = () => d != null && d.IsOn }));
             list.AddRange(_fsms.Where(f => f.Owner != null && f.Locked.IsCurrentPlaying)
                 .Select(f => new Target { Label = "fsm " + Path(f.Owner.transform), Where = f.Owner.transform, IsOpen = () => f.Owner != null && !f.Locked.IsCurrentPlaying }));
+            list.AddRange(_doorFsms.Where(d => d.Owner != null && !d.GameOwned && d.Closed.IsCurrentPlaying)
+                .Select(d => new Target { Label = "door fsm " + Path(d.Owner.transform), Where = d.Owner.transform, IsOpen = () => d.Owner != null && !d.Closed.IsCurrentPlaying }));
             list.AddRange(_switches.Where(w => w.Comp != null && w.IsRed())
                 .Select(w => new Target
                 {
@@ -208,6 +231,7 @@ namespace NineSolsMemoryPractice
         private readonly List<SwitchAnimationController> _doors = new List<SwitchAnimationController>();
         private readonly HashSet<SwitchAnimationController> _seenOpen = new HashSet<SwitchAnimationController>();
         private readonly List<LockedFsm> _fsms = new List<LockedFsm>();
+        private readonly List<DoorFsm> _doorFsms = new List<DoorFsm>();
         private static readonly HashSet<string> Surveyed = new HashSet<string>();
         private readonly List<OffExit> _exits = new List<OffExit>();
         private readonly List<Switch> _switches = new List<Switch>();
@@ -233,6 +257,7 @@ namespace NineSolsMemoryPractice
                 _doors.Clear();
                 _seenOpen.Clear();
                 _fsms.Clear();
+                _doorFsms.Clear();
                 _exits.Clear();
                 _switches.Clear();
                 _used.Clear();
@@ -323,6 +348,23 @@ namespace NineSolsMemoryPractice
                 }
             }
             ScanSwitches(all);
+            if (OpenAllScenePrefixes.Any(scene.StartsWith))
+            {
+                foreach (var owner in all.OfType<StateMachineOwner>())
+                {
+                    var states = owner.FsmContext?.GetAllStates();
+                    GeneralState State(string n) => states?.FirstOrDefault(x => x != null && x.name == n);
+                    var closed = State(ClosedState);
+                    var opening = State(OpeningState);
+                    var opened = State(OpenedState);
+                    if (closed == null || opening == null || opened == null || HasBossName(owner.transform)
+                        || !owner.GetComponentsInChildren<Collider2D>(true).Any(c => c.name == "DoorCollider"))
+                    {
+                        continue;
+                    }
+                    _doorFsms.Add(new DoorFsm { Owner = owner, Closed = closed, Opening = opening, Opened = opened });
+                }
+            }
             // The inventory below is for the auto test's visit (Debug.AutoOpenVisit); it is long
             if (AutoTester.AutoOpenVisit)
             {
@@ -359,7 +401,7 @@ namespace NineSolsMemoryPractice
                     Plugin.Log.LogInfo($"[AutoOpen] Switch {w.Kind} red={w.IsRed()} active={w.Comp.gameObject.activeInHierarchy} at ({w.Comp.transform.position.x:F0},{w.Comp.transform.position.y:F0}) {Path(w.Comp.transform)}");
                 }
             }
-            Plugin.Log.LogInfo($"[AutoOpen] {scene}: watching {_doors.Count} doors, {_fsms.Count} locked FSMs, {_exits.Count} FSM exits, {_switches.Count} switches");
+            Plugin.Log.LogInfo($"[AutoOpen] {scene}: watching {_doors.Count} doors, {_doorFsms.Count} door FSMs, {_fsms.Count} locked FSMs, {_exits.Count} FSM exits, {_switches.Count} switches");
         }
 
         private void ScanSwitches(List<MonoBehaviour> all)
@@ -619,6 +661,28 @@ namespace NineSolsMemoryPractice
                 sw.ForceOn();
                 _seenOpen.Add(sw);
                 Plugin.Log.LogInfo($"[AutoOpen] Opened door {Path(sw.transform)}");
+            }
+
+            foreach (var d in _doorFsms)
+            {
+                if (d.Owner == null || !d.Owner.gameObject.activeInHierarchy || d.GameOwned)
+                {
+                    continue;
+                }
+                if (d.Opened.IsCurrentPlaying || d.Opening.IsCurrentPlaying)
+                {
+                    // Opened by the game before it was ever forced: from now on it is the game's
+                    d.GameOwned = !d.Forced;
+                    continue;
+                }
+                // Forced doors are opened again after culling put them back to Closed
+                if (!d.Closed.IsCurrentPlaying || !Near(d.Owner.transform))
+                {
+                    continue;
+                }
+                d.Owner.FsmContext.ChangeState(d.Opening);
+                d.Forced = true;
+                LogOnce(d.Owner, $"[AutoOpen] Opened door FSM {Path(d.Owner.transform)}");
             }
 
             foreach (var fsm in _fsms)

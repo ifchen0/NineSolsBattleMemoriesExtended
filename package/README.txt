@@ -18,9 +18,11 @@ Nine Sols - Battle Memories Extended {VERSION}
   附近可破壞的牆會被打破，上鎖的升降梯和因劇情關閉的出口也會打開。很多開關和牆只能從
   單側操作，這樣路線就能雙向走。需要玩小遊戲的駭入面板會留給你自己駭入。
   可在設定檔用 Gameplay.AutoOpenDoors 關閉。
+- 新崑崙運算場和新崑崙中央大殿裡還關著的門，靠近時都會打開，駭入門也包括在內。
 - 守著單向門的砲台一開始就是關閉的，這些路線也能雙向走。
 - 四季閣以最終決戰前的和平狀態進入，古樹可以當一般存檔點使用。
 - 跳過新崑崙中央大殿的無線電通話。
+- 跳過新崑崙運算場入口的驚嚇演出，直接從花入口開始。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
   途中死掉也在那裡重生，HUD 會保持顯示。
 - 每次都從遊戲內建的交戰回憶資料開始，也不會存檔；玉石、符咒流派、弓箭的組合會沿用上一次的設定。
@@ -90,11 +92,15 @@ Features
   work from one side only, so this lets routes be taken in both directions. Hack
   panels with a mini game are left for you to hack. Turn it off with
   Gameplay.AutoOpenDoors in the config file.
+- In the New Kunlun Cortex Center and the New Kunlun Central Hall, every door that is
+  still shut opens when you come near, hack doors included.
 - Turrets that guard one-way doors start shut down, so those routes can be taken in
   both directions too.
 - The Four Seasons Pavilion is entered in its peaceful state from before the final
   battle; its tree works as a regular save point.
 - The radio call in the New Kunlun Central Hall is skipped.
+- The jump scare at the entrance of the New Kunlun Cortex Center is skipped; you
+  start at the flower entrance.
 - The "Escape" icon next to the lab save point starts the escape right after Yi
   wakes up from Eigong's memory; a death respawns there, and the HUD stays visible.
 - Every run starts from the built-in Battle Memories data and nothing is saved;

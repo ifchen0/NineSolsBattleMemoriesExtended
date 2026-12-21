@@ -21,11 +21,13 @@ Map
 - The map, inventory and encyclopedia tabs are available in Battle Memories, in the pause menu; the inventory and encyclopedia also in the save point menu. The encyclopedia has every entry unlocked. The map key opens the map directly.
 - Yi holds the sky elevator pass and the Abandoned Mines pass, so their doors open.
 - Switches that are still unused are used for you when you come near: interact panels, Nymph hack points, and rolled-up ropes. Breakable walls nearby are broken, and nearby locked lifts and story-locked exits open too. Many switches and walls work from one side only, so this lets routes be taken in both directions. Hack panels with a mini game are left for you to hack. It can be turned off with `Gameplay.AutoOpenDoors` in the config file.
+- In the New Kunlun Cortex Center and the New Kunlun Central Hall, every door that is still shut opens when you come near, hack doors included.
 - Turrets that guard one-way doors start shut down, so those routes can be taken in both directions too.
 
 Story states
 - The Four Seasons Pavilion is entered in its peaceful state from before the final battle; its tree works as a regular save point.
 - The radio call in the New Kunlun Central Hall is skipped.
+- The jump scare at the entrance of the New Kunlun Cortex Center is skipped; you start at the flower entrance.
 - An extra icon labelled "Escape", next to the save point of the lab where Yi wakes up from Eigong's memory, starts the escape right after the wake-up scene. A death during the escape respawns there too.
 - The HUD stays visible during the escape. The original game hides it there.
 
@@ -79,11 +81,13 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 地圖、物品欄、圖鑑分頁在交戰回憶中也能使用（物品欄、圖鑑在存檔點選單也能開），圖鑑全部解開。按地圖鍵會直接顯示地圖。
 - 易持有天梯通行牌與古礦坑通行令牌，對應的門都能打開。
 - 靠近還沒啟動的機關時會自動啟動：互動面板、玄蝶駭入點，收起的繩子也會放下；附近可破壞的牆會被打破，附近上鎖的升降梯和因劇情關閉的出口也會打開。很多開關和牆只能從單側操作，這樣路線就能雙向走。需要玩小遊戲的駭入面板會留給你自己駭入。可在設定檔用 `Gameplay.AutoOpenDoors` 關閉。
+- 新崑崙運算場和新崑崙中央大殿裡還關著的門，靠近時都會打開，駭入門也包括在內。
 - 守著單向門的砲台一開始就是關閉的，這些路線也能雙向走。
 
 劇情狀態
 - 四季閣以最終決戰前的和平狀態進入，古樹可以當一般存檔點使用。
 - 跳過新崑崙中央大殿的無線電通話。
+- 跳過新崑崙運算場入口的驚嚇演出，直接從花入口開始。
 - 羿從易公回憶中醒來的研究所存檔點旁邊，多一個「逃出研究所」圖示，從甦醒劇情之後直接開始逃出。逃出途中死掉也會在那裡重生。
 - 逃出研究所途中 HUD 會保持顯示（原版遊戲在那段會隱藏 HUD）。
 

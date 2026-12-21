@@ -30,6 +30,13 @@ namespace NineSolsMemoryPractice
             {
                 new[] { "8ca2b447-1e28-4e0c-9bd8-e7a1a00fc11e_09c649f3025c44ffe85c0861f2963914ScriptableDataBool", "True" },
             },
+            // Cortex Center: skip the looping corridor and its jump scare (Phase1_鬼打牆), which the built-in data
+            // replays on every visit; the room starts in the state after it (Phase2, flower entrance)
+            ["A7_S1_BrainRoom_Remake"] = new[]
+            {
+                new[] { "name:A7_S1_BrainRoom_(Variable) 已經鬼打牆過了", "True" },
+                new[] { "name:A7_S1_BrainRoom_(Variable) VariableBool_異常訊號標記", "True" },
+            },
         };
 
         private sealed class SavedValue
