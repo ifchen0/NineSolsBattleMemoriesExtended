@@ -25,6 +25,8 @@ namespace NineSolsMemoryPractice
         {
             Log = Logger;
             Instance = this;
+            AttackAnalyzer.Enabled = Config.Bind("Debug", "AttackAnalyze", false,
+                "During the auto test, make the player attack in the hub and log what the attacks switch on").Value;
             YiBoss.Enabled = Config.Bind("Debug", "YiBoss", false,
                 "Prototype: in the Eigong fight, hide Eigong and fight a copy of Yi instead").Value;
             if (YiBoss.Enabled)

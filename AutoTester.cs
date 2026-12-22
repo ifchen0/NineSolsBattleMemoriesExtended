@@ -86,6 +86,10 @@ namespace NineSolsMemoryPractice
                 yield return new WaitForSecondsRealtime(0.5f);
             }
             yield return new WaitForSecondsRealtime(2f);
+            if (AttackAnalyzer.Enabled)
+            {
+                yield return AttackAnalyzer.Run();
+            }
 
             LogItems();
             if (Mode == "map")
