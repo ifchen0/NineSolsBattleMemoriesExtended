@@ -172,6 +172,7 @@ namespace NineSolsMemoryPractice
             AddDealer(rig, "HitBoxManager/Third Attack", 55f);
             AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", 80f);
             AddHurtbox(rig, "Health(Don'tKey)");
+            BuildPlayerFoo(rig, "Health(Don'tKey)");
             BuildFoo(rig);
             BuildSkills(rig);
 
@@ -407,17 +408,23 @@ namespace NineSolsMemoryPractice
 
         private void OnSwordHit(EffectHitData data)
         {
+            TakeHit(data, false);
+        }
+
+        /// <summary>A hit from the player; an unblockable one (a talisman explosion) goes past parries.</summary>
+        private void TakeHit(EffectHitData data, bool unblockable)
+        {
             if (mode == Mode.Dead || data == null || data.dealer == null)
             {
                 return;
             }
             float dmg = data.dealer.FinalValue;
-            if (InCounterWindow)
+            if (!unblockable && InCounterWindow)
             {
                 Countered(data);
                 return;
             }
-            if (IsBlocking)
+            if (!unblockable && IsBlocking)
             {
                 Deflect(dmg, data);
                 return;
@@ -618,6 +625,7 @@ namespace NineSolsMemoryPractice
             explodeAt = -1f;
             RemoveTalisman(true);
             SetMode(Mode.Dead);
+            ExpirePlayerFoo();
             queue.Clear();
             ChargeFx(false, false);
             ClearAttack();
@@ -1399,6 +1407,7 @@ namespace NineSolsMemoryPractice
                 Current = null;
             }
             RemoveTalisman(false);
+            ExpirePlayerFoo();
             if (hpUi != null)
             {
                 hpUi.GetComponent<PoolObject>()?.ReturnToPool();
@@ -1511,7 +1520,8 @@ namespace NineSolsMemoryPractice
         {
             private static void Prefix(FxPlayer __instance)
             {
-                yiEmitting = Current != null && __instance.transform.IsChildOf(Current.transform);
+                // The player's talisman stuck on the boss is the player's own: its jades count
+                yiEmitting = Current != null && __instance != Current.playerFooFx && __instance.transform.IsChildOf(Current.transform);
             }
 
             private static void Finalizer()
@@ -1645,6 +1655,22 @@ namespace NineSolsMemoryPractice
                     yield return null;
                 }
                 yield return new WaitForSeconds(0.4f);
+            }
+            // The player's talisman on a boss standing still: sticks, then explodes in the player's own style
+            if (Current == boss)
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase player talisman");
+                boss.ToIdle(999f);
+                boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
+                player.Facing = Facings.Right;
+                player.chiContainer.GainFull();
+                float hp0 = boss.hp;
+                player.ChangeState(PlayerStateType.FooAttack);
+                boss.StartCoroutine(ShotLater("hubyi_player_foo", 0.6f));
+                yield return new WaitForSeconds(3.5f);
+                Plugin.Log.LogInfo($"[HubYi] player talisman test: hp {hp0:F0} -> {boss.hp:F0} stuck={boss.playerFoo != null && boss.playerFoo.HasFoo()}");
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
             }
             boss.idleFor = 0.5f;
             foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) })
