@@ -94,6 +94,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
+            parryRoll = null;
         }
 
         /// <summary>The player started an attack: let go of the stance a moment later.</summary>

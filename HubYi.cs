@@ -423,6 +423,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             hp = Mathf.Max(0f, hp - dmg);
+            CountHit();
             // A real hit loses the internal injury for good, as PlayerHealth.ReceiveDamage does
             internalInjury = 0f;
             if (hpUi != null)
@@ -505,7 +506,7 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void Deflect(float dmg, EffectHitData data)
         {
-            bool accurate = Time.time - parryStart <= AccurateWindow;
+            bool accurate = parryRoll ?? Time.time - parryStart <= AccurateWindow;
             // The parry spark and sound, from the boss's copies of the player's parry effect players
             PlayRouter(accurate ? accurateRouter : lateRouter, data);
             if (!accurate)
@@ -671,6 +672,26 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             float r = Random.value;
             Face(dx);
+            var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
+            if (IsOpen(ps) && Pursue(dx, ps.ToString()))
+            {
+                return;
+            }
+            // Never starts a move into an attack it has already seen: defends instead
+            if (UnderAttack(ps, dist))
+            {
+                React(dx);
+                if (mode != Mode.Idle)
+                {
+                    return;
+                }
+            }
+            // Pinned against a wall: get out over the player
+            if (dist < 100f && WallWithin(dx > 0f ? -1 : 1, 80f) && Random.value < 0.5f)
+            {
+                Escape(dx, "the wall");
+                return;
+            }
             if (CanHeal && dist > 180f && Random.value < 0.5f)
             {
                 StartHeal();
@@ -795,6 +816,7 @@ namespace NineSolsMemoryPractice
                     puppet.MoveScale = 0f;
                     puppet.Play("Parry_1");
                     parryStart = Time.time;
+                    parryRoll = null;
                     break;
                 case "Combo":
                     Combo(0.9f);
@@ -913,24 +935,16 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float r = Random.value;
-            if (r < 0.35f)
+            if (r < 0.5f)
             {
-                Face(dx);
-                SetMode(Mode.Parry);
-                puppet.MoveScale = 0f;
-                puppet.Play("Parry_1");
-                parryStart = Time.time - Random.Range(0f, 0.08f);
+                Think("parry");
+                StartParry(dx);
             }
-            else if (r < 0.45f)
+            else if (r < 0.75f)
             {
-                puppet.Facing = dx > 0f ? -1 : 1;
-                StartMove("Dash", 1f, 0.2f, true);
+                Escape(dx, "the attack");
             }
-            else if (r < 0.52f)
-            {
-                StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.2f });
-            }
-            else if (r < 0.58f)
+            else if (r < 0.82f)
             {
                 Face(dx);
                 StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f, After = 0.2f });
@@ -1026,6 +1040,7 @@ namespace NineSolsMemoryPractice
                 else if (moveHash == ParryAirHash)
                 {
                     parryStart = Time.time;
+                    parryRoll = null;
                 }
             }
             if (t >= c.Length)
@@ -1093,7 +1108,7 @@ namespace NineSolsMemoryPractice
         {
             if (queue.Count == 0)
             {
-                ToIdle(Random.Range(0.6f, 1.1f));
+                ToIdle(Rhythm());
                 return;
             }
             playing = queue.Dequeue();
@@ -1139,18 +1154,10 @@ namespace NineSolsMemoryPractice
             modeTime += Time.deltaTime;
             TickFoo();
             float dx = player.transform.position.x - transform.position.x;
-            var ps = player.CurrentStateType;
-            if (ps != lastPlayerState)
+            Sense(player, dx);
+            if (mode == Mode.Dead)
             {
-                lastPlayerState = ps;
-                if (ps == PlayerStateType.Attack && (mode == Mode.Idle || mode == Mode.Approach))
-                {
-                    React(dx);
-                }
-                else if (ps == PlayerStateType.Attack && mode == Mode.Counter && Mathf.Abs(dx) < 110f)
-                {
-                    CounterSeesAttack();
-                }
+                return;
             }
             switch (mode)
             {
@@ -1309,7 +1316,7 @@ namespace NineSolsMemoryPractice
                                 Face(dx);
                                 Combo(Random.value);
                             }
-                            else
+                            else if (!EscapeAfterHurt(dx))
                             {
                                 ToIdle(0.15f);
                             }

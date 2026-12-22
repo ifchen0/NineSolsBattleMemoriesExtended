@@ -480,6 +480,7 @@ namespace NineSolsMemoryPractice
                 if (moveHash == ParryAirHash)
                 {
                     parryStart = Time.time;
+                    parryRoll = null;
                 }
             }
             if (segmentTime >= c.Length)
