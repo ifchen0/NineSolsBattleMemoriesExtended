@@ -13,6 +13,9 @@ namespace NineSolsMemoryPractice
     {
         private FooAttachable playerFoo;
         private FxPlayer playerFooFx;
+        // The talisman sits at the body's middle, as on the player (CenterAnchor)
+        private Transform playerFooAnchor;
+        private Collider2D playerFooBody;
 
         private void BuildPlayerFoo(Transform rig, string path)
         {
@@ -38,14 +41,21 @@ namespace NineSolsMemoryPractice
             InitEvents(er);
             AccessTools.Field(typeof(EffectReceiver), "myCollider2D").SetValue(er, col);
 
-            // The talisman's emitter, as a monster's: emits the talisman prefab, which then follows the body
+            playerFooBody = col;
+            playerFooAnchor = new GameObject("YiFooAnchor").transform;
+            playerFooAnchor.SetParent(go.transform, false);
+            SyncPlayerFooAnchor();
+
+            // The talisman's emitter, as a monster's: emits the talisman prefab, which then follows the body.
+            // Switched off, so it emits only when the palm sticks: FxPlayer.OnEnable would emit one at once
             var fxGo = new GameObject("YiFooFX");
             fxGo.SetActive(false);
             fxGo.transform.SetParent(go.transform, false);
             playerFooFx = fxGo.AddComponent<FxPlayer>();
+            playerFooFx.enabled = false;
             playerFooFx.EmitPoolObject = pool;
             playerFooFx.clearFXPlayer = new System.Collections.Generic.List<FxPlayer>();
-            playerFooFx.setPositionConstraint = go.transform;
+            playerFooFx.setPositionConstraint = playerFooAnchor;
             fxGo.SetActive(true);
 
             playerFoo = go.AddComponent<FooAttachable>();
@@ -70,6 +80,15 @@ namespace NineSolsMemoryPractice
             go.SetActive(true);
             parts.Add(go);
             Plugin.Log.LogInfo($"[HubYi] player talisman bound, emits {pool.name} canBePlayByFXplayer={pool.canBePlayByFXplayer}");
+        }
+
+        /// <summary>Keeps the talisman anchor at the middle of the body box, which the clips move.</summary>
+        private void SyncPlayerFooAnchor()
+        {
+            if (playerFooAnchor != null && playerFooBody != null)
+            {
+                playerFooAnchor.localPosition = playerFooBody.offset;
+            }
         }
 
         /// <summary>A talisman of the player's still on the boss comes off with it.</summary>
