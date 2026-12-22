@@ -138,6 +138,9 @@ namespace NineSolsMemoryPractice
             /// <summary>Parent (part of its name) of a tomb symbol the entry goes on; the scene's own save point
             /// then goes on the mirror place, across the middle of the area (null: next to the save point).</summary>
             public string TombParent;
+            /// <summary>The scene has no button of its own on the teleport map (a boss room without a save
+            /// point): the entry is made from its button in the boss list (交戰), which may not be merged yet.</summary>
+            public bool FromBoss;
         }
 
         private const string VariantPrefix = "SceneVariant_";
@@ -153,6 +156,13 @@ namespace NineSolsMemoryPractice
                 Scenes = new[] { "A11_S2_Laboratory_remake", "A11_S1_Hospital_remake" },
                 AtForceSave = true,
                 TombParent = "A11_S2 Symbol",
+            },
+            // Hub Yi's arena: Eigong's room without its cutscenes or Eigong (YiArena)
+            new Variant
+            {
+                Scene = YiArena.Scene, Name = YiArena.VariantName, LocalName = "羿", Values = new string[0][],
+                Scenes = new[] { YiArena.Scene },
+                FromBoss = true,
             },
         };
 
@@ -573,11 +583,21 @@ namespace NineSolsMemoryPractice
         {
             foreach (var variant in Variants)
             {
+                if (variant.Scene == YiArena.Scene && variant.Name == YiArena.VariantName && !HubYi.Enabled)
+                {
+                    continue;
+                }
                 var source = panel.teleportPointButtons
                     .Where(b => b != null && b.teleportPoint != null && b.teleportPoint.sceneName == variant.Scene
-                        && !b.name.StartsWith(BossClonePrefix) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
+                        && (variant.FromBoss || !b.name.StartsWith(BossClonePrefix)) && !b.name.StartsWith(ClonePrefix) && !b.name.StartsWith(VariantPrefix))
                     .OrderBy(b => b.teleportPoint.name.Contains("SavePoint") ? 0 : 1)
                     .FirstOrDefault();
+                if (source == null && variant.FromBoss)
+                {
+                    source = Resources.FindObjectsOfTypeAll<TeleportPointButton>()
+                        .FirstOrDefault(b => b != null && b.gameObject.scene.IsValid() && b.teleportPoint != null
+                            && b.teleportPoint.sceneName == variant.Scene && !b.name.StartsWith(VariantPrefix));
+                }
                 if (source == null)
                 {
                     skipped.Add($"{variant.Scene} {variant.Name} (no teleport point of the scene)");

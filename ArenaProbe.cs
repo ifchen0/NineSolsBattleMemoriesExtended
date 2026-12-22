@@ -108,6 +108,19 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[Arena] written {file}");
         }
 
+        /// <summary>Logs every music and ambience change, to find a scene's tracks.</summary>
+        [HarmonyLib.HarmonyPatch(typeof(AmbienceManager), nameof(AmbienceManager.PlayAmbience), typeof(AmbienceManager.AmbienceType), typeof(string), typeof(AmbienceManager.BGMLayerState), typeof(float), typeof(float))]
+        private static class MusicLog
+        {
+            private static void Prefix(AmbienceManager.AmbienceType type, string ambience, AmbienceManager.BGMLayerState layerState)
+            {
+                if (Enabled || YiArena.Active)
+                {
+                    Plugin.Log.LogInfo($"[Arena] {Time.time:F2} music {type} {ambience} {layerState}");
+                }
+            }
+        }
+
         private static string Names(int mask)
         {
             return string.Join("+", Enumerable.Range(0, 32).Where(i => (mask & (1 << i)) != 0).Select(LayerMask.LayerToName));

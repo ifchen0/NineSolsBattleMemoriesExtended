@@ -783,6 +783,13 @@ namespace NineSolsMemoryPractice
             {
                 yield return ArenaProbe.Run(scene);
             }
+            if (YiArena.Active)
+            {
+                // The Yi arena ends in the hub by itself: its own check, then nothing else of the scene
+                yield return YiArena.Test();
+                Record(label, $"YIARENA {YiArena.TestResult}{steps}");
+                yield break;
+            }
             if (ProbeAt != null)
             {
                 // Probe again from a given spot, so what is culled from the arrival spot is on

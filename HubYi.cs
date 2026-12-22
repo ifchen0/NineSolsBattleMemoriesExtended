@@ -115,6 +115,18 @@ namespace NineSolsMemoryPractice
 
         internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode == Mode.Air ? "Air:" + AirName : mode.ToString();
         internal float Hp => hp;
+        internal bool IsDead => mode == Mode.Dead;
+        internal UIBossHP HpUi => hpUi;
+
+        /// <summary>Auto test: ends the fight at once.</summary>
+        internal void TestKill()
+        {
+            if (mode != Mode.Dead)
+            {
+                hp = 0f;
+                Die();
+            }
+        }
 
         /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
         internal static HubYi Spawn(Vector3 position)
@@ -1458,6 +1470,21 @@ namespace NineSolsMemoryPractice
                             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} wall stop at x={pos.x:F0} wall={hit.point.x:F0} ({hit.collider.name}) mode={ModeName}");
                         }
                     }
+                }
+            }
+            // The arena's push-away walls only push the player: hold Yi inside them too
+            if (YiArena.HasBounds && mode != Mode.Dead)
+            {
+                float x = Mathf.Clamp(pos.x, YiArena.MinX + BodyHalfWidth, YiArena.MaxX - BodyHalfWidth);
+                if (x != pos.x)
+                {
+                    pos.x = x;
+                    transform.position = pos;
+                    if (!againstWall)
+                    {
+                        Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arena edge at x={pos.x:F0} mode={ModeName}");
+                    }
+                    blocked = true;
                 }
             }
             againstWall = blocked;

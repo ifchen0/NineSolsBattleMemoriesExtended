@@ -659,6 +659,14 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
+            if (YiArena.HasBounds)
+            {
+                float x = transform.position.x + dir * dist;
+                if (x < YiArena.MinX || x > YiArena.MaxX)
+                {
+                    return true;
+                }
+            }
             var hit = Physics2D.Raycast(new Vector2(transform.position.x, groundY + 24f), new Vector2(dir, 0f), dist, p.solid_layer);
             return hit.collider != null;
         }
