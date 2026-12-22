@@ -34,6 +34,8 @@ namespace NineSolsMemoryPractice
         private float lastHurtAt = -9f;
         // Set when the boss's parry was pressed by the AI: whether it lands accurate, else the timing decides
         private bool? parryRoll;
+        // Hits are dodged until then (a roll)
+        private float dodgeUntil = -1f;
 
         private static bool IsThreat(PlayerStateType s)
         {
@@ -128,6 +130,10 @@ namespace NineSolsMemoryPractice
                     {
                         React(dx);
                     }
+                    else if (mode == Mode.Air && Mathf.Abs(dx) < 130f)
+                    {
+                        AirReact(dx);
+                    }
                     else if (mode == Mode.Hurt && counterNext)
                     {
                         // Bounced back by its own parry: the counter coming next goes first
@@ -166,6 +172,33 @@ namespace NineSolsMemoryPractice
         private bool UnderAttack(PlayerStateType ps, float dist)
         {
             return IsThreat(ps) && dist < 110f && Time.time - playerAttackFrom >= ReactMin;
+        }
+
+        /// <summary>An attack seen in the air: roll away or parry, unless an air action is already playing.</summary>
+        private void AirReact(float dx)
+        {
+            if (segment != null || airAction != null)
+            {
+                return;
+            }
+            float r = Random.value;
+            acted = true;
+            if (r < 0.45f)
+            {
+                Think("air roll away");
+                puppet.Facing = dx > 0f ? -1 : 1;
+                StartSegment("AirDash");
+            }
+            else if (r < 0.8f)
+            {
+                Think("air parry");
+                Face(dx);
+                StartSegment("AirParry");
+            }
+            else
+            {
+                acted = false;
+            }
         }
 
         /// <summary>Goes for an opening at once, with the move that reaches from this far.</summary>

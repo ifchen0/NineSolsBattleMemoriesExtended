@@ -129,11 +129,11 @@ namespace NineSolsMemoryPractice
                 ToIdle(0.5f);
                 return;
             }
-            bool running = mode == Mode.Approach;
             plan = p;
             var player = Player.i;
             steerSide = player != null && player.transform.position.x < transform.position.x ? -1 : 1;
-            vel = new Vector2(running ? puppet.Facing * RunSpeed : 0f, 0f);
+            // A jump out of a run keeps the run's speed
+            vel = new Vector2(runVel, 0f);
             airTime = 0f;
             airStartX = transform.position.x;
             peakY = 0f;

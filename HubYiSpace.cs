@@ -38,9 +38,11 @@ namespace NineSolsMemoryPractice
             stepDir = 0;
             playerWasNear = Mathf.Abs(dx) < SpaceAnswer;
             answerAt = -1f;
-            Face(dx);
-            puppet.MoveScale = 0f;
-            puppet.Play("Idle");
+            if (!Running)
+            {
+                Face(dx);
+                RunClip("Idle");
+            }
         }
 
         private void StepSpace(float dx)
@@ -62,19 +64,20 @@ namespace NineSolsMemoryPractice
                     return;
                 }
             }
-            if (stepDir != 0)
+            // A short run: held for its time, then let go to slide to a stop with RunBreak
+            if (stepDir != 0 && Time.time >= stepUntil)
             {
-                if (Time.time < stepUntil)
+                stepDir = 0;
+            }
+            if (stepDir != 0 || Running || runClip == "RunBreak")
+            {
+                RunTick(stepDir, Time.deltaTime);
+                if (stepDir != 0 || Running)
                 {
-                    transform.position += new Vector3(stepDir * RunSpeed * Time.deltaTime, 0f, 0f);
                     return;
                 }
-                stepDir = 0;
-                Face(dx);
-                puppet.MoveScale = 0f;
-                puppet.Play("Idle");
             }
-            else
+            if (!Running && runClip != "RunBreak")
             {
                 Face(dx);
             }
@@ -99,9 +102,6 @@ namespace NineSolsMemoryPractice
         {
             stepDir = dir;
             stepUntil = Time.time + seconds;
-            puppet.Facing = dir;
-            puppet.MoveScale = 0f;
-            puppet.Play("Run");
         }
 
         /// <summary>The player came into range: hit first, wait for the swing, or back off.</summary>

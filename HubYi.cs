@@ -26,7 +26,6 @@ namespace NineSolsMemoryPractice
         // Measured on the real player by MoveAnalyzer: run speed, and the charge timeline of a held attack
         // (Attack1, glow from 0.5 s, fully charged from 1.5 s)
         private const float RunSpeed = 145f;
-        private const float RunStartTime = 0.15f;
         private const float ChargeGlowAt = 0.5f;
         private const float ChargedAt = 1.5f;
         private const float ComboRange = 60f;
@@ -93,7 +92,6 @@ namespace NineSolsMemoryPractice
         private float hurtAnimAt;
         private float groundY;
         private float internalInjury;
-        private string runAnim = "";
         private float approachGoal = ComboRange;
         private Then approachThen;
         private string move = "";
@@ -422,6 +420,12 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // PlayerRollState turns the receivers off for the whole roll and 0.05 s after it
+            if (Time.time < dodgeUntil)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} DODGED {data.dealer.name} in {ModeName}");
+                return;
+            }
             float dmg = data.dealer.FinalValue;
             if (!unblockable && InCounterWindow)
             {
@@ -464,7 +468,8 @@ namespace NineSolsMemoryPractice
             string anim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
             // Hit in the air: the in-air hurt clip while falling, then the landing
             counterNext = false;
-            KnockBack(knock, 0f, Airborne ? "HurtInAirKnockBack" : anim);
+            // Player.OnTakeDamage: a hit in the air lifts at least 100, so the in-air hurt clip pops up first
+            KnockBack(knock, Airborne ? 100f : 0f, Airborne ? "HurtInAirKnockBack" : anim);
         }
 
         private bool Airborne => transform.position.y > groundY + 1f;
@@ -660,6 +665,11 @@ namespace NineSolsMemoryPractice
             }
             mode = m;
             modeTime = 0f;
+            // Running carries over only between the approach and the spacing; a jump took its speed already
+            if (m != Mode.Approach && m != Mode.Space)
+            {
+                StopRun();
+            }
         }
 
         private void ToIdle(float wait, string anim = "Idle")
@@ -954,9 +964,10 @@ namespace NineSolsMemoryPractice
             approachGoal = goal;
             approachThen = then;
             SetMode(Mode.Approach);
-            puppet.MoveScale = 0f;
-            runAnim = "RunStart";
-            puppet.Play(runAnim);
+            if (!Running)
+            {
+                runClip = "";
+            }
         }
 
         /// <summary>
@@ -1151,6 +1162,10 @@ namespace NineSolsMemoryPractice
                 return;
             }
             modeTime += Time.deltaTime;
+            if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
+            {
+                dodgeUntil = Time.time + 0.05f;
+            }
             TickFoo();
             float dx = player.transform.position.x - transform.position.x;
             Sense(player, dx);
@@ -1177,27 +1192,6 @@ namespace NineSolsMemoryPractice
                     break;
                 case Mode.Approach:
                     {
-                        int want = dx > 0f ? 1 : -1;
-                        if (Mathf.Abs(dx) > 1f && want != puppet.Facing && runAnim != "TurnAround")
-                        {
-                            puppet.Facing = want;
-                            runAnim = "TurnAround";
-                            puppet.Play(runAnim);
-                        }
-                        if (runAnim == "TurnAround")
-                        {
-                            if (puppet.StateDone(runAnim))
-                            {
-                                runAnim = "Run";
-                                puppet.Play(runAnim);
-                            }
-                            break;
-                        }
-                        if (runAnim == "RunStart" && modeTime >= RunStartTime)
-                        {
-                            runAnim = "Run";
-                            puppet.Play(runAnim);
-                        }
                         float dist = Mathf.Abs(dx);
                         if (dist <= approachGoal)
                         {
@@ -1218,10 +1212,11 @@ namespace NineSolsMemoryPractice
                         }
                         if (modeTime > 3f)
                         {
-                            ToIdle(0.3f, "RunBreak");
+                            // Let go and slide to a stop in the spacing
+                            StartSpace(dx, "after a long run");
                             break;
                         }
-                        transform.position += new Vector3(puppet.Facing * RunSpeed * Time.deltaTime, 0f, 0f);
+                        RunTick(dx > 0f ? 1 : -1, Time.deltaTime);
                     }
                     break;
                 case Mode.ChargeUp:
@@ -1307,7 +1302,8 @@ namespace NineSolsMemoryPractice
                             }
                         }
                         var stat = player.statData;
-                        hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / 10f * stat.GroundAttackSlidingFriction * Time.deltaTime);
+                        // PlayerHurtState: the slide slows half as fast in the air
+                        hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / (Airborne ? 20f : 10f) * stat.GroundAttackSlidingFriction * Time.deltaTime);
                         var pos = transform.position + new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
                         if (pos.y > groundY || hurtVelY > 0f)
                         {
@@ -1319,7 +1315,8 @@ namespace NineSolsMemoryPractice
                             {
                                 pos.y = groundY;
                                 hurtVelY = 0f;
-                                hurtAnim = "FallToGround";
+                                // PlayerHurtState lands the in-air hurt in HurtNotMove
+                                hurtAnim = hurtAnim == "HurtInAirKnockBack" ? "HurtNotMove" : "FallToGround";
                                 hurtAnimAt = modeTime;
                                 puppet.Play(hurtAnim);
                             }
