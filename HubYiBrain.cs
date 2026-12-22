@@ -89,7 +89,7 @@ namespace NineSolsMemoryPractice
                     {
                         CounterSeesAttack();
                     }
-                    else if ((mode == Mode.Idle || mode == Mode.Approach) && Mathf.Abs(dx) < GuessParryRange && Random.value < GuessParryRate)
+                    else if ((mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space) && Mathf.Abs(dx) < GuessParryRange && Random.value < GuessParryRate)
                     {
                         Think("read the swing");
                         StartParry(dx);
@@ -120,13 +120,17 @@ namespace NineSolsMemoryPractice
 
         private void OnSeen(Seen s, float dx)
         {
-            bool free = mode == Mode.Idle || mode == Mode.Approach;
+            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space;
             switch (s)
             {
                 case Seen.Threat:
                     if (free)
                     {
                         React(dx);
+                    }
+                    else if (mode == Mode.Hurt && counterNext)
+                    {
+                        // Bounced back by its own parry: the counter coming next goes first
                     }
                     else if (mode == Mode.Hurt && modeTime < HurtCancelAt)
                     {
@@ -188,7 +192,7 @@ namespace NineSolsMemoryPractice
             }
             else
             {
-                StartApproach(DashAttackReach);
+                StartApproach(DashAttackReach, Then.DashAttack);
             }
             return true;
         }

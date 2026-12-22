@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,7 +40,10 @@ namespace NineSolsMemoryPractice
         // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
         private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Space, Dead }
+
+        /// <summary>What an approach does when it reaches its goal.</summary>
+        private enum Then { Decide, Combo, DashAttack }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -92,6 +95,7 @@ namespace NineSolsMemoryPractice
         private float internalInjury;
         private string runAnim = "";
         private float approachGoal = ComboRange;
+        private Then approachThen;
         private string move = "";
         private Curve curve;
         private float moveXScale = 1f;
@@ -529,7 +533,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            counterNext = accurate;
+            PlanCounter(accurate);
             KnockBack(120f, 0f, "ParryDeflect_" + Random.Range(0, 3));
             // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
             if (!Airborne)
@@ -705,94 +709,79 @@ namespace NineSolsMemoryPractice
                 StartHeal();
                 return;
             }
-            if (dist > 40f && dist < 100f && Random.value < 0.12f)
+            if (dist > 40f && dist < 100f && Random.value < 0.08f)
             {
                 StartCounter();
                 return;
             }
-            if (dist > 100f && dist < 160f && Random.value < 0.12f)
-            {
-                StartAir(KickPlan(dist));
-                return;
-            }
-            if (CanFoo && dist > 40f && dist < DashAttackReach + 10f && Random.value < 0.25f)
+            if (CanFoo && dist > 30f && dist < 80f && Random.value < 0.25f)
             {
                 StartFoo(false);
                 return;
             }
             if (dist > 220f)
             {
-                if (r < 0.45f)
+                // Far: back into the spacing band
+                if (r < 0.5f)
                 {
-                    StartApproach(Random.value < 0.5f ? ComboRange : DashAttackReach);
+                    StartApproach(Random.Range(SpaceNear + 10f, SpaceFar - 10f), Then.Decide);
                 }
-                else if (r < 0.65f)
+                else if (r < 0.7f)
                 {
-                    StartMove("Dash", 1f, 0.1f);
+                    StartAir(JumpForwardPlan(dist));
                 }
                 else if (r < 0.85f)
                 {
-                    StartAir(JumpForwardPlan(dist));
+                    StartMove("Dash", 1f, 0.1f);
                 }
                 else
                 {
                     StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex, After = 0.2f });
                 }
             }
-            else if (dist > DashAttackReach + 20f)
+            else if (dist > ComboRange + 20f)
             {
-                if (r < 0.3f)
+                // The spacing band and around it: mostly wait in it, sometimes step in at once
+                if (r < 0.55f)
                 {
-                    StartAir(JumpAttackPlan(dist));
+                    StartSpace(dx, "mid range");
                 }
-                else if (r < 0.5f)
+                else if (r < 0.7f)
+                {
+                    StepIn(dx);
+                }
+                else if (r < 0.8f)
+                {
+                    StartAir(dist > 100f && dist < 170f ? KickPlan(dist) : JumpAttackPlan(dist));
+                }
+                else if (r < 0.9f)
                 {
                     StartCharge(Random.value < 0.4f);
                 }
-                else if (r < 0.75f)
-                {
-                    StartApproach(DashAttackReach);
-                }
                 else
-                {
-                    StartApproach(ComboRange);
-                }
-            }
-            else if (dist > ComboRange)
-            {
-                if (r < 0.35f)
-                {
-                    DashAttack(dist);
-                }
-                else if (r < 0.45f)
                 {
                     StartAir(JumpAttackPlan(dist));
                 }
-                else if (r < 0.6f)
-                {
-                    StartCharge(Random.value < 0.3f);
-                }
-                else
-                {
-                    StartApproach(ComboRange);
-                }
             }
-            else if (r < 0.12f)
+            else if (r < 0.45f)
             {
-                // Back off: turn away, dash, turn back
-                puppet.Facing = dx > 0f ? -1 : 1;
-                StartMove("Dash", 1f, 0.3f, true);
+                Combo(Random.value);
             }
-            else if (r < 0.22f)
+            else if (r < 0.6f)
+            {
+                // Too close: back out to the band
+                StartSpace(dx, "too close");
+            }
+            else if (r < 0.7f)
             {
                 // Jump over the player
                 StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = Random.value < 0.5f ? 0.35f : -1f, FaceBack = true });
             }
-            else if (r < 0.32f)
+            else if (r < 0.8f)
             {
                 StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
             }
-            else if (r < 0.5f)
+            else if (r < 0.9f)
             {
                 StartCharge(Random.value < 0.3f);
             }
@@ -811,7 +800,7 @@ namespace NineSolsMemoryPractice
             switch (what)
             {
                 case "Run":
-                    StartApproach(ComboRange);
+                    StartApproach(ComboRange, Then.Decide);
                     break;
                 case "Charge":
                     StartCharge(false);
@@ -942,26 +931,28 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // Mostly parries, as the user does against bosses (parries 3 to 8 times as often as dodges)
             float r = Random.value;
-            if (r < 0.5f)
+            if (r < 0.75f)
             {
                 Think("parry");
                 StartParry(dx);
             }
-            else if (r < 0.75f)
+            else if (r < 0.9f)
             {
                 Escape(dx, "the attack");
             }
-            else if (r < 0.82f)
+            else if (r < 0.95f)
             {
                 Face(dx);
                 StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f, After = 0.2f });
             }
         }
 
-        private void StartApproach(float goal)
+        private void StartApproach(float goal, Then then)
         {
             approachGoal = goal;
+            approachThen = then;
             SetMode(Mode.Approach);
             puppet.MoveScale = 0f;
             runAnim = "RunStart";
@@ -1210,9 +1201,14 @@ namespace NineSolsMemoryPractice
                         float dist = Mathf.Abs(dx);
                         if (dist <= approachGoal)
                         {
-                            if (approachGoal >= DashAttackReach)
+                            Face(dx);
+                            if (approachThen == Then.DashAttack)
                             {
                                 DashAttack(dist);
+                            }
+                            else if (approachThen == Then.Combo)
+                            {
+                                Combo(Random.value);
                             }
                             else
                             {
@@ -1289,6 +1285,9 @@ namespace NineSolsMemoryPractice
                 case Mode.Heal:
                     StepHeal();
                     break;
+                case Mode.Space:
+                    StepSpace(dx);
+                    break;
                 case Mode.Parry:
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
@@ -1297,6 +1296,16 @@ namespace NineSolsMemoryPractice
                     break;
                 case Mode.Hurt:
                     {
+                        // The counter after a parry comes as soon as the user's own does
+                        if (counterNext && modeTime >= counterAt && !Airborne)
+                        {
+                            counterNext = false;
+                            Pursue(dx, "counter after the parry");
+                            if (mode != Mode.Hurt)
+                            {
+                                break;
+                            }
+                        }
                         var stat = player.statData;
                         hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / 10f * stat.GroundAttackSlidingFriction * Time.deltaTime);
                         var pos = transform.position + new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
