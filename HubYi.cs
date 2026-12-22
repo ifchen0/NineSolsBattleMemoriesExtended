@@ -47,6 +47,8 @@ namespace NineSolsMemoryPractice
         private float shownHp = MaxHp;
         private float stepFrom;
         private float stepTo;
+        private float hurtVel;
+        private string hurtAnim = "HurtNotMove";
         private static readonly Color Tint = new Color(0.8f, 0.68f, 1f);
 
         public AllianceType allianceType => AllianceType.Enemy;
@@ -255,12 +257,49 @@ namespace NineSolsMemoryPractice
                 Die();
                 return;
             }
-            // Super armor while attacking or charging
-            if (mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Hurt)
+            Hurt(data.dealer);
+        }
+
+        /// <summary>
+        /// As Player.OnTakeDamage and PlayerHurtState: any hit interrupts, knocks back (120, or 200 for heavy
+        /// attacks) and plays the hurt clip that fits the knock back speed; the speed then slides down with the
+        /// player's ground friction, and the hurt ends when its clip is done and the slide has nearly stopped.
+        /// </summary>
+        private void Hurt(EffectDealer dealer)
+        {
+            var player = Player.i;
+            float knock = (dealer.type & EffectType.HeavyAttack) != 0 ? 200f : 120f;
+            float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
+            hurtVel = dir * knock;
+            queue.Clear();
+            ChargeFx(false, false);
+            ClearAttack();
+            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
+            hurtAnim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
+            SetMode(Mode.Hurt);
+            puppet.MoveScale = 1f;
+            puppet.Play(hurtAnim);
+        }
+
+        /// <summary>Hit boxes and slash effects of an interrupted attack go off, as Player.ClearAttackFxs does.</summary>
+        private void ClearAttack()
+        {
+            var rig = puppet.Animator.transform;
+            foreach (var path in new[] { "HitBoxManager/AttackFront", "HitBoxManager/[Warning]AttackFront", "HitBoxManager/Third Attack", "HitBoxManager/ChargedAttackFront" })
             {
-                SetMode(Mode.Hurt);
-                puppet.MoveScale = 0f;
-                puppet.Play("Hurt");
+                var t = rig.Find(path);
+                if (t != null)
+                {
+                    t.gameObject.SetActive(false);
+                }
+            }
+            var fx = rig.Find("Effect_Attack");
+            if (fx != null)
+            {
+                foreach (var f in fx.GetComponentsInChildren<FxPlayer>(true))
+                {
+                    f.ReturnAllEffect();
+                }
             }
         }
 
@@ -274,7 +313,8 @@ namespace NineSolsMemoryPractice
             SetMode(Mode.Dead);
             queue.Clear();
             ChargeFx(false, false);
-            puppet.MoveScale = 0f;
+            ClearAttack();
+            puppet.MoveScale = 1f;
             puppet.Play("Death");
             foreach (var go in parts)
             {
@@ -454,9 +494,14 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Mode.Hurt:
-                    if (modeTime >= 0.35f)
                     {
-                        ToIdle(0.15f);
+                        var stat = player.statData;
+                        hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / 10f * stat.GroundAttackSlidingFriction * Time.deltaTime);
+                        transform.position += new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
+                        if ((puppet.StateDone(hurtAnim) || modeTime > 3f) && Mathf.Abs(hurtVel) < 20f)
+                        {
+                            ToIdle(0.15f);
+                        }
                     }
                     break;
             }
