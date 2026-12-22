@@ -38,6 +38,12 @@ namespace NineSolsMemoryPractice
             {
                 gameObject.AddComponent<HubYi.Spawner>();
             }
+            FightRecorder.Enabled = Config.Bind("Debug", "FightRecord", false,
+                "Record your own boss fights (distance, states, hits) to BepInEx/fightrec, one file per fight").Value;
+            if (FightRecorder.Enabled)
+            {
+                gameObject.AddComponent<FightRecorder>();
+            }
             SkipLogos.Enabled = Config.Bind("Debug", "SkipLogos", false,
                 "Go straight to the title screen at game start, without the logo screens").Value;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
