@@ -1496,6 +1496,46 @@ namespace NineSolsMemoryPractice
                 && Player.i != null;
         }
 
+        /// <summary>Set while one of Yi's own FxPlayers borrows its effect from the pool.</summary>
+        private static bool yiEmitting;
+
+        [HarmonyPatch(typeof(FxPlayer), nameof(FxPlayer.PlayCustomAt), typeof(Vector3), typeof(Vector3), typeof(Transform))]
+        private static class YiEmitPatch
+        {
+            private static void Prefix(FxPlayer __instance)
+            {
+                yiEmitting = Current != null && __instance.transform.IsChildOf(Current.transform);
+            }
+
+            private static void Finalizer()
+            {
+                yiEmitting = false;
+            }
+        }
+
+        /// <summary>
+        /// Effects Yi emits are the player's own prefabs, whose jade nodes read the player's jades and chi.
+        /// The charged attack's big sword (ChargeAttack Wave jade) would show on Yi and take the player's chi,
+        /// so on Yi's effects these nodes stay off until Yi has jades of his own.
+        /// </summary>
+        [HarmonyPatch(typeof(AbilityActivateChecker), nameof(AbilityActivateChecker.OnBorrowFromPoolOnEnable))]
+        private static class YiJadeFxPatch
+        {
+            private static bool Prefix(AbilityActivateChecker __instance)
+            {
+                if (!yiEmitting)
+                {
+                    return true;
+                }
+                if (__instance.childNode != null)
+                {
+                    __instance.childNode.SetActive(false);
+                }
+                Plugin.Log.LogInfo($"[HubYi] jade fx off: {__instance.name} ({(__instance.abilityData != null ? __instance.abilityData.name : "-")}) chi={Player.i.chiContainer.Value}");
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(PlayerHealth), nameof(PlayerHealth.ReceiveDamage))]
         private static class ReceiveDamagePatch
         {
@@ -1570,6 +1610,11 @@ namespace NineSolsMemoryPractice
                 boss.idleFor = 999f;
                 float t0 = Time.time;
                 bool shot = false;
+                if (what == "Charge")
+                {
+                    // With chi the player's jade nodes in the charge effect would wake up: checks they stay off on Yi
+                    player.chiContainer.GainFull();
+                }
                 while (Current == boss && boss.mode != Mode.Idle && Time.time - t0 < 5f)
                 {
                     if (!shot && Time.time - t0 > (what.Contains("Charge") ? 1.9f : 0.3f))
