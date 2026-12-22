@@ -1388,9 +1388,51 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
+            StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();
             UpdateHpBar();
+        }
+
+        // Walls: the body stops this far short of a wall, and the ray runs this high above the feet
+        private const float BodyHalfWidth = 20f;
+        private const float WallRayHeight = 24f;
+        private Vector3 lastPos;
+        private bool hasLastPos;
+        private bool againstWall;
+
+        /// <summary>
+        /// Every move sets the position by code, past the physics: a ray from last frame's position to this
+        /// one's, on the terrain layer, keeps the body on its side of a wall whatever the move was.
+        /// </summary>
+        private void StopAtWalls()
+        {
+            var p = Player.i;
+            var pos = transform.position;
+            bool blocked = false;
+            if (p != null && hasLastPos && mode != Mode.Dead)
+            {
+                float dx = pos.x - lastPos.x;
+                if (Mathf.Abs(dx) > 0.01f)
+                {
+                    float dir = Mathf.Sign(dx);
+                    var hit = Physics2D.Raycast(new Vector2(lastPos.x, lastPos.y + WallRayHeight), new Vector2(dir, 0f), Mathf.Abs(dx) + BodyHalfWidth, p.solid_layer);
+                    // A ray starting inside a collider hits at 0: no side to keep, so let it go
+                    if (hit.collider != null && hit.distance > 0f)
+                    {
+                        pos.x = lastPos.x + dir * Mathf.Max(0f, hit.distance - BodyHalfWidth);
+                        transform.position = pos;
+                        blocked = true;
+                        if (!againstWall)
+                        {
+                            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} wall stop at x={pos.x:F0} wall={hit.point.x:F0} ({hit.collider.name}) mode={ModeName}");
+                        }
+                    }
+                }
+            }
+            againstWall = blocked;
+            lastPos = pos;
+            hasLastPos = true;
         }
 
         /// <summary>
@@ -1708,6 +1750,47 @@ namespace NineSolsMemoryPractice
                     yield return null;
                 }
                 yield return new WaitForSeconds(0.4f);
+            }
+            // Moves that carry the boss past the player, with a wall just behind the player: the boss stops at it
+            if (Current == boss)
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase wall");
+                Vector2 eye = new Vector2(player.transform.position.x, player.transform.position.y + WallRayHeight);
+                var right = Physics2D.Raycast(eye, Vector2.right, 2000f, player.solid_layer);
+                var left = Physics2D.Raycast(eye, Vector2.left, 2000f, player.solid_layer);
+                RaycastHit2D wall = right.collider == null || (left.collider != null && left.distance < right.distance) ? left : right;
+                if (wall.collider == null)
+                {
+                    Plugin.Log.LogInfo("[HubYi] wall test: no wall within 2000");
+                }
+                else
+                {
+                    float side = Mathf.Sign(wall.point.x - player.transform.position.x);
+                    Plugin.Log.LogInfo($"[HubYi] wall test: wall {wall.collider.name} at x={wall.point.x:F0} side={side}");
+                    foreach (var what in new[] { "JumpOver", "DashAttack", "Dash", "AirDash" })
+                    {
+                        if (Current != boss)
+                        {
+                            yield break;
+                        }
+                        player.health.GainFull();
+                        player.transform.position = new Vector3(wall.point.x - side * 60f, player.transform.position.y, player.transform.position.z);
+                        boss.transform.position = new Vector3(player.transform.position.x - side * 150f, boss.groundY, boss.transform.position.z);
+                        yield return null;
+                        boss.Demo(what);
+                        boss.idleFor = 999f;
+                        float t0 = Time.time;
+                        float far = float.MinValue;
+                        while (Current == boss && boss.mode != Mode.Idle && Time.time - t0 < 5f)
+                        {
+                            far = Mathf.Max(far, side * (boss.transform.position.x - wall.point.x));
+                            yield return null;
+                        }
+                        Plugin.Log.LogInfo($"[HubYi] wall test {what}: furthest {far:F0} past the wall (<= {-BodyHalfWidth:F0} is held) end x={boss.transform.position.x:F0}");
+                        boss.idleFor = 999f;
+                        yield return new WaitForSeconds(0.4f);
+                    }
+                }
             }
             // The player's talisman on a boss standing still: sticks, then explodes in the player's own style
             if (Current == boss)
