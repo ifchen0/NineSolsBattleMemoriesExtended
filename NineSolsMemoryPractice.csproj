@@ -27,6 +27,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="$(ManagedDir)\barbaro.autoattributes.Runtime.dll" Private="false" />
     <Reference Include="$(ManagedDir)\I2.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\InControl.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UniTask.dll" Private="false" />
     <Reference Include="$(ManagedDir)\XNode.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.Physics2DModule.dll" Private="false" />

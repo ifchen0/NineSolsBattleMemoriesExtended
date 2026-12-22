@@ -94,6 +94,10 @@ namespace NineSolsMemoryPractice
             {
                 yield return AttackAnalyzer.Run();
             }
+            if (MoveAnalyzer.Enabled)
+            {
+                yield return MoveAnalyzer.Run();
+            }
             if (HubYi.Enabled)
             {
                 yield return HubYi.RunTest(this);

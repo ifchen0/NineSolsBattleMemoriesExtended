@@ -16,7 +16,7 @@ namespace NineSolsMemoryPractice
     {
         internal static bool Enabled;
 
-        private sealed class Snapshot
+        internal sealed class Snapshot
         {
             internal readonly Dictionary<Transform, bool> Active = new Dictionary<Transform, bool>();
             internal readonly Dictionary<SpriteRenderer, string> Sprite = new Dictionary<SpriteRenderer, string>();
@@ -227,7 +227,7 @@ namespace NineSolsMemoryPractice
                 + " children=" + string.Join(",", go.GetComponentsInChildren<Transform>(true).Skip(1).Take(20).Select(t => t.name + ":" + string.Join("/", t.GetComponents<Component>().Skip(1).Select(x => x.GetType().Name)))));
         }
 
-        private static Snapshot Take(Transform root)
+        internal static Snapshot Take(Transform root)
         {
             var s = new Snapshot();
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -262,7 +262,7 @@ namespace NineSolsMemoryPractice
             return s;
         }
 
-        private static void LogDiff(string when, Snapshot a, Snapshot b, Transform root)
+        internal static void LogDiff(string when, Snapshot a, Snapshot b, Transform root, string tag = "[Atk]", bool sprites = true)
         {
             var lines = new List<string>();
             foreach (var kv in b.Active)
@@ -272,7 +272,7 @@ namespace NineSolsMemoryPractice
                     lines.Add($"obj {Path(kv.Key, root)} {(kv.Value ? "ON" : "off")}");
                 }
             }
-            foreach (var kv in b.Sprite)
+            foreach (var kv in sprites ? b.Sprite : new Dictionary<SpriteRenderer, string>())
             {
                 if (a.Sprite.TryGetValue(kv.Key, out var was) && was != kv.Value)
                 {
@@ -302,11 +302,11 @@ namespace NineSolsMemoryPractice
             }
             if (lines.Count > 0)
             {
-                Plugin.Log.LogInfo($"[Atk] {when}: " + string.Join(" | ", lines));
+                Plugin.Log.LogInfo($"{tag} {when}: " + string.Join(" | ", lines));
             }
         }
 
-        private static string Path(Transform t, Transform root)
+        internal static string Path(Transform t, Transform root)
         {
             var parts = new List<string>();
             for (var c = t; c != null && c != root; c = c.parent)

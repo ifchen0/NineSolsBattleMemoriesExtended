@@ -23,13 +23,36 @@ namespace NineSolsMemoryPractice
         internal const string HubScene = "VR_Challenge_Hub";
 
         private const float MaxHp = 1500f;
-        private const float RunSpeed = 260f;
+        // Measured on the real player by MoveAnalyzer: run speed, and the charge timeline of a held attack
+        // (Attack1, glow from 0.5 s, fully charged from 1.5 s)
+        private const float RunSpeed = 145f;
+        private const float RunStartTime = 0.15f;
+        private const float ChargeGlowAt = 0.5f;
+        private const float ChargedAt = 1.5f;
         private const float ComboRange = 60f;
-        private const float ChargeRange = 120f;
-        private const float ChargeTime = 0.9f;
+        private const float DashAttackReach = 100f;
         private const float StepTime = 0.1f;
+        // The player's accurate parry window (PlayerParryState.spamDatas[0]) and how long a parry blocks
+        private const float AccurateWindow = 2f / 15f;
+        private const float ParryBlockTime = 0.35f;
+        private const float Gravity = 900f;
+        private const float MaxFall = 420f;
+        // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
+        private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Hurt, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Parry, Hurt, Dead }
+
+        /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
+        private class Curve
+        {
+            internal float[] T, X, Y;
+            internal int[] H;
+            internal float Length => T[T.Length - 1];
+        }
+
+        private static Dictionary<string, Curve> curves;
+        private static readonly int AirChargeHash = Animator.StringToHash("AirChargeAttack");
+        private static readonly int ParryAirHash = Animator.StringToHash("ParryAir");
 
         private YiPuppet puppet;
         private Animator chargeFx;
@@ -48,14 +71,34 @@ namespace NineSolsMemoryPractice
         private float stepFrom;
         private float stepTo;
         private float hurtVel;
+        private float hurtVelY;
         private string hurtAnim = "HurtNotMove";
+        private float hurtAnimAt;
+        private float groundY;
+        private float internalInjury;
+        private string runAnim = "";
+        private float approachGoal = ComboRange;
+        private string move = "";
+        private Curve curve;
+        private float moveXScale = 1f;
+        private Vector3 moveOrigin;
+        private int moveIdx;
+        private int moveHash;
+        private float moveAfter = 0.3f;
+        private bool turnBack;
+        private float parryStart = -10f;
+        private bool counterNext;
+        private bool chargeAir;
+        private float chargeRelease;
+        private int chargeStage;
+        private PlayerStateType lastPlayerState;
         private static readonly Color Tint = new Color(0.8f, 0.68f, 1f);
 
         public AllianceType allianceType => AllianceType.Enemy;
         public ParriableAttackEffect GetParriable => parriable;
         public MonsterBase BindMonster => null;
 
-        internal string ModeName => mode == Mode.Attack ? playing : mode.ToString();
+        internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode.ToString();
         internal float Hp => hp;
 
         /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
@@ -107,6 +150,7 @@ namespace NineSolsMemoryPractice
             }
             var sprite = rig.Find("PlayerSprite");
             bodyRenderers = sprite != null ? sprite.GetComponentsInChildren<SpriteRenderer>(true) : new SpriteRenderer[0];
+            groundY = transform.position.y;
             ShowHpBar();
             Plugin.Log.LogInfo($"[HubYi] spawned at {transform.position} hp={hp}");
             ToIdle(1.0f);
@@ -246,7 +290,14 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float dmg = data.dealer.FinalValue;
+            if (IsBlocking)
+            {
+                Deflect(dmg);
+                return;
+            }
             hp = Mathf.Max(0f, hp - dmg);
+            // A real hit loses the internal injury for good, as PlayerHealth.ReceiveDamage does
+            internalInjury = 0f;
             if (hpUi != null)
             {
                 hpUi.animator.Play("Hurt", 0, 0f);
@@ -267,18 +318,78 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void Hurt(EffectDealer dealer)
         {
-            var player = Player.i;
             float knock = (dealer.type & EffectType.HeavyAttack) != 0 ? 200f : 120f;
+            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
+            string anim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
+            // Hit in the air: the in-air hurt clip while falling, then the landing
+            counterNext = false;
+            KnockBack(knock, 0f, Airborne ? "HurtInAirKnockBack" : anim);
+        }
+
+        private bool Airborne => transform.position.y > groundY + 1f;
+
+        /// <summary>Stops what the boss is doing and slides it away from the player with a clip.</summary>
+        private void KnockBack(float knock, float up, string anim)
+        {
+            var player = Player.i;
             float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
             hurtVel = dir * knock;
+            hurtVelY = up;
             queue.Clear();
             ChargeFx(false, false);
             ClearAttack();
-            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
-            hurtAnim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
+            hurtAnim = anim;
             SetMode(Mode.Hurt);
+            hurtAnimAt = 0f;
             puppet.MoveScale = 1f;
             puppet.Play(hurtAnim);
+        }
+
+        /// <summary>
+        /// The clip has run to its end, or the controller has already moved on from it (some clips, like the
+        /// landing, go on to Idle by themselves). Checked from a few frames after the clip was played.
+        /// </summary>
+        private bool ClipOver(string state)
+        {
+            if (modeTime - hurtAnimAt < 0.1f)
+            {
+                return false;
+            }
+            var info = puppet.Animator.GetCurrentAnimatorStateInfo(0);
+            return !info.IsName(state) || info.normalizedTime >= 1f;
+        }
+
+        /// <summary>Within a parry's blocking time, on the ground or in the air.</summary>
+        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || (mode == Mode.Move && moveHash == ParryAirHash));
+
+        /// <summary>
+        /// The player's sword meets the boss's parry, as PlayerParryState.Parried: within the accurate window
+        /// nothing is lost, otherwise the damage times the chip ratio is taken as internal injury. On the ground
+        /// the boss slides back with a deflect clip; an accurate parry is followed by a counter.
+        /// </summary>
+        private void Deflect(float dmg)
+        {
+            bool accurate = Time.time - parryStart <= AccurateWindow;
+            if (!accurate)
+            {
+                float chip = dmg * ChipRatio();
+                float lost = Mathf.Min(chip, hp - 1f);
+                hp -= lost;
+                internalInjury += lost;
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
+            if (mode == Mode.Move)
+            {
+                return;
+            }
+            counterNext = accurate;
+            KnockBack(120f, 0f, "ParryDeflect_" + Random.Range(0, 3));
+        }
+
+        private static float ChipRatio()
+        {
+            var parry = Player.i != null ? Player.i.FindState(PlayerStateType.Parry) as PlayerParryState : null;
+            return parry != null && parry.ChipDamageRatio != null ? parry.ChipDamageRatio.Value : 0.5f;
         }
 
         /// <summary>Hit boxes and slash effects of an interrupted attack go off, as Player.ClearAttackFxs does.</summary>
@@ -303,9 +414,20 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// An accurate parry by the player knocks the attacking boss away as a blocked player attack is
+        /// (PushAwayEffect: knock back 200, not for a charged attack).
+        /// </summary>
         public void ParriedByPlayer(ParryResultData parryResult)
         {
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}");
+            bool charged = (mode == Mode.Attack && playing == "AttackCharged") || (mode == Mode.Move && moveHash == AirChargeHash);
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
+            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.ChargeUp))
+            {
+                return;
+            }
+            bool air = Airborne;
+            KnockBack(ParriedKnock, air ? ParriedKnock * 0.3f : 0f, air ? "ParriedKnockbackInAir" : "ParriedKnockback");
         }
 
         private void Die()
@@ -315,6 +437,7 @@ namespace NineSolsMemoryPractice
             ChargeFx(false, false);
             ClearAttack();
             puppet.MoveScale = 1f;
+            transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
             puppet.Play("Death");
             foreach (var go in parts)
             {
@@ -342,12 +465,12 @@ namespace NineSolsMemoryPractice
             modeTime = 0f;
         }
 
-        private void ToIdle(float wait)
+        private void ToIdle(float wait, string anim = "Idle")
         {
             SetMode(Mode.Idle);
             idleFor = wait;
-            puppet.MoveScale = 0f;
-            puppet.Play("Idle");
+            puppet.MoveScale = anim == "Idle" ? 0f : 1f;
+            puppet.Play(anim);
         }
 
         private void Face(float dx)
@@ -358,45 +481,320 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>Picks the next action from the distance to the player.</summary>
         private void Decide(float dx)
         {
             float dist = Mathf.Abs(dx);
-            if (dist > ComboRange && dist <= ChargeRange && Random.value < 0.45f)
+            float r = Random.value;
+            Face(dx);
+            if (dist > 220f)
             {
-                StartCharge();
+                if (r < 0.45f)
+                {
+                    StartApproach(Random.value < 0.5f ? ComboRange : DashAttackReach);
+                }
+                else if (r < 0.65f)
+                {
+                    StartMove("Dash", 1f, 0.1f);
+                }
+                else if (r < 0.85f)
+                {
+                    StartMove("JumpForward", 1f, 0.2f);
+                }
+                else
+                {
+                    StartMove("AirDash", 1f, 0.2f);
+                }
+            }
+            else if (dist > DashAttackReach + 20f)
+            {
+                if (r < 0.3f)
+                {
+                    StartMove("JumpForwardAttack", Mathf.Clamp((dist - 40f) / 164f, 0.5f, 1.1f), 0.5f);
+                }
+                else if (r < 0.5f)
+                {
+                    StartCharge(Random.value < 0.4f);
+                }
+                else if (r < 0.75f)
+                {
+                    StartApproach(DashAttackReach);
+                }
+                else
+                {
+                    StartApproach(ComboRange);
+                }
             }
             else if (dist > ComboRange)
             {
-                SetMode(Mode.Approach);
-                puppet.MoveScale = 0f;
-                puppet.Play("Run");
+                if (r < 0.4f)
+                {
+                    DashAttack(dist);
+                }
+                else if (r < 0.6f)
+                {
+                    StartCharge(Random.value < 0.3f);
+                }
+                else
+                {
+                    StartApproach(ComboRange);
+                }
             }
-            else if (Random.value < 0.25f)
+            else if (r < 0.12f)
             {
-                StartCharge();
+                // Back off: turn away, dash, turn back
+                puppet.Facing = dx > 0f ? -1 : 1;
+                StartMove("Dash", 1f, 0.3f, true);
+            }
+            else if (r < 0.22f)
+            {
+                // Jump over the player
+                StartMove("JumpForward", 1f, 0.3f, true);
+            }
+            else if (r < 0.32f)
+            {
+                StartMove("AirAttacks", 1f, 0.5f);
+            }
+            else if (r < 0.5f)
+            {
+                StartCharge(Random.value < 0.3f);
             }
             else
             {
-                float r = Random.value;
-                int hits = r < 0.2f ? 1 : r < 0.5f ? 2 : 3;
-                queue.Clear();
-                foreach (var s in new[] { "Attack1", "Attack2", "Attack3" }.Take(hits))
-                {
-                    queue.Enqueue(s);
-                }
-                NextAttack();
+                Combo(Random.value);
             }
         }
 
-        private void StartCharge()
+        /// <summary>Test hook: starts one action by name, facing the player.</summary>
+        internal void Demo(string what)
+        {
+            var p = Player.i;
+            float dx = p != null ? p.transform.position.x - transform.position.x : puppet.Facing;
+            Face(dx);
+            switch (what)
+            {
+                case "Run":
+                    StartApproach(ComboRange);
+                    break;
+                case "Charge":
+                    StartCharge(false);
+                    break;
+                case "AirCharge":
+                    StartCharge(true);
+                    break;
+                case "Parry":
+                    SetMode(Mode.Parry);
+                    puppet.MoveScale = 0f;
+                    puppet.Play("Parry_1");
+                    parryStart = Time.time;
+                    break;
+                case "Combo":
+                    Combo(0.9f);
+                    break;
+                default:
+                    StartMove(what, 1f, 0.3f);
+                    break;
+            }
+        }
+
+        private void Combo(float r)
+        {
+            int hits = r < 0.2f ? 1 : r < 0.5f ? 2 : 3;
+            queue.Clear();
+            foreach (var s in new[] { "Attack1", "Attack2", "Attack3" }.Take(hits))
+            {
+                queue.Enqueue(s);
+            }
+            NextAttack();
+        }
+
+        private void DashAttack(float dist)
+        {
+            StartMove("DashAttack", Mathf.Clamp((dist - 30f) / 100f, 0.4f, 1.1f), 0.5f);
+            // The dash attack is Attack1 out of a roll, so the combo can go on
+            float r = Random.value;
+            if (r < 0.5f)
+            {
+                queue.Enqueue("Attack2");
+                if (r < 0.25f)
+                {
+                    queue.Enqueue("Attack3");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reacts when the player starts an attack close by: a parry (pressed a little early or late, so not
+        /// always accurate), a dash away, a double jump or a parry in the air.
+        /// </summary>
+        private void React(float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            if (dist > 110f)
+            {
+                return;
+            }
+            float r = Random.value;
+            if (r < 0.35f)
+            {
+                Face(dx);
+                SetMode(Mode.Parry);
+                puppet.MoveScale = 0f;
+                puppet.Play("Parry_1");
+                parryStart = Time.time - Random.Range(0f, 0.08f);
+            }
+            else if (r < 0.45f)
+            {
+                puppet.Facing = dx > 0f ? -1 : 1;
+                StartMove("Dash", 1f, 0.2f, true);
+            }
+            else if (r < 0.52f)
+            {
+                StartMove("DoubleJump", 1f, 0.2f);
+            }
+            else if (r < 0.58f)
+            {
+                Face(dx);
+                StartMove("AirParry", 1f, 0.2f);
+            }
+        }
+
+        private void StartApproach(float goal)
+        {
+            approachGoal = goal;
+            SetMode(Mode.Approach);
+            puppet.MoveScale = 0f;
+            runAnim = "RunStart";
+            puppet.Play(runAnim);
+        }
+
+        /// <summary>
+        /// A held attack as the real player does it: Attack1 swings, then the charge glows from 0.5 s and is
+        /// full from 1.5 s; the release is the charged attack, on the ground or after a jump.
+        /// </summary>
+        private void StartCharge(bool air)
         {
             SetMode(Mode.ChargeUp);
-            puppet.MoveScale = 0f;
-            puppet.Play("Idle");
-            chargedShown = false;
-            ChargeFx(true, false);
+            chargeAir = air;
+            chargeStage = 0;
+            chargeRelease = ChargedAt + Random.Range(0.1f, 0.4f);
             queue.Clear();
-            queue.Enqueue("AttackCharged");
+            playing = "Attack1";
+            puppet.MoveScale = 0.55f;
+            SetAttackDir();
+            puppet.Play(playing);
+        }
+
+        private void SetAttackDir()
+        {
+            foreach (var dd in GetComponentsInChildren<DamageDealer>(true))
+            {
+                dd.GlobalAttackDir = puppet.Facing;
+            }
+        }
+
+        /// <summary>
+        /// Plays a move recorded from the real player: position and animator states follow the recording,
+        /// mirrored to the boss's facing, its distance scaled by xScale. Hit boxes come from the clips.
+        /// </summary>
+        private void StartMove(string name, float xScale, float after, bool faceBack = false)
+        {
+            var c = GetCurve(name);
+            if (c == null)
+            {
+                ToIdle(0.5f);
+                return;
+            }
+            curve = c;
+            move = name;
+            moveXScale = xScale;
+            moveAfter = after;
+            turnBack = faceBack;
+            moveOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
+            moveIdx = 0;
+            moveHash = 0;
+            queue.Clear();
+            puppet.MoveScale = 0f;
+            SetAttackDir();
+            SetMode(Mode.Move);
+            StepMove();
+        }
+
+        private void StepMove()
+        {
+            float t = modeTime;
+            var c = curve;
+            while (moveIdx + 1 < c.T.Length && c.T[moveIdx + 1] <= t)
+            {
+                moveIdx++;
+            }
+            int i = moveIdx;
+            float x = c.X[i], y = c.Y[i];
+            if (i + 1 < c.T.Length)
+            {
+                float f = Mathf.Clamp01((t - c.T[i]) / Mathf.Max(0.001f, c.T[i + 1] - c.T[i]));
+                x = Mathf.Lerp(x, c.X[i + 1], f);
+                y = Mathf.Lerp(y, c.Y[i + 1], f);
+            }
+            transform.position = new Vector3(moveOrigin.x + puppet.Facing * moveXScale * x, moveOrigin.y + y, moveOrigin.z);
+            if (c.H[i] != moveHash)
+            {
+                moveHash = c.H[i];
+                puppet.Animator.Play(moveHash, 0, 0f);
+                if (moveHash == AirChargeHash)
+                {
+                    ChargeFx(false, false);
+                }
+                else if (moveHash == ParryAirHash)
+                {
+                    parryStart = Time.time;
+                }
+            }
+            if (t >= c.Length)
+            {
+                transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
+                var p = Player.i;
+                if (turnBack && p != null)
+                {
+                    Face(p.transform.position.x - transform.position.x);
+                }
+                if (queue.Count > 0)
+                {
+                    NextAttack();
+                }
+                else
+                {
+                    ToIdle(moveAfter);
+                }
+            }
+        }
+
+        private static Curve GetCurve(string name)
+        {
+            if (curves == null)
+            {
+                curves = new Dictionary<string, Curve>();
+                foreach (var kv in YiMoveData.Moves)
+                {
+                    var frames = kv.Value.Split(';');
+                    var c = new Curve { T = new float[frames.Length], X = new float[frames.Length], Y = new float[frames.Length], H = new int[frames.Length] };
+                    for (int i = 0; i < frames.Length; i++)
+                    {
+                        var f = frames[i].Split(':');
+                        c.T[i] = float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture);
+                        c.X[i] = float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture);
+                        c.Y[i] = float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture);
+                        c.H[i] = int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    curves[kv.Key] = c;
+                }
+            }
+            if (!curves.TryGetValue(name, out var curve))
+            {
+                Plugin.Log.LogWarning($"[HubYi] no recorded move {name}");
+                return null;
+            }
+            return curve;
         }
 
         private void NextAttack()
@@ -423,10 +821,7 @@ namespace NineSolsMemoryPractice
                     stepTo = stepFrom + Mathf.Sign(dx) * Mathf.Min(gap, 80f);
                 }
             }
-            foreach (var dd in GetComponentsInChildren<DamageDealer>(true))
-            {
-                dd.GlobalAttackDir = puppet.Facing;
-            }
+            SetAttackDir();
             puppet.Play(playing);
         }
 
@@ -451,35 +846,110 @@ namespace NineSolsMemoryPractice
             }
             modeTime += Time.deltaTime;
             float dx = player.transform.position.x - transform.position.x;
+            var ps = player.CurrentStateType;
+            if (ps != lastPlayerState)
+            {
+                lastPlayerState = ps;
+                if (ps == PlayerStateType.Attack && (mode == Mode.Idle || mode == Mode.Approach))
+                {
+                    React(dx);
+                }
+            }
             switch (mode)
             {
                 case Mode.Idle:
-                    Face(dx);
-                    if (modeTime >= idleFor)
                     {
-                        Decide(dx);
+                        var info = puppet.Animator.GetCurrentAnimatorStateInfo(0);
+                        if (!info.IsName("Idle") && info.normalizedTime >= 1f)
+                        {
+                            puppet.MoveScale = 0f;
+                            puppet.Play("Idle");
+                        }
+                        Face(dx);
+                        if (modeTime >= idleFor)
+                        {
+                            Decide(dx);
+                        }
                     }
                     break;
                 case Mode.Approach:
-                    Face(dx);
-                    if (Mathf.Abs(dx) <= ComboRange || modeTime > 3f)
                     {
-                        Decide(dx);
-                        break;
+                        int want = dx > 0f ? 1 : -1;
+                        if (Mathf.Abs(dx) > 1f && want != puppet.Facing && runAnim != "TurnAround")
+                        {
+                            puppet.Facing = want;
+                            runAnim = "TurnAround";
+                            puppet.Play(runAnim);
+                        }
+                        if (runAnim == "TurnAround")
+                        {
+                            if (puppet.StateDone(runAnim))
+                            {
+                                runAnim = "Run";
+                                puppet.Play(runAnim);
+                            }
+                            break;
+                        }
+                        if (runAnim == "RunStart" && modeTime >= RunStartTime)
+                        {
+                            runAnim = "Run";
+                            puppet.Play(runAnim);
+                        }
+                        float dist = Mathf.Abs(dx);
+                        if (dist <= approachGoal)
+                        {
+                            if (approachGoal >= DashAttackReach)
+                            {
+                                DashAttack(dist);
+                            }
+                            else
+                            {
+                                Decide(dx);
+                            }
+                            break;
+                        }
+                        if (modeTime > 3f)
+                        {
+                            ToIdle(0.3f, "RunBreak");
+                            break;
+                        }
+                        transform.position += new Vector3(puppet.Facing * RunSpeed * Time.deltaTime, 0f, 0f);
                     }
-                    transform.position += new Vector3(Mathf.Sign(dx) * RunSpeed * Time.deltaTime, 0f, 0f);
                     break;
                 case Mode.ChargeUp:
-                    Face(dx);
-                    if (!chargedShown && modeTime >= ChargeTime * 0.6f)
+                    if (chargeStage == 0 && (puppet.StateDone("Attack1") || modeTime > 0.6f))
                     {
-                        chargedShown = true;
+                        chargeStage = 1;
+                        puppet.MoveScale = 0f;
+                        puppet.Play("Idle");
+                    }
+                    if (chargeStage >= 1)
+                    {
+                        Face(dx);
+                    }
+                    if (chargeStage == 1 && modeTime >= ChargeGlowAt)
+                    {
+                        chargeStage = 2;
+                        ChargeFx(true, false);
+                    }
+                    if (chargeStage == 2 && modeTime >= ChargedAt)
+                    {
+                        chargeStage = 3;
                         ChargeFx(false, true);
                     }
-                    if (modeTime >= ChargeTime)
+                    if (chargeStage == 3 && modeTime >= chargeRelease)
                     {
-                        ChargeFx(false, false);
-                        NextAttack();
+                        if (chargeAir)
+                        {
+                            // The air charged attack lands about 54 ahead of the jump
+                            StartMove("JumpCharge", Mathf.Clamp(Mathf.Abs(dx) / 60f, 0.3f, 1.5f), 0.6f);
+                        }
+                        else
+                        {
+                            ChargeFx(false, false);
+                            queue.Enqueue("AttackCharged");
+                            NextAttack();
+                        }
                     }
                     break;
                 case Mode.Attack:
@@ -493,14 +963,46 @@ namespace NineSolsMemoryPractice
                         NextAttack();
                     }
                     break;
+                case Mode.Move:
+                    StepMove();
+                    break;
+                case Mode.Parry:
+                    if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
+                    {
+                        ToIdle(0.1f);
+                    }
+                    break;
                 case Mode.Hurt:
                     {
                         var stat = player.statData;
                         hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / 10f * stat.GroundAttackSlidingFriction * Time.deltaTime);
-                        transform.position += new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
-                        if ((puppet.StateDone(hurtAnim) || modeTime > 3f) && Mathf.Abs(hurtVel) < 20f)
+                        var pos = transform.position + new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
+                        if (pos.y > groundY || hurtVelY > 0f)
                         {
-                            ToIdle(0.15f);
+                            hurtVelY = Mathf.Max(hurtVelY - Gravity * Time.deltaTime, -MaxFall);
+                            pos.y += hurtVelY * Time.deltaTime;
+                            if (pos.y <= groundY)
+                            {
+                                pos.y = groundY;
+                                hurtVelY = 0f;
+                                hurtAnim = "FallToGround";
+                                hurtAnimAt = modeTime;
+                                puppet.Play(hurtAnim);
+                            }
+                        }
+                        transform.position = pos;
+                        if (!Airborne && (ClipOver(hurtAnim) || modeTime > 3f) && Mathf.Abs(hurtVel) < 20f)
+                        {
+                            if (counterNext)
+                            {
+                                counterNext = false;
+                                Face(dx);
+                                Combo(Random.value);
+                            }
+                            else
+                            {
+                                ToIdle(0.15f);
+                            }
                         }
                     }
                     break;
@@ -572,7 +1074,7 @@ namespace NineSolsMemoryPractice
             shownHp = Mathf.MoveTowards(shownHp, hp, MaxHp * 0.6f * Time.deltaTime);
             float w = hpUi.BarWidth;
             hpUi.bossSpriteRenderer.Width = hp / MaxHp * w;
-            hpUi.internalInjurySpriteRenderer.Width = hp / MaxHp * w;
+            hpUi.internalInjurySpriteRenderer.Width = (hp + internalInjury) / MaxHp * w;
             hpUi.decreasingHPSpriteRenderer.Width = shownHp / MaxHp * w;
         }
 
@@ -741,7 +1243,35 @@ namespace NineSolsMemoryPractice
             player.health.RemoveInvincible(invincibleVoter);
             int shots = 0;
             string lastMode = "";
-            foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 12f), ("kill", 6f) })
+            // Every action once, against a player standing still
+            Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
+            foreach (var what in new[] { "Run", "Dash", "DashAttack", "JumpHold", "JumpForward", "DoubleJump", "AirAttacks", "JumpForwardAttack", "AirDash", "AirParry", "Parry", "Charge", "AirCharge" })
+            {
+                if (Current != boss)
+                {
+                    yield break;
+                }
+                // Start from 150 away, facing the player
+                boss.transform.position = new Vector3(player.transform.position.x + 150f, boss.groundY, boss.transform.position.z);
+                boss.Demo(what);
+                boss.idleFor = 999f;
+                float t0 = Time.time;
+                bool shot = false;
+                while (Current == boss && boss.mode != Mode.Idle && Time.time - t0 < 5f)
+                {
+                    if (!shot && Time.time - t0 > (what.Contains("Charge") ? 1.9f : 0.3f))
+                    {
+                        shot = true;
+                        AttackAnalyzer.Shot($"hubyi_move_{what}");
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] demo {what} {Time.time - t0:F2} {boss.ModeName} pos=({boss.transform.position.x - player.transform.position.x:F0},{boss.transform.position.y - boss.groundY:F0}) anim={AnimName(boss)}");
+                    yield return null;
+                }
+                boss.idleFor = 999f;
+                yield return new WaitForSeconds(0.4f);
+            }
+            boss.idleFor = 0.5f;
+            foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) })
             {
                 Plugin.Log.LogInfo($"[HubYi] ===== test phase {phase}");
                 if (phase == "kill")
@@ -799,6 +1329,19 @@ namespace NineSolsMemoryPractice
             {
                 Destroy(Current.gameObject);
             }
+        }
+
+        private static string AnimName(HubYi boss)
+        {
+            var info = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
+            foreach (var n in new[] { "Idle", "Run", "RunStart", "RunBreak", "TurnAround", "DashRoll", "Attack1", "Attack2", "Attack3", "AttackCharged", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "AirAttack", "AirAttack2", "AirChargeAttack", "ParryAir", "Parry_1", "ParryDeflect_0", "ParryDeflect_1", "ParryDeflect_2", "ParriedKnockback", "ParriedKnockbackInAir", "HurtNotMove", "HurtOnGroundKnockBack", "HurtInAirKnockBack" })
+            {
+                if (info.IsName(n))
+                {
+                    return $"{n} {info.normalizedTime:F2}";
+                }
+            }
+            return info.shortNameHash.ToString();
         }
 
         private static IEnumerator ShotLater(string name, float delay)
