@@ -64,8 +64,6 @@ namespace NineSolsMemoryPractice
         private readonly Queue<string> queue = new Queue<string>();
         private string playing = "";
         private float hp = MaxHp;
-        private bool chargedShown;
-        private SpriteRenderer[] bodyRenderers;
         private UIBossHP hpUi;
         private float shownHp = MaxHp;
         private float stepFrom;
@@ -92,7 +90,6 @@ namespace NineSolsMemoryPractice
         private float chargeRelease;
         private int chargeStage;
         private PlayerStateType lastPlayerState;
-        private static readonly Color Tint = new Color(0.8f, 0.68f, 1f);
 
         public AllianceType allianceType => AllianceType.Enemy;
         public ParriableAttackEffect GetParriable => parriable;
@@ -149,7 +146,9 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] charge effect animator {path ?? "(not under the sprite rig)"} found={chargeFx != null}");
             }
             var sprite = rig.Find("PlayerSprite");
-            bodyRenderers = sprite != null ? sprite.GetComponentsInChildren<SpriteRenderer>(true) : new SpriteRenderer[0];
+            // The body is one drawn sprite per frame: only its jade green (the chest ring) is recoloured, and so
+            // are the rig's own effects (charge glow); effects it emits are recoloured by YiFxRecolorPatch
+            YiRecolor.Apply(rig.gameObject, false);
             groundY = transform.position.y;
             ShowHpBar();
             Plugin.Log.LogInfo($"[HubYi] spawned at {transform.position} hp={hp}");
@@ -1012,19 +1011,6 @@ namespace NineSolsMemoryPractice
         private void LateUpdate()
         {
             UpdateHpBar();
-            // Clips animate the sprites' colours, so the tint goes back on after animation, keeping the alpha
-            if (bodyRenderers == null)
-            {
-                return;
-            }
-            foreach (var r in bodyRenderers)
-            {
-                if (r != null)
-                {
-                    var c = r.color;
-                    r.color = new Color(Tint.r, Tint.g, Tint.b, c.a);
-                }
-            }
         }
 
         /// <summary>
@@ -1238,6 +1224,7 @@ namespace NineSolsMemoryPractice
             {
                 yield break;
             }
+            YiRecolor.DumpPath = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "attack");
             var parry = player.FindState(PlayerStateType.Parry) as PlayerParryState;
             bool oldAuto = parry != null && parry.AutoParry;
             player.health.RemoveInvincible(invincibleVoter);
