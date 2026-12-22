@@ -63,6 +63,11 @@ namespace NineSolsMemoryPractice
             yield return M("AirAttacks", 2.0f).At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.2f, Op.Tap, "Attack").At(0.5f, Op.Tap, "Attack").At(0.8f, Op.Tap, "Attack");
             yield return M("AirAttackUp", 1.8f).At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.2f, Op.Hold, "Up").At(0.3f, Op.Tap, "Attack").At(0.6f, Op.Release, "Up");
             yield return M("AirDownAttack", 2.0f).At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.35f, Op.Hold, "Down").At(0.4f, Op.Tap, "Attack").At(1.2f, Op.Release, "Down");
+            // The same with the jump carried forward, as in a fight
+            yield return M("FwdJumpAttack", 1.6f).At(0f, Op.Hold, "Right").At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.2f, Op.Tap, "Attack").At(1.0f, Op.Release, "Right");
+            yield return M("FwdAirAttacks", 2.0f).At(0f, Op.Hold, "Right").At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.2f, Op.Tap, "Attack").At(0.5f, Op.Tap, "Attack").At(0.8f, Op.Tap, "Attack").At(1.2f, Op.Release, "Right");
+            yield return M("FwdAirDownAttack", 2.0f).At(0f, Op.Hold, "Right").At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.35f, Op.Hold, "Down").At(0.4f, Op.Tap, "Attack").At(1.2f, Op.Release, "Down").At(1.2f, Op.Release, "Right");
+            yield return M("FwdFooAir", 1.8f).At(0f, Op.Hold, "Right").At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo").At(1.0f, Op.Release, "Right");
             yield return M("JumpForwardCharge", 3.0f).At(0f, Op.Hold, "Attack").At(1.6f, Op.Hold, "Jump").At(1.6f, Op.Hold, "Right").At(1.9f, Op.Release, "Jump").At(2.0f, Op.Release, "Attack").At(2.4f, Op.Release, "Right");
             yield return M("FooTap", 1.6f).At(0f, Op.Tap, "Foo");
             yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
