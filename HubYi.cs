@@ -622,7 +622,7 @@ namespace NineSolsMemoryPractice
             ClearAttack();
             puppet.MoveScale = 1f;
             transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
-            puppet.Play("Death");
+            puppet.Play("Die");
             foreach (var go in parts)
             {
                 if (go != null)

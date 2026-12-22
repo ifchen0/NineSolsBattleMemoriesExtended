@@ -271,7 +271,7 @@ namespace NineSolsMemoryPractice
                 "ParryDeflect_2", "AttackParried", "ParriedKnockback", "ParriedKnockbackInAir", "FallLoop", "Fall_Loop", "FallingLoop",
                 "FallToGround_Forward", "JumpFallLoop", "Landing", "LandForward", "HurtInAirKnockBack", "HurtInAirLarge", "HurtHitToGround",
                 "LieDownLoop", "ParryCounterPrepare", "ParryCounterDefense", "ParryCounterDeflectAttack", "Absorbing", "ParryAirSpinNormalHit", "ParryDefending", "ParryDeflect", "Hurt", "HurtNotMove", "HurtOnGroundKnockBack",
-                "HurtLargeBackflip", "LieDown", "GetUp", "Death", "Preattack", "FastFall", "Charging", "JumpSpinKick", "Heal",
+                "HurtLargeBackflip", "LieDown", "GetUp", "Die", "Preattack", "FastFall", "Charging", "JumpSpinKick", "Heal",
                 "Shoot", "ShootExplode", "ShootLong", "Shoot_Charging", "Shoot_ChargeRelease", "FooAttack", "FooAttackInitDash", "FooAttackHit", "FooExplodeAll", "FooExplode", "FooExplodeCharge", "FooCharge",
             };
             if (animator.runtimeAnimatorController != null)
