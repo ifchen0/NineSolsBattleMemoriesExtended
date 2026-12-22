@@ -77,6 +77,11 @@ namespace NineSolsMemoryPractice
                     AutoTester.ProbeAt = new UnityEngine.Vector3(px, py, 0f);
                 }
                 BossProbe.Enabled = Config.Bind("Debug", "BossProbe", false, "Log player and boss animator clips and states at each test entry").Value;
+                FightTrace.Enabled = Config.Bind("Debug", "FightTrace", false,
+                    "With an AutoTestFilter, stay in the boss fight and log boss states, hits and parries").Value;
+                FightTrace.Seconds = Config.Bind("Debug", "FightSeconds", 60f, "How long FightTrace records (real seconds)").Value;
+                FightTrace.AutoParry = Config.Bind("Debug", "FightAutoParry", false,
+                    "During FightTrace, use the game's developer auto parry (every parriable hit is parried)").Value;
                 DoorProbe.Enabled = Config.Bind("Debug", "DoorProbe", false,
                     "During the auto test, log each scene's shut doors with their flag and the objects that refer to them").Value;
                 gameObject.AddComponent<AutoTester>();

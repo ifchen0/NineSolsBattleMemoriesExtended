@@ -780,7 +780,17 @@ namespace NineSolsMemoryPractice
             }
             if (Filter.Length > 0)
             {
-                yield return ShootBosses(scene, monsters);
+                var fightBoss = FightTrace.Enabled
+                    ? monsters.FirstOrDefault(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.Boss && !m.IsDead())
+                    : null;
+                if (fightBoss != null)
+                {
+                    yield return FightTrace.Run(fightBoss, this);
+                }
+                else
+                {
+                    yield return ShootBosses(scene, monsters);
+                }
             }
             if (actionFor >= StableActionSeconds)
             {
