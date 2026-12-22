@@ -779,6 +779,10 @@ namespace NineSolsMemoryPractice
             LogSceneContent(scene, monsters);
             DoorProbe.Probe(scene);
             BossProbe.Probe(scene);
+            if (ArenaProbe.Enabled)
+            {
+                yield return ArenaProbe.Run(scene);
+            }
             if (ProbeAt != null)
             {
                 // Probe again from a given spot, so what is culled from the arrival spot is on
