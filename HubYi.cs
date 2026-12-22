@@ -143,6 +143,14 @@ namespace NineSolsMemoryPractice
             // Copies of the player's hit effect routers: the hurt blood and sound, and the parry sparks and sounds
             hurtRouter = puppet.CopyRouter(Player.i.GetComponentsInChildren<EffectReceivedPlayerRouter>(true)
                 .FirstOrDefault(r => r.transform.parent != null && r.transform.parent.name == "DamageReceiver"));
+            if (hurtRouter != null)
+            {
+                // Keep the blood but not the player's own hurt voice: a table that only plays the empty sound
+                var silent = ScriptableObject.CreateInstance<SoundTable>();
+                silent.addtionSound = new[] { SingletonBehaviour<ApplicationCore>.Instance.soundManager.EmptySoundSO.SoundName };
+                silent.onlyAddtionSound = true;
+                hurtRouter.soundTable = silent;
+            }
             var parryState = Player.i.FindState(PlayerStateType.Parry) as PlayerParryState;
             if (parryState != null)
             {
