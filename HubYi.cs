@@ -267,6 +267,8 @@ namespace NineSolsMemoryPractice
             AccessTools.Field(typeof(AbstractEmitter), "effectDealers").SetValue(td, new[] { ed });
         }
 
+        private Collider2D hurtCol;
+
         /// <summary>The body's receiver for the player's sword (posture decrease effects).</summary>
         private void AddHurtbox(Transform rig, string path)
         {
@@ -291,6 +293,7 @@ namespace NineSolsMemoryPractice
             InitEvents(er);
             AccessTools.Field(typeof(EffectReceiver), "myCollider2D").SetValue(er, col);
             er.OnHitEnterEvent.AddListener(OnSwordHit);
+            hurtCol = col;
             go.SetActive(true);
             parts.Add(go);
             Plugin.Log.LogInfo($"[HubYi] hurtbox on {path}: {Shape(col)}");
@@ -745,12 +748,29 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            // Never starts a move into an attack it has already seen: defends instead
+            // Never starts a move into an attack it has already seen: answers it instead
             if (UnderAttack(ps, dist))
             {
-                React(dx);
+                Answer(ReadOf(Player.i, ps, ps), dx);
                 if (mode != Mode.Idle)
                 {
+                    return;
+                }
+            }
+            // A charge glowing: kept out of its reach, or broken from close by; just outside it, waited out
+            if (Player.i != null && ChargeShows(Player.i))
+            {
+                if (dist < ChargeReach)
+                {
+                    Answer(Read.ChargeHold, dx);
+                    if (mode != Mode.Idle)
+                    {
+                        return;
+                    }
+                }
+                else if (dist < ChargeReach + 120f)
+                {
+                    ToIdle(0.2f);
                     return;
                 }
             }
@@ -816,7 +836,8 @@ namespace NineSolsMemoryPractice
                 }
                 else
                 {
-                    StartAir(JumpAttackPlan(dist));
+                    // The air combo carried at the player, as the player's forward jump slashes reach 126 to 234
+                    StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
                 }
             }
             else if (r < 0.45f)
@@ -835,7 +856,7 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.8f)
             {
-                StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
+                Combo(Random.value);
             }
             else if (r < 0.9f)
             {
@@ -976,35 +997,6 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        /// <summary>
-        /// Reacts when the player starts an attack close by: a parry (pressed a little early or late, so not
-        /// always accurate), a dash away, a double jump or a parry in the air.
-        /// </summary>
-        private void React(float dx)
-        {
-            float dist = Mathf.Abs(dx);
-            if (dist > 110f)
-            {
-                return;
-            }
-            // Mostly parries, as the user does against bosses (parries 3 to 8 times as often as dodges)
-            float r = Random.value;
-            if (r < 0.75f)
-            {
-                Think("parry");
-                StartParry(dx);
-            }
-            else if (r < 0.9f)
-            {
-                Escape(dx, "the attack");
-            }
-            else if (r < 0.95f)
-            {
-                Face(dx);
-                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f, After = 0.2f });
-            }
-        }
-
         private void StartApproach(float goal, Then then)
         {
             approachGoal = goal;
@@ -1059,6 +1051,7 @@ namespace NineSolsMemoryPractice
             moveAfter = after;
             turnBack = faceBack;
             moveOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
+            rollThenAttack = false;
             moveIdx = 0;
             moveHash = 0;
             queue.Clear();
@@ -1097,6 +1090,33 @@ namespace NineSolsMemoryPractice
                 {
                     parryStart = Time.time;
                     parryRoll = null;
+                }
+            }
+            // Through the player: the roll's recovery is cut by an attack on its back, as the player cancels one
+            if (rollThenAttack && t >= RollCutAt)
+            {
+                rollThenAttack = false;
+                var pl = Player.i;
+                if (pl != null)
+                {
+                    float ddx = pl.transform.position.x - transform.position.x;
+                    if (Mathf.Sign(ddx) != puppet.Facing)
+                    {
+                        Think($"attack from behind at {Mathf.Abs(ddx):F0}");
+                        Face(ddx);
+                        if (Mathf.Abs(ddx) < ComboRange + 15f)
+                        {
+                            Combo(0.3f + Random.value * 0.7f);
+                        }
+                        else
+                        {
+                            Pursue(ddx, "from behind");
+                        }
+                        if (mode != Mode.Move)
+                        {
+                            return;
+                        }
+                    }
                 }
             }
             if (t >= c.Length)
@@ -1211,6 +1231,16 @@ namespace NineSolsMemoryPractice
             if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
             {
                 dodgeUntil = Time.time + 0.05f;
+            }
+            // PlayerRollState switches the receivers off for the roll: nothing lands, a talisman neither
+            bool open = Time.time >= dodgeUntil;
+            if (hurtCol != null && hurtCol.enabled != open)
+            {
+                hurtCol.enabled = open;
+                if (playerFooBody != null)
+                {
+                    playerFooBody.enabled = open;
+                }
             }
             TickFoo();
             float dx = player.transform.position.x - transform.position.x;
@@ -1685,6 +1715,13 @@ namespace NineSolsMemoryPractice
         /// Auto test: the boss fights an idle player, then a player who parries everything, then a player who
         /// keeps attacking (and parrying), with the log and a few screenshots.
         /// </summary>
+        internal static string TestOnly = "";
+
+        private static bool Phase(string name)
+        {
+            return string.IsNullOrEmpty(TestOnly) || TestOnly.Split(',').Any(x => x.Trim() == name);
+        }
+
         internal static IEnumerator RunTest(UnityEngine.Object invincibleVoter)
         {
             var player = Player.i;
@@ -1707,7 +1744,7 @@ namespace NineSolsMemoryPractice
             string lastMode = "";
             // Every action once, against a player standing still
             Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
-            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "AirFoo", "Kick", "Counter", "Heal" })
+            foreach (var what in !Phase("moves") ? new string[0] : new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "AirFoo", "Kick", "Counter", "Heal" })
             {
                 if (Current != boss)
                 {
@@ -1752,7 +1789,7 @@ namespace NineSolsMemoryPractice
                 yield return new WaitForSeconds(0.4f);
             }
             // Moves that carry the boss past the player, with a wall just behind the player: the boss stops at it
-            if (Current == boss)
+            if (Current == boss && Phase("wall"))
             {
                 Plugin.Log.LogInfo("[HubYi] ===== test phase wall");
                 Vector2 eye = new Vector2(player.transform.position.x, player.transform.position.y + WallRayHeight);
@@ -1793,7 +1830,7 @@ namespace NineSolsMemoryPractice
                 }
             }
             // The player's talisman on a boss standing still: sticks, then explodes in the player's own style
-            if (Current == boss)
+            if (Current == boss && Phase("talisman"))
             {
                 Plugin.Log.LogInfo("[HubYi] ===== test phase player talisman");
                 boss.ToIdle(999f);
@@ -1808,8 +1845,54 @@ namespace NineSolsMemoryPractice
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
             }
+            // The player's own moves, pressed as the user would, from where they start in a fight: how the boss
+            // answers each, and whether it is hit
+            if (Current == boss && Phase("answers"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase answers");
+                if (parry != null)
+                {
+                    parry.AutoParry = false;
+                }
+                Vector3 home = player.transform.position;
+                foreach (var (label, gap) in new[] { ("Combo3", 70f), ("DashAttack", 180f), ("Charge", 150f), ("FwdJumpAttack", 200f), ("FooTap", 90f), ("FooTap", 140f), ("FwdFooAir", 180f), ("Arrow", 300f) })
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        if (Current != boss)
+                        {
+                            yield break;
+                        }
+                        boss.ToIdle(999f);
+                        boss.ExpirePlayerFoo();
+                        float w = Time.time;
+                        while (player.CurrentStateType != PlayerStateType.Normal && Time.time - w < 2f)
+                        {
+                            yield return null;
+                        }
+                        yield return new WaitForSeconds(0.3f);
+                        player.health.GainFull();
+                        player.chiContainer.GainFull();
+                        player.ammo.GainFull();
+                        boss.hp = MaxHp;
+                        player.transform.position = home;
+                        player.Facing = Facings.Right;
+                        boss.transform.position = new Vector3(home.x + gap, boss.groundY, boss.transform.position.z);
+                        yield return null;
+                        // The boss is left to its own mind, the first moment given to reading the player
+                        boss.ToIdle(0.6f);
+                        float hp0 = boss.hp;
+                        Plugin.Log.LogInfo($"[HubYi] answer {label} from {gap:F0} #{k} start");
+                        yield return PlayerMoveMeter.Perform(label);
+                        yield return new WaitForSeconds(0.3f);
+                        Plugin.Log.LogInfo($"[HubYi] answer {label} from {gap:F0} #{k}: yi hp {hp0:F0} -> {boss.hp:F0} {(boss.hp < hp0 ? "HIT" : "clear")} mode={boss.ModeName}");
+                    }
+                }
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
+            }
             boss.idleFor = 0.5f;
-            foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) })
+            foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) }.Where(x => Phase(x.Item1)))
             {
                 Plugin.Log.LogInfo($"[HubYi] ===== test phase {phase}");
                 if (phase == "kill")

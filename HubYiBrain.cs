@@ -8,7 +8,33 @@ namespace NineSolsMemoryPractice
     /// </summary>
     internal partial class HubYi
     {
-        private enum Seen { None, Threat, Open, Whiff }
+        /// <summary>What the boss has read in the player's action; each has its own answers (see Answer).</summary>
+        private enum Read
+        {
+            None,
+            /// <summary>A ground swing; its first hit lands 0.10 s in, so only the next ones can be answered.</summary>
+            Swing,
+            /// <summary>A slash in the air, 0.10 s from its start.</summary>
+            AirSwing,
+            /// <summary>A roll at the boss: the dash slash follows 0.23 s in and reaches 166.</summary>
+            DashIn,
+            /// <summary>The charge glow (the held attack shows nothing in the player's state).</summary>
+            ChargeHold,
+            /// <summary>A charged slash let go: hits 0.17 s later, 18 to 184 in front.</summary>
+            ChargeRelease,
+            /// <summary>A jump at the boss: its slash comes about 0.33 s after the take off.</summary>
+            JumpIn,
+            /// <summary>The talisman palm on the ground: live at once for 0.34 s, dashing 99, reaching 116.</summary>
+            GroundPalm,
+            /// <summary>The talisman palm in the air: 0.23 s in, reaching 130 (174 with the jump).</summary>
+            AirPalm,
+            /// <summary>An arrow: flies 0.33 s after the draw, across the room.</summary>
+            Arrow,
+            /// <summary>Any other attack (kicks, down attacks).</summary>
+            Other,
+            Open,
+            Whiff,
+        }
 
         // Seconds from a player action to the boss acting on it
         private const float ReactMin = 0.15f;
@@ -18,6 +44,13 @@ namespace NineSolsMemoryPractice
         // A player's first swing is too fast to react to: this share of them is read in advance and parried
         private const float GuessParryRate = 0.3f;
         private const float GuessParryRange = 90f;
+        // The ground palm is live at once: this share of them, close by, is read in advance and rolled through
+        private const float GuessPalmRate = 0.5f;
+        private const float GuessPalmRange = 120f;
+        // A full charge reaches 184: the boss keeps outside this, or goes in to break it
+        private const float ChargeReach = 200f;
+        // How long a read the boss was too busy to act on is kept, while the player is still doing it
+        private const float ReadKeep = 0.5f;
         // Openings this far away are chased
         private const float PursueRange = 260f;
         // Hits taken within this many seconds of each other count as one combo
@@ -26,8 +59,9 @@ namespace NineSolsMemoryPractice
         private const float HurtCancelAt = 0.2f;
         private const float WallCheck = 140f;
 
-        private Seen seen;
+        private Read seen;
         private float seenAt;
+        private float seenUntil;
         private PlayerStateType seenState;
         private float playerAttackFrom = -1f;
         private int hitStreak;
@@ -36,6 +70,18 @@ namespace NineSolsMemoryPractice
         private bool? parryRoll;
         // Hits are dodged until then (a roll)
         private float dodgeUntil = -1f;
+        // The recorded roll's DashRoll clip, and with it the invincibility, ends here
+        private const float RollCutAt = 0.26f;
+        // Set by a roll through the player: it turns and attacks once past
+        private bool rollThenAttack;
+        private bool playerWasGrounded = true;
+        private float playerAirFrom = -1f;
+        private bool jumpNoted;
+        private bool chargeNoted;
+        // Last time the player's charge was full (Player.ChargeAttackFullCharge adds 999 to the timer)
+        private float chargeFullAt = -9f;
+        // The boss backed off a jump and waits to hit the landing until then
+        private float punishLandingUntil = -1f;
 
         private static bool IsThreat(PlayerStateType s)
         {
@@ -47,13 +93,15 @@ namespace NineSolsMemoryPractice
                 case PlayerStateType.DownAttack:
                 case PlayerStateType.StunAttack:
                 case PlayerStateType.SpecialCharged:
+                case PlayerStateType.FooAttack:
+                case PlayerStateType.ShootArrow:
                     return true;
                 default:
                     return false;
             }
         }
 
-        /// <summary>The player cannot act for a while: hurt, knocked down, drinking, aiming or bounced off a parry.</summary>
+        /// <summary>The player cannot act for a while: hurt, knocked down, drinking or bounced off a parry.</summary>
         private static bool IsOpen(PlayerStateType s)
         {
             switch (s)
@@ -64,7 +112,6 @@ namespace NineSolsMemoryPractice
                 case PlayerStateType.Knockback:
                 case PlayerStateType.LieDown:
                 case PlayerStateType.DrinkPotion:
-                case PlayerStateType.ShootArrow:
                 case PlayerStateType.Concentrate:
                 case PlayerStateType.AttackParried:
                 case PlayerStateType.Parried:
@@ -75,96 +122,399 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>The charge glow shows: PlayerChargingUpdate lights it after MinChargeTime (0.5 s).</summary>
+        private static bool ChargeShows(Player p) => p.IsCharging && p.AttackChargedTimer > 0.5f;
+
+        /// <summary>What a new player state is, as the boss reads it.</summary>
+        private Read ReadOf(Player p, PlayerStateType s, PlayerStateType was)
+        {
+            switch (s)
+            {
+                case PlayerStateType.Attack:
+                    // The release clears the charge, so a full charge just before is what tells it
+                    if (Time.time - chargeFullAt < 0.2f)
+                    {
+                        return Read.ChargeRelease;
+                    }
+                    return !p.IsOnGround ? Read.AirSwing : Read.Swing;
+                case PlayerStateType.FooAttack:
+                    return p.IsOnGround ? Read.GroundPalm : Read.AirPalm;
+                case PlayerStateType.ShootArrow:
+                    return Read.Arrow;
+                default:
+                    return IsThreat(s) ? Read.Other : IsOpen(s) ? Read.Open : Read.None;
+            }
+        }
+
         /// <summary>Called every frame with the player's state: notes changes and acts on them a reaction time later.</summary>
         private void Sense(Player player, float dx)
         {
             var ps = player.CurrentStateType;
+            float dist = Mathf.Abs(dx);
+            bool toward = Mathf.Abs(player.Velocity.x) > 30f && Mathf.Sign(player.Velocity.x) == -Mathf.Sign(dx);
+            // A roll starts from a stand: its facing says where it goes
+            bool facingBoss = (player.Facing == Facings.Right ? 1f : -1f) == -Mathf.Sign(dx);
+            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space;
             if (ps != lastPlayerState)
             {
                 var was = lastPlayerState;
                 lastPlayerState = ps;
+                var r = ReadOf(player, ps, was);
                 if (IsThreat(ps) && !IsThreat(was))
                 {
                     playerAttackFrom = Time.time;
-                    // A counter stance releases on the attack itself, a read parry needs no reaction
-                    if (mode == Mode.Counter && Mathf.Abs(dx) < 110f)
-                    {
-                        CounterSeesAttack();
-                    }
-                    else if ((mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space) && Mathf.Abs(dx) < GuessParryRange && Random.value < GuessParryRate)
-                    {
-                        Think("read the swing");
-                        StartParry(dx);
-                    }
                 }
-                Seen s = IsThreat(ps) ? Seen.Threat : IsOpen(ps) ? Seen.Open
-                    // An attack that ended without touching the boss leaves the player in its recovery
-                    : IsThreat(was) && playerAttackFrom >= 0f && lastHurtAt < playerAttackFrom ? Seen.Whiff : Seen.None;
-                if (s != Seen.None)
+                // Reads that need no reaction: a counter stance releases on the attack itself, and a guess goes
+                // before the attack is seen
+                if (r != Read.None && r != Read.Open && mode == Mode.Counter && dist < 110f)
                 {
-                    seen = s;
-                    seenState = ps;
-                    seenAt = Time.time + Random.Range(ReactMin, ReactMax);
+                    CounterSeesAttack();
+                }
+                else if (r == Read.Swing && free && dist < GuessParryRange && Random.value < GuessParryRate)
+                {
+                    Think("read the swing");
+                    StartParry(dx);
+                }
+                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Random.value < GuessPalmRate)
+                {
+                    Think("read the palm");
+                    RollThrough(dx);
+                    // Answered already: not again once seen
+                    r = Read.None;
+                }
+                else if (r == Read.None && ps == PlayerStateType.Roll && facingBoss && dist < 220f)
+                {
+                    r = Read.DashIn;
+                }
+                // An attack that ended without touching the boss leaves the player in its recovery
+                if (r == Read.None && IsThreat(was) && playerAttackFrom >= 0f && lastHurtAt < playerAttackFrom)
+                {
+                    r = Read.Whiff;
+                }
+                if (r != Read.None)
+                {
+                    Note(r, ps);
                 }
             }
-            if (seen != Seen.None && Time.time >= seenAt)
+            // Reads that are not a state of the player's: the charge glow, and a take off at the boss
+            if (!ChargeShows(player))
+            {
+                chargeNoted = false;
+            }
+            else if (!chargeNoted)
+            {
+                chargeNoted = true;
+                Note(Read.ChargeHold, ps);
+            }
+            bool grounded = player.IsOnGround;
+            if (playerWasGrounded && !grounded)
+            {
+                playerAirFrom = Time.time;
+                jumpNoted = false;
+            }
+            // A jump gathers its speed over the first frames: read in its first quarter second
+            if (!grounded && !jumpNoted && Time.time - playerAirFrom < 0.25f && dist < 260f && (toward || dist < 120f)
+                && (ps == PlayerStateType.Normal || ps == PlayerStateType.Attack))
+            {
+                jumpNoted = true;
+                Note(Read.JumpIn, ps);
+            }
+            if (!playerWasGrounded && grounded && Time.time < punishLandingUntil && free)
+            {
+                punishLandingUntil = -1f;
+                Pursue(dx, "the landing");
+            }
+            playerWasGrounded = grounded;
+            if (player.AttackChargedTimer >= 999f)
+            {
+                chargeFullAt = Time.time;
+            }
+            if (seen != Read.None && Time.time >= seenAt)
             {
                 var s = seen;
-                seen = Seen.None;
                 // Gone by the time the boss saw it
-                if (s != Seen.Whiff && player.CurrentStateType != seenState)
+                if (s != Read.Whiff && !StillOn(s, player))
                 {
+                    seen = Read.None;
                     return;
                 }
-                OnSeen(s, dx);
+                seen = Read.None;
+                if (!OnSeen(s, dx) && Time.time < seenUntil)
+                {
+                    // Too busy now: kept while the player is still at it
+                    seen = s;
+                }
             }
         }
 
-        private void OnSeen(Seen s, float dx)
+        private void Note(Read r, PlayerStateType ps)
         {
-            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space;
+            // A threat already pending is not pushed back by a recovery or an opening behind it
+            bool pendingThreat = seen != Read.None && seen != Read.Open && seen != Read.Whiff;
+            if (pendingThreat && (r == Read.Open || r == Read.Whiff))
+            {
+                return;
+            }
+            // The slash out of a jump in, or the next swing, is part of what is already being answered; only a
+            // different kind of move takes its place
+            if (pendingThreat && r != Read.GroundPalm && r != Read.AirPalm && r != Read.ChargeRelease && r != Read.Arrow)
+            {
+                return;
+            }
+            seen = r;
+            seenState = ps;
+            seenAt = Time.time + Random.Range(ReactMin, ReactMax);
+            seenUntil = seenAt + ReadKeep;
+        }
+
+        private bool StillOn(Read r, Player p)
+        {
+            switch (r)
+            {
+                case Read.ChargeHold:
+                    return ChargeShows(p);
+                case Read.JumpIn:
+                    return !p.IsOnGround;
+                case Read.DashIn:
+                    return p.CurrentStateType == PlayerStateType.Roll || p.CurrentStateType == PlayerStateType.Attack;
+                default:
+                    return p.CurrentStateType == seenState;
+            }
+        }
+
+        /// <summary>Acts on a read; false when the boss is too busy to, so the read is kept a while.</summary>
+        private bool OnSeen(Read s, float dx)
+        {
+            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space
+                // Its own charge is let go when the player comes at it
+                || (mode == Mode.ChargeUp && Mathf.Abs(dx) < 130f && s != Read.Open && s != Read.Whiff && s != Read.ChargeHold);
             switch (s)
             {
-                case Seen.Threat:
+                case Read.Open:
+                case Read.Whiff:
                     if (free)
                     {
-                        React(dx);
+                        Pursue(dx, s == Read.Whiff ? "whiff" : seenState.ToString());
                     }
-                    else if (mode == Mode.Air && Mathf.Abs(dx) < 130f)
+                    return true;
+            }
+            if (free)
+            {
+                if (mode == Mode.ChargeUp)
+                {
+                    ChargeFx(false, false);
+                }
+                Answer(s, dx);
+                return true;
+            }
+            if (mode == Mode.Air)
+            {
+                // Mid air action: answered when it is over, if the player is still at it
+                if (segment != null || airAction != null)
+                {
+                    return false;
+                }
+                AirReact(s, dx);
+                return true;
+            }
+            if (mode == Mode.Hurt)
+            {
+                if (counterNext)
+                {
+                    // Bounced back by its own parry: the counter coming next goes first
+                    return true;
+                }
+                if (modeTime < HurtCancelAt || Airborne)
+                {
+                    return false;
+                }
+                if (Mathf.Abs(dx) < 110f && s != Read.ChargeHold)
+                {
+                    // Still in the combo: parry the next hit or break away
+                    if (Random.value < 0.5f && s != Read.GroundPalm && s != Read.AirPalm)
                     {
-                        AirReact(dx);
+                        Think("parry out of the hurt");
+                        StartParry(dx);
                     }
-                    else if (mode == Mode.Hurt && counterNext)
+                    else
                     {
-                        // Bounced back by its own parry: the counter coming next goes first
+                        Escape(dx, "out of the hurt");
                     }
-                    else if (mode == Mode.Hurt && modeTime < HurtCancelAt)
+                }
+                return true;
+            }
+            // Attacking, moving, healing: the move goes on, and the read waits for its end
+            return false;
+        }
+
+        /// <summary>The answers to each read on the ground, as the table of the player's moves sets them.</summary>
+        private void Answer(Read s, float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            float r = Random.value;
+            switch (s)
+            {
+                case Read.Swing:
+                case Read.AirSwing:
+                case Read.Other:
+                    if (dist > 110f)
                     {
-                        // Seen while still reeling: acts on it as soon as the hurt can be cut
-                        seen = s;
-                        seenAt = Time.time + HurtCancelAt - modeTime;
+                        return;
                     }
-                    else if (mode == Mode.Hurt && !Airborne && Mathf.Abs(dx) < 110f)
+                    if (r < 0.4f)
                     {
-                        // Still in the combo: parry the next hit or break away
-                        if (Random.value < 0.5f)
+                        Think($"parry the {s}");
+                        StartParry(dx);
+                    }
+                    else if (r < 0.8f)
+                    {
+                        Think($"roll through the {s}");
+                        RollThrough(dx);
+                    }
+                    else
+                    {
+                        BackOff(dx, $"the {s}", true);
+                    }
+                    break;
+                case Read.DashIn:
+                    // Coming in fast: the two pass each other and the boss hits the back
+                    if (r < 0.45f)
+                    {
+                        Think("roll through the dash in");
+                        RollThrough(dx);
+                    }
+                    else if (r < 0.8f)
+                    {
+                        Think("parry the dash in");
+                        StartParry(dx);
+                    }
+                    else
+                    {
+                        BackOff(dx, "the dash in", false);
+                    }
+                    break;
+                case Read.ChargeHold:
+                    if (dist < 150f && (r < 0.5f || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
+                    {
+                        // On the ground: a jump slash passes over a player standing to charge
+                        Think($"break the charge at {dist:F0}");
+                        Face(dx);
+                        if (dist < ComboRange + 10f)
                         {
-                            Think("parry out of the hurt");
-                            StartParry(dx);
+                            Combo(0.3f + Random.value * 0.7f);
                         }
                         else
                         {
-                            Escape(dx, "out of the hurt");
+                            DashAttack(dist);
+                        }
+                    }
+                    else if (dist < ChargeReach)
+                    {
+                        BackOff(dx, "the charge", false);
+                    }
+                    break;
+                case Read.ChargeRelease:
+                    if (dist > ChargeReach)
+                    {
+                        return;
+                    }
+                    if (r < 0.6f && dist < 130f)
+                    {
+                        Think("roll through the charged slash");
+                        RollThrough(dx);
+                    }
+                    else
+                    {
+                        Think("jump the charged slash");
+                        Face(dx);
+                        StartAir(new AirPlan { Name = "JumpUp", Steer = Steer.None, Hold = 0.6f, After = 0.15f });
+                    }
+                    break;
+                case Read.JumpIn:
+                    if (r < 0.4f)
+                    {
+                        Think("parry the jump in");
+                        StartParry(dx);
+                    }
+                    else if (r < 0.7f)
+                    {
+                        Think("roll under the jump in");
+                        RollThrough(dx);
+                    }
+                    else
+                    {
+                        BackOff(dx, "the jump in", false);
+                        punishLandingUntil = Time.time + 1.2f;
+                    }
+                    break;
+                case Read.GroundPalm:
+                case Read.AirPalm:
+                    // The palm dashes in: rolled through, its back is open
+                    if (dist < 200f)
+                    {
+                        if (r < 0.6f && dist < 160f)
+                        {
+                            Think($"roll through the {s}");
+                            RollThrough(dx);
+                        }
+                        else
+                        {
+                            BackOff(dx, $"the {s}", true);
                         }
                     }
                     break;
-                case Seen.Open:
-                case Seen.Whiff:
-                    if (free)
+                case Read.Arrow:
+                    // Seen 0.1 s or so before it flies: too late to jump over, so a parry or a roll at it
+                    if (r < 0.5f)
                     {
-                        Pursue(dx, s == Seen.Whiff ? "whiff" : seenState.ToString());
+                        Think("parry the arrow");
+                        StartParry(dx);
+                    }
+                    else if (dist < 150f)
+                    {
+                        Think("roll through the arrow");
+                        RollThrough(dx);
+                    }
+                    else
+                    {
+                        Think("roll at the arrow");
+                        Face(dx);
+                        StartMove("Dash", 1f, 0.1f);
                     }
                     break;
+            }
+        }
+
+        /// <summary>A roll at the player that ends past it: the roll's invincibility carries through the attack.</summary>
+        private void RollThrough(float dx)
+        {
+            Face(dx);
+            // The recorded roll covers 102, the DashRoll part 81 of it
+            StartMove("Dash", Mathf.Clamp((Mathf.Abs(dx) + 45f) / 81f, 0.6f, 1.6f), 0.1f, true);
+            rollThenAttack = true;
+        }
+
+        /// <summary>Gets away from the player: a roll back, or a jump back when it may.</summary>
+        private void BackOff(float dx, string why, bool mayJump)
+        {
+            int back = dx > 0f ? -1 : 1;
+            if (WallWithin(back, 80f))
+            {
+                // Nowhere to go: stand and parry
+                Think($"parry {why} at the wall");
+                StartParry(dx);
+                return;
+            }
+            if (mayJump && Random.value < 0.5f)
+            {
+                Think($"jump back from {why}");
+                StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f });
+            }
+            else
+            {
+                Think($"roll back from {why}");
+                puppet.Facing = back;
+                StartMove("Dash", 1f, 0.15f, true);
             }
         }
 
@@ -174,24 +524,26 @@ namespace NineSolsMemoryPractice
             return IsThreat(ps) && dist < 110f && Time.time - playerAttackFrom >= ReactMin;
         }
 
-        /// <summary>An attack seen in the air: roll away or parry, unless an air action is already playing.</summary>
-        private void AirReact(float dx)
+        /// <summary>A read in the air: roll away or parry; an arrow is parried more.</summary>
+        private void AirReact(Read s, float dx)
         {
-            if (segment != null || airAction != null)
+            float reach = s == Read.Arrow ? 9999f : s == Read.AirPalm || s == Read.GroundPalm ? 180f : s == Read.ChargeRelease ? ChargeReach : 130f;
+            if (Mathf.Abs(dx) > reach || s == Read.ChargeHold)
             {
                 return;
             }
             float r = Random.value;
+            float rollRate = s == Read.Arrow ? 0.35f : s == Read.AirPalm || s == Read.GroundPalm ? 0.7f : 0.45f;
             acted = true;
-            if (r < 0.45f)
+            if (r < rollRate)
             {
-                Think("air roll away");
+                Think($"air roll away from the {s}");
                 puppet.Facing = dx > 0f ? -1 : 1;
                 StartSegment("AirDash");
             }
-            else if (r < 0.8f)
+            else if (r < 0.85f)
             {
-                Think("air parry");
+                Think($"air parry the {s}");
                 Face(dx);
                 StartSegment("AirParry");
             }
@@ -236,6 +588,13 @@ namespace NineSolsMemoryPractice
             hitStreak = 0;
             int back = dx > 0f ? -1 : 1;
             float r = Random.value;
+            // Never over a player swinging close by: that jumps into the swing
+            var p = Player.i;
+            if (p != null && IsThreat(p.CurrentStateType) && Mathf.Abs(dx) < 110f)
+            {
+                BackOff(dx, why, true);
+                return;
+            }
             if (WallWithin(back, WallCheck) || r >= 0.8f)
             {
                 Think($"escape over {why}");

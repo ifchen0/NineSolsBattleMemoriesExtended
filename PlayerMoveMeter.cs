@@ -47,6 +47,54 @@ namespace NineSolsMemoryPractice
             internal float PlayerDx;
         }
 
+        /// <summary>Plays one move's presses on the player, facing right, without measuring (for the boss tests).</summary>
+        internal static IEnumerator Perform(string label)
+        {
+            var player = Player.i;
+            var move = Moves().FirstOrDefault(m => m.Label == label);
+            if (player == null || move == null)
+            {
+                yield break;
+            }
+            if (Plugin.Instance.gameObject.GetComponent<MoveAnalyzer.InputSim>() == null)
+            {
+                Plugin.Instance.gameObject.AddComponent<MoveAnalyzer.InputSim>();
+            }
+            InputManager.SuspendInBackground = false;
+            MoveAnalyzer.InputSim.Held.Clear();
+            MoveAnalyzer.InputSim.Taps.Clear();
+            var pending = move.Steps.OrderBy(s => s.At).ToList();
+            float t0 = Time.time;
+            while (Time.time - t0 < move.Duration)
+            {
+                float t = Time.time - t0;
+                while (pending.Count > 0 && pending[0].At <= t)
+                {
+                    var st = pending[0];
+                    pending.RemoveAt(0);
+                    var a = MoveAnalyzer.Action(player, st.Action);
+                    if (a == null)
+                    {
+                        continue;
+                    }
+                    if (st.Op == Op.Tap)
+                    {
+                        MoveAnalyzer.InputSim.Taps.Add(a);
+                    }
+                    else if (st.Op == Op.Hold)
+                    {
+                        MoveAnalyzer.InputSim.Held.Add(a);
+                    }
+                    else
+                    {
+                        MoveAnalyzer.InputSim.Held.Remove(a);
+                    }
+                }
+                yield return null;
+            }
+            MoveAnalyzer.InputSim.Held.Clear();
+        }
+
         private static Move M(string label, float duration) => new Move { Label = label, Duration = duration };
 
         /// <summary>When not empty, only the moves whose label starts with one of these are measured.</summary>
