@@ -490,6 +490,8 @@ namespace NineSolsMemoryPractice
             segment = null;
             moveHash = 0;
             vel = Vector2.zero;
+            // The player's landing sound is not in the landing clip; its own player needs a script the copy lacks
+            PlaySfx("Player_SFX_Land");
             var player = Player.i;
             if (plan != null && plan.FaceBack && player != null)
             {

@@ -7,7 +7,7 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// A copy of the player's sprite rig that plays Yi's animator states like the player does, with the player's
     /// scripts removed except the ones that only show effects (FxPlayer emits the slash effects from the pool when
-    /// a clip switches its object on). Attack movement comes from the clips' root motion, scaled as
+    /// a clip switches its object on) or play sounds. Attack movement comes from the clips' root motion, scaled as
     /// PlayerAttackState does.
     /// </summary>
     internal class YiPuppet : MonoBehaviour
@@ -16,6 +16,9 @@ namespace NineSolsMemoryPractice
         private static readonly HashSet<string> KeptScripts = new HashSet<string>
         {
             "FxPlayer", "FxPlayerAnimationPlayer", "OnEnableHierarchyInvoker",
+            // Sounds: the clips switch on objects whose SoundPlayer plays through the nearest emitter
+            "SoundPlayer", "SoundEmitterProvider", "SoundEmitter", "AkGameObj", "SoundAdjuster_DisableStop", "SoundRTPCVariable",
+            "SoundTriggerReceiver", "DisableStopSound",
         };
 
         internal Animator Animator;
@@ -79,6 +82,7 @@ namespace NineSolsMemoryPractice
             rig.transform.localPosition = offset;
             Destroy(holder);
             AutoAttributeManager.AutoReferenceAllChildren(rig);
+            puppet.SetUpSound(rig);
             rig.SetActive(true);
             for (int i = 0; i < src.parameterCount; i++)
             {
@@ -92,6 +96,73 @@ namespace NineSolsMemoryPractice
                 + string.Join(", ", removed.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}x{kv.Value}")));
             puppet.Play("Idle");
             return puppet;
+        }
+
+        /// <summary>The puppet's own Wwise emitter, which moves with it.</summary>
+        internal SoundEmitter Emitter;
+
+        /// <summary>
+        /// Gives the puppet its own sound emitter and points every copied SoundPlayer at it. The player's
+        /// emitter provider sits above the animator, outside the copy, and the copies never get the level-start
+        /// reset that lets pooled players sound, so without this the copy is silent.
+        /// </summary>
+        private void SetUpSound(GameObject rig)
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            var akType = HarmonyLib.AccessTools.TypeByName("AkGameObj");
+            var go = new GameObject("[AudioEmitter]Yi");
+            go.transform.SetParent(transform, false);
+            var ak = akType != null ? go.AddComponent(akType) : null;
+            Emitter = go.AddComponent<SoundEmitter>();
+            typeof(SoundEmitter).GetField("akGameObj", flags)?.SetValue(Emitter, ak);
+            var provider = gameObject.AddComponent<SoundEmitterProvider>();
+            provider.emitter = Emitter;
+
+            var lines = new List<string>();
+            HookSound(rig, lines);
+            Plugin.Log.LogInfo($"[YiPuppet] sound: ak={(ak != null)} players {lines.Count}");
+        }
+
+        /// <summary>
+        /// Points the copied SoundPlayers under a root at the puppet's emitter and lets them play, as the level
+        /// start does for the player's own.
+        /// </summary>
+        internal void HookSound(GameObject root, List<string> names = null)
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var fProvider = typeof(SoundPlayer).GetField("emitterProvider", flags);
+            var fStarted = typeof(SoundPlayer).GetField("_levelStarted", flags);
+            var provider = GetComponent<SoundEmitterProvider>();
+            foreach (var sp in root.GetComponentsInChildren<SoundPlayer>(true))
+            {
+                fProvider?.SetValue(sp, provider);
+                fStarted?.SetValue(sp, true);
+                names?.Add($"{sp.SoundName}@{sp.gameObject.name}{(sp.playOnEnable ? "" : " (manual)")}{(sp.dontDestroyWhenChangeScene ? " (cross)" : "")}");
+                // Cross-scene sounds go to one shared emitter; the boss's must come from where it stands
+                sp.dontDestroyWhenChangeScene = false;
+            }
+        }
+
+        /// <summary>
+        /// Copies one of the player's hit effect routers onto the puppet's rig, at the same place relative to the
+        /// body, so effects that spawn at and follow their effect player appear on the puppet, and flip with it.
+        /// </summary>
+        internal EffectReceivedPlayerRouter CopyRouter(EffectReceivedPlayerRouter src)
+        {
+            if (src == null)
+            {
+                return null;
+            }
+            var playerRig = Player.i.animator.transform;
+            var go = Instantiate(src.gameObject, Animator.transform);
+            go.name = "Yi " + src.name;
+            go.transform.localPosition = playerRig.InverseTransformPoint(src.transform.position);
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            AutoAttributeManager.AutoReferenceAllChildren(go);
+            HookSound(go);
+            go.SetActive(true);
+            return go.GetComponent<EffectReceivedPlayerRouter>();
         }
 
         internal void Play(string state)

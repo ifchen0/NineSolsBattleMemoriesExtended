@@ -55,6 +55,22 @@ namespace NineSolsMemoryPractice
         private static readonly int ParryAirHash = Animator.StringToHash("ParryAir");
 
         private YiPuppet puppet;
+
+        /// <summary>The copied slide back sound, played by code on the player (PlayerParryState.playerSlideSFX).</summary>
+        private SoundPlayer slideSfx;
+
+        private EffectReceivedPlayerRouter hurtRouter;
+        private EffectReceivedPlayerRouter accurateRouter;
+        private EffectReceivedPlayerRouter lateRouter;
+
+        /// <summary>Plays a sound from the boss's own emitter.</summary>
+        private void PlaySfx(string name)
+        {
+            if (puppet.Emitter != null)
+            {
+                SingletonBehaviour<ApplicationCore>.Instance.soundManager.PlaySound(name, puppet.Emitter.gameObject);
+            }
+        }
         private Animator chargeFx;
         private readonly List<GameObject> parts = new List<GameObject>();
         private ParriableAttackEffect parriable;
@@ -123,6 +139,17 @@ namespace NineSolsMemoryPractice
             puppet = p;
             var rig = puppet.Animator.transform;
             puppet.MoveScale = 0f;
+            slideSfx = rig.GetComponentsInChildren<SoundPlayer>(true).FirstOrDefault(sp => sp.SoundName == "Player_SFX_Slideback" && !sp.playOnEnable);
+            // Copies of the player's hit effect routers: the hurt blood and sound, and the parry sparks and sounds
+            hurtRouter = puppet.CopyRouter(Player.i.GetComponentsInChildren<EffectReceivedPlayerRouter>(true)
+                .FirstOrDefault(r => r.transform.parent != null && r.transform.parent.name == "DamageReceiver"));
+            var parryState = Player.i.FindState(PlayerStateType.Parry) as PlayerParryState;
+            if (parryState != null)
+            {
+                accurateRouter = puppet.CopyRouter(parryState.AccurateParryEffectPlayer);
+                lateRouter = puppet.CopyRouter(parryState.NonAccurateParryEffectPlayer);
+            }
+            Plugin.Log.LogInfo($"[HubYi] effect routers: hurt={hurtRouter != null} accurate={accurateRouter != null} late={lateRouter != null}");
 
             var parryGo = new GameObject("YiParriable");
             parryGo.SetActive(false);
@@ -293,7 +320,7 @@ namespace NineSolsMemoryPractice
             float dmg = data.dealer.FinalValue;
             if (IsBlocking)
             {
-                Deflect(dmg);
+                Deflect(dmg, data);
                 return;
             }
             hp = Mathf.Max(0f, hp - dmg);
@@ -303,6 +330,7 @@ namespace NineSolsMemoryPractice
             {
                 hpUi.animator.Play("Hurt", 0, 0f);
             }
+            PlayRouter(hurtRouter, data);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} in {ModeName}");
             if (hp <= 0f)
             {
@@ -371,9 +399,11 @@ namespace NineSolsMemoryPractice
         /// nothing is lost, otherwise the damage times the chip ratio is taken as internal injury. On the ground
         /// the boss slides back with a deflect clip; an accurate parry is followed by a counter.
         /// </summary>
-        private void Deflect(float dmg)
+        private void Deflect(float dmg, EffectHitData data)
         {
             bool accurate = Time.time - parryStart <= AccurateWindow;
+            // The parry spark and sound, from the boss's copies of the player's parry effect players
+            PlayRouter(accurate ? accurateRouter : lateRouter, data);
             if (!accurate)
             {
                 float chip = dmg * ChipRatio();
@@ -388,6 +418,26 @@ namespace NineSolsMemoryPractice
             }
             counterNext = accurate;
             KnockBack(120f, 0f, "ParryDeflect_" + Random.Range(0, 3));
+            // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
+            if (!Airborne)
+            {
+                slideSfx?.Play();
+            }
+        }
+
+        /// <summary>Plays one of the player's hit effect routers for a hit on the boss.</summary>
+        private static void PlayRouter(EffectReceivedPlayerRouter router, EffectHitData data)
+        {
+            if (router == null)
+            {
+                return;
+            }
+            if (!router.isActiveAndEnabled)
+            {
+                Plugin.Log.LogWarning($"[HubYi] effect router {router.name} is off");
+                return;
+            }
+            router.ReceivingEffect(data);
         }
 
         private static float ChipRatio()
@@ -1292,6 +1342,7 @@ namespace NineSolsMemoryPractice
             {
                 yield break;
             }
+            SoundLog.On = true;
             var boss = Spawn(player.transform.position + new Vector3(200f, 0f, 0f));
             if (boss == null)
             {
@@ -1383,6 +1434,7 @@ namespace NineSolsMemoryPractice
                 parry.AutoParry = oldAuto;
             }
             player.health.BecomeInvincible(invincibleVoter);
+            SoundLog.On = false;
             Plugin.Log.LogInfo($"[HubYi] ===== test done hp={(Current != null ? Current.hp : -1f):F0}");
             if (Current != null)
             {

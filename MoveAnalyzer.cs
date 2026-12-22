@@ -117,6 +117,7 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo("[Move] states: " + string.Join(", ", names.Values.OrderBy(x => x)));
             var root = player.transform;
             Vector3 start = root.position;
+            SoundLog.On = true;
             foreach (var move in Moves())
             {
                 InputSim.Held.Clear();
@@ -192,6 +193,7 @@ namespace NineSolsMemoryPractice
             InputSim.Held.Clear();
             InputManager.SuspendInBackground = suspend;
             Object.Destroy(sim);
+            SoundLog.On = false;
             Plugin.Log.LogInfo("[Move] done");
         }
 
