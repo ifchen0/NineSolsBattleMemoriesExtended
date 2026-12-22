@@ -15,7 +15,7 @@ namespace NineSolsMemoryPractice
 
         internal enum Steer { None, Forward, Toward, Over, Away }
 
-        internal enum AirAct { None, Attack, Dash, Parry, Charge, Foo }
+        internal enum AirAct { None, Attack, Dash, Parry, Charge, Foo, Kick }
 
         /// <summary>One jump: how jump is held, where the boss steers, and what it does in the air.</summary>
         internal class AirPlan
@@ -36,8 +36,6 @@ namespace NineSolsMemoryPractice
             internal int Hits = 2;
             internal float After = 0.3f;
             internal bool FaceBack;
-            /// <summary>For the talisman palm: the charge level to release at, 0 for none.</summary>
-            internal int FooLevel;
         }
 
         internal const float ActAtApex = -2f;
@@ -195,8 +193,8 @@ namespace NineSolsMemoryPractice
                 case Steer.Forward:
                     return airTime < plan.MoveFor ? puppet.Facing : 0;
                 case Steer.Toward:
-                    // Land just in front of the player
-                    target = px - steerSide * ComboRange * 0.6f;
+                    // Land just in front of the player; a kick comes down onto the player
+                    target = plan.Act == AirAct.Kick && !acted ? px : px - steerSide * ComboRange * 0.6f;
                     break;
                 case Steer.Over:
                     target = px + steerSide * 80f;
@@ -379,6 +377,13 @@ namespace NineSolsMemoryPractice
             bool go = plan.ActAt >= 0f ? airTime >= plan.ActAt
                 : plan.ActAt == ActAtApex ? apexAt >= 0f
                 : Mathf.Abs(dx) <= plan.ActRange;
+            // The kick's hit box covers the body itself (30 x 60 from the feet up), so it goes on the way down,
+            // low enough to meet the player beside it
+            float height = transform.position.y - groundY;
+            if (plan.Act == AirAct.Kick && (vel.y > 0f || height < 10f || height > 55f))
+            {
+                go = false;
+            }
             if (!go)
             {
                 return;
@@ -403,11 +408,15 @@ namespace NineSolsMemoryPractice
                     ChargeFx(false, false);
                     StartSegment("AirCharge");
                     break;
+                case AirAct.Kick:
+                    Face(dx);
+                    Kick();
+                    break;
                 case AirAct.Foo:
                     if (CanFoo)
                     {
                         Face(dx);
-                        StartFoo(true, plan.FooLevel);
+                        StartFoo(true);
                     }
                     break;
             }

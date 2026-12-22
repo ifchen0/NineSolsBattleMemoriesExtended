@@ -67,6 +67,10 @@ namespace NineSolsMemoryPractice
             yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
             yield return M("FooHold", 2.5f).At(0f, Op.Hold, "Foo").At(2.0f, Op.Release, "Foo");
             yield return M("FooThenHold", 3.5f).At(0f, Op.Tap, "Foo").At(1.2f, Op.Hold, "Foo").At(3.0f, Op.Release, "Foo");
+            yield return M("SpinKick", 2.0f).At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.35f, Op.Hold, "Down").At(0.4f, Op.Tap, "Attack").At(1.2f, Op.Release, "Down");
+            yield return M("CounterHold", 2.5f).At(0f, Op.Hold, "Parry").At(0.8f, Op.Release, "Parry");
+            yield return M("CounterLong", 3.0f).At(0f, Op.Hold, "Parry").At(1.6f, Op.Release, "Parry");
+            yield return M("Heal", 3.0f).At(0f, Op.Tap, "Heal");
             yield return M("ChargeJump", 2.8f).At(0f, Op.Hold, "Attack").At(1.3f, Op.Hold, "Jump").At(1.6f, Op.Release, "Jump").At(1.7f, Op.Release, "Attack");
         }
 

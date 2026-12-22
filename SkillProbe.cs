@@ -17,7 +17,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             var ctrl = player.animator.runtimeAnimatorController;
-            foreach (var clip in ctrl.animationClips.Where(c => c != null && c.name.ToLower().Contains("foo")).Distinct())
+            foreach (var clip in ctrl.animationClips.Where(c => c != null && new[] { "foo", "kick", "counter", "heal", "shieldbreak", "downattack" }.Any(k => c.name.ToLower().Contains(k))).Distinct())
             {
                 var evs = string.Join(", ", clip.events.Select(e => $"{e.time:F3}:{e.functionName}({e.intParameter},{e.stringParameter},{(e.objectReferenceParameter != null ? e.objectReferenceParameter.name : "")})"));
                 Plugin.Log.LogInfo($"[Skill] clip {clip.name} len={clip.length:F3} loop={clip.isLooping} events: {evs}");
@@ -39,6 +39,12 @@ namespace NineSolsMemoryPractice
             if (fm != null)
             {
                 Plugin.Log.LogInfo($"[Skill] explode dmg all lv1={fm.fooExplodeDamage_AllVerLv1.ValueWithBaseRatio} lv2={fm.fooExplodeDamage_AllVerLv2.ValueWithBaseRatio} lv3={fm.fooExplodeDamage_AllVerLv3.ValueWithBaseRatio}");
+            }
+            var ab = player.mainAbilities;
+            Plugin.Log.LogInfo($"[Skill] abilities DownAttack={ab.DownAttack.IsActivated} ParryCounter={ab.ParryCounterAbility.IsActivated} potions={player.potion.DrinkTimesLeft}/{player.potion.maxValue} heal={player.potion.healAmountData.Value} maxHp={player.health.maxHealth.Value}");
+            foreach (var n in new[] { "ShieldBreakAttackStart", "ShieldBreakAttack_DropLoop", "JumpSpinKick", "JumpSpinKickNormalHitted", "ParryCounterPrepare", "ParryCounterDefense", "ParryCounterDeflectAttack", "Heal" })
+            {
+                Plugin.Log.LogInfo($"[Skill] state {n} exists={player.animator.HasState(0, Animator.StringToHash(n))}");
             }
             Plugin.Log.LogInfo($"[Skill] chi max={player.chiContainer.MaxValueInt} value={player.chiContainer.Value}");
             foreach (var d in Resources.FindObjectsOfTypeAll<FooDeposit>())

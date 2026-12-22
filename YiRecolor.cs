@@ -4,21 +4,23 @@ using UnityEngine;
 namespace NineSolsMemoryPractice
 {
     /// <summary>
-    /// Recolours only the jade green of a sprite renderer's frames (Yi's chest ring): each source texture is
-    /// copied once with its green pixels turned to another hue, and every frame the animator shows is swapped
-    /// for the same frame cut from the copy. The body is one drawn sprite per frame, so the ring cannot be
-    /// reached as a separate object.
+    /// Recolours only the yellow robe of a sprite renderer's frames: each source texture is copied once with its
+    /// yellow pixels turned to another colour, and every frame the animator shows is swapped for the same frame
+    /// cut from the copy. The body is one drawn sprite per frame, so the robe cannot be reached as a separate
+    /// object. The jade green is left alone: some effects are drawn onto the body frames in it.
     /// </summary>
     internal class YiRecolor : MonoBehaviour
     {
-        /// <summary>Hue (0-1) the green turns into: purple.</summary>
-        internal static float TargetHue = 0.78f;
+        /// <summary>The robe's new colour: hue (0-1), and its saturation and brightness as multiples of the
+        /// yellow's own, so the shading stays. Dark red by default; saturation 0 gives a dark grey.</summary>
+        internal static float TargetHue = 0.99f;
+        internal static float SatScale = 1.0f;
+        internal static float ValScale = 0.55f;
 
-        // Yellow-green to cyan-blue: the body uses no other green, so the range is wide enough to catch edge and
-        // compression noise
-        private const float HueMin = 0.20f;
-        private const float HueMax = 0.62f;
-        private const float SatMin = 0.12f;
+        // Orange to yellow, saturated enough to leave the cream fur and white highlights alone
+        private const float HueMin = 0.05f;
+        private const float HueMax = 0.19f;
+        private const float SatMin = 0.30f;
         private const float ValMin = 0.10f;
 
         private static readonly Dictionary<Texture2D, Texture2D> textures = new Dictionary<Texture2D, Texture2D>();
@@ -104,7 +106,7 @@ namespace NineSolsMemoryPractice
                 Color.RGBToHSV(c, out float h, out float sat, out float v);
                 if (h >= HueMin && h <= HueMax && sat >= SatMin && v >= ValMin)
                 {
-                    var n = (Color32)Color.HSVToRGB(TargetHue, sat, v);
+                    var n = (Color32)Color.HSVToRGB(TargetHue, Mathf.Clamp01(sat * SatScale), v * ValScale);
                     n.a = c.a;
                     px[i] = n;
                     changed++;
@@ -116,7 +118,7 @@ namespace NineSolsMemoryPractice
             tex.wrapMode = src.wrapMode;
             tex.name = src.name + "_recolor";
             textures[src] = tex;
-            Plugin.Log.LogInfo($"[YiRecolor] {src.name} {src.width}x{src.height}: {changed} green pixels recoloured in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
+            Plugin.Log.LogInfo($"[YiRecolor] {src.name} {src.width}x{src.height}: {changed} yellow pixels recoloured in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
             return tex;
         }
     }

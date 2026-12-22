@@ -40,7 +40,7 @@ namespace NineSolsMemoryPractice
         // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
         private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Hurt, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Dead }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -173,6 +173,7 @@ namespace NineSolsMemoryPractice
             AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", 80f);
             AddHurtbox(rig, "Health(Don'tKey)");
             BuildFoo(rig);
+            BuildSkills(rig);
 
             var player = Player.i;
             if (player != null && player.chargeAttackParticleAnim != null)
@@ -182,9 +183,16 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] charge effect animator {path ?? "(not under the sprite rig)"} found={chargeFx != null}");
             }
             var sprite = rig.Find("PlayerSprite");
-            // The body is one drawn sprite per frame: only its jade green (the chest ring) is recoloured
+            // The body is one drawn sprite per frame: only its yellow robe is recoloured
             if (sprite != null && sprite.GetComponent<SpriteRenderer>() != null)
             {
+                // The copy shares the player's material instance, which the player's hurt flash tints: give the
+                // boss its own
+                var sr = sprite.GetComponent<SpriteRenderer>();
+                if (sr.sharedMaterial != null)
+                {
+                    sr.material = new Material(sr.sharedMaterial) { name = sr.sharedMaterial.name + " (Yi)" };
+                }
                 sprite.gameObject.AddComponent<YiRecolor>();
             }
             groundY = transform.position.y;
@@ -210,6 +218,7 @@ namespace NineSolsMemoryPractice
             go.layer = LayerMask.NameToLayer("EffectDealer");
             go.transform.SetParent(node, false);
             var col = CopyShape(node.GetComponent<Collider2D>(), go);
+            TrackShape(node.GetComponent<Collider2D>(), col);
             MakeDealer(go, col, damage, true);
             go.SetActive(true);
             parts.Add(go);
@@ -267,6 +276,7 @@ namespace NineSolsMemoryPractice
             go.layer = LayerMask.NameToLayer("EffectReceiver");
             go.transform.SetParent(node, false);
             var col = CopyShape(node.GetComponent<Collider2D>(), go);
+            TrackShape(node.GetComponent<Collider2D>(), col);
             AddBody(go);
             var er = go.AddComponent<EffectReceiver>();
             er.effectType = EffectType.PostureDecreaseEffect;
@@ -295,6 +305,14 @@ namespace NineSolsMemoryPractice
                 c.isTrigger = true;
                 return c;
             }
+            if (src is CircleCollider2D circle)
+            {
+                var cc = go.AddComponent<CircleCollider2D>();
+                cc.radius = circle.radius;
+                cc.offset = circle.offset;
+                cc.isTrigger = true;
+                return cc;
+            }
             var box = go.AddComponent<BoxCollider2D>();
             if (src is BoxCollider2D b)
             {
@@ -308,6 +326,60 @@ namespace NineSolsMemoryPractice
             }
             box.isTrigger = true;
             return box;
+        }
+
+        /// <summary>The rig's hit boxes whose shape the boss's copies follow.</summary>
+        private readonly List<KeyValuePair<Collider2D, Collider2D>> shapes = new List<KeyValuePair<Collider2D, Collider2D>>();
+
+        private void TrackShape(Collider2D src, Collider2D copy)
+        {
+            if (src != null && copy != null)
+            {
+                shapes.Add(new KeyValuePair<Collider2D, Collider2D>(src, copy));
+            }
+        }
+
+        /// <summary>
+        /// The clips animate the hit boxes' shape (the palm's box moves out from the body as it widens), and the
+        /// copies were cut from the shape at build time: they follow the original every frame.
+        /// </summary>
+        private void SyncShapes()
+        {
+            foreach (var kv in shapes)
+            {
+                var src = kv.Key;
+                var copy = kv.Value;
+                if (src == null || copy == null)
+                {
+                    continue;
+                }
+                if (src is BoxCollider2D sb && copy is BoxCollider2D cb)
+                {
+                    if (cb.size != sb.size)
+                    {
+                        cb.size = sb.size;
+                    }
+                    if (cb.offset != sb.offset)
+                    {
+                        cb.offset = sb.offset;
+                    }
+                }
+                else if (src is CircleCollider2D sc && copy is CircleCollider2D cc)
+                {
+                    if (cc.radius != sc.radius)
+                    {
+                        cc.radius = sc.radius;
+                    }
+                    if (cc.offset != sc.offset)
+                    {
+                        cc.offset = sc.offset;
+                    }
+                }
+                else if (copy.offset != src.offset)
+                {
+                    copy.offset = src.offset;
+                }
+            }
         }
 
         private static void AddBody(GameObject go)
@@ -340,6 +412,11 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float dmg = data.dealer.FinalValue;
+            if (InCounterWindow)
+            {
+                Countered(data);
+                return;
+            }
             if (IsBlocking)
             {
                 Deflect(dmg, data);
@@ -419,7 +496,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Within a parry's blocking time, on the ground or in the air.</summary>
-        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash));
+        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || (mode == Mode.Counter && counterPhase == CounterPhase.Parry) || ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash));
 
         /// <summary>
         /// The player's sword meets the boss's parry, as PlayerParryState.Parried: within the accurate window
@@ -496,7 +573,7 @@ namespace NineSolsMemoryPractice
         private void ClearAttack()
         {
             var rig = puppet.Animator.transform;
-            foreach (var path in new[] { "HitBoxManager/AttackFront", "HitBoxManager/[Warning]AttackFront", "HitBoxManager/Third Attack", "HitBoxManager/ChargedAttackFront" })
+            foreach (var path in new[] { "HitBoxManager/AttackFront", "HitBoxManager/[Warning]AttackFront", "HitBoxManager/Third Attack", "HitBoxManager/ChargedAttackFront", "HitBoxManager/JumpSpinKick" })
             {
                 var t = rig.Find(path);
                 if (t != null)
@@ -536,6 +613,9 @@ namespace NineSolsMemoryPractice
             {
                 LeaveFoo();
             }
+            // A talisman still out goes with the boss
+            explodeAt = -1f;
+            RemoveTalisman(true);
             SetMode(Mode.Dead);
             queue.Clear();
             ChargeFx(false, false);
@@ -591,10 +671,24 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             float r = Random.value;
             Face(dx);
+            if (CanHeal && dist > 180f && Random.value < 0.5f)
+            {
+                StartHeal();
+                return;
+            }
+            if (dist > 40f && dist < 100f && Random.value < 0.12f)
+            {
+                StartCounter();
+                return;
+            }
+            if (dist > 100f && dist < 160f && Random.value < 0.12f)
+            {
+                StartAir(KickPlan(dist));
+                return;
+            }
             if (CanFoo && dist > 40f && dist < DashAttackReach + 10f && Random.value < 0.25f)
             {
-                // Mostly a charged release, at a level the chi allows
-                StartFoo(false, Random.value < 0.15f ? 0 : Random.Range(1, (int)chi + 1));
+                StartFoo(false);
                 return;
             }
             if (dist > 220f)
@@ -706,14 +800,22 @@ namespace NineSolsMemoryPractice
                     Combo(0.9f);
                     break;
                 case "Foo":
-                case "FooLv1":
-                case "FooLv3":
-                    chi = Mathf.Max(chi, 3f);
-                    StartFoo(false, what == "Foo" ? 0 : what == "FooLv1" ? 1 : 3);
+                    chi = ChiMax;
+                    StartFoo(false);
+                    break;
+                case "Kick":
+                    StartAir(KickPlan(Mathf.Abs(dx)));
+                    break;
+                case "Counter":
+                    StartCounter();
+                    break;
+                case "Heal":
+                    hp = Mathf.Min(hp, MaxHp * 0.4f);
+                    StartHeal();
                     break;
                 case "AirFoo":
-                    chi = Mathf.Max(chi, 3f);
-                    StartAir(new AirPlan { Name = "AirFoo", Steer = Steer.Toward, Act = AirAct.Foo, ActAt = 0.3f, FooLevel = 2 });
+                    chi = ChiMax;
+                    StartAir(new AirPlan { Name = "AirFoo", Steer = Steer.Toward, Act = AirAct.Foo, ActAt = 0.3f });
                     break;
                 // The recorded input scripts of MoveAnalyzer, to compare the jump model with the real player
                 case "V:JumpTap":
@@ -759,6 +861,12 @@ namespace NineSolsMemoryPractice
         private static AirPlan JumpForwardPlan(float dist)
         {
             return new AirPlan { Name = "JumpForward", Steer = Steer.Toward, AirJumpAt = dist > 230f ? 0.4f : -1f, After = 0.2f };
+        }
+
+        /// <summary>A jump at the player that kicks down once over it.</summary>
+        private static AirPlan KickPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpKick", Steer = Steer.Toward, Act = AirAct.Kick, ActAt = ActInRange, ActRange = 18f, AirJumpAt = dist > 170f ? 0.4f : -1f, After = 0.3f };
         }
 
         /// <summary>A jump at the player that slashes twice once close.</summary>
@@ -1029,6 +1137,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             modeTime += Time.deltaTime;
+            TickFoo();
             float dx = player.transform.position.x - transform.position.x;
             var ps = player.CurrentStateType;
             if (ps != lastPlayerState)
@@ -1037,6 +1146,10 @@ namespace NineSolsMemoryPractice
                 if (ps == PlayerStateType.Attack && (mode == Mode.Idle || mode == Mode.Approach))
                 {
                     React(dx);
+                }
+                else if (ps == PlayerStateType.Attack && mode == Mode.Counter && Mathf.Abs(dx) < 110f)
+                {
+                    CounterSeesAttack();
                 }
             }
             switch (mode)
@@ -1155,6 +1268,12 @@ namespace NineSolsMemoryPractice
                 case Mode.Foo:
                     StepFoo(dx);
                     break;
+                case Mode.Counter:
+                    StepCounter(dx);
+                    break;
+                case Mode.Heal:
+                    StepHeal();
+                    break;
                 case Mode.Parry:
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
@@ -1202,6 +1321,7 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
+            SyncShapes();
             UpdateHpBar();
         }
 
@@ -1271,6 +1391,7 @@ namespace NineSolsMemoryPractice
             {
                 Current = null;
             }
+            RemoveTalisman(false);
             if (hpUi != null)
             {
                 hpUi.GetComponent<PoolObject>()?.ReturnToPool();
@@ -1434,7 +1555,7 @@ namespace NineSolsMemoryPractice
             string lastMode = "";
             // Every action once, against a player standing still
             Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
-            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "FooLv1", "FooLv3", "AirFoo" })
+            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "AirFoo", "Kick", "Counter", "Heal" })
             {
                 if (Current != boss)
                 {
@@ -1444,7 +1565,7 @@ namespace NineSolsMemoryPractice
                 // Every demo starts at full health, so a run of hits never ends the test early
                 player.health.GainFull();
                 // The talisman palm only reaches about 100
-                boss.transform.position = new Vector3(player.transform.position.x + (what.Contains("Foo") ? 80f : 150f), boss.groundY, boss.transform.position.z);
+                boss.transform.position = new Vector3(player.transform.position.x + (what.Contains("Foo") ? 80f : what == "Kick" ? 130f : what == "Counter" ? 45f : 150f), boss.groundY, boss.transform.position.z);
                 boss.Demo(what);
                 boss.idleFor = 999f;
                 float t0 = Time.time;
@@ -1456,10 +1577,21 @@ namespace NineSolsMemoryPractice
                         shot = true;
                         AttackAnalyzer.Shot($"hubyi_move_{what}");
                     }
+                    // The counter stance answers a swing of the player's
+                    if (what == "Counter" && boss.mode == Mode.Counter && boss.counterPhase == CounterPhase.Prepare && boss.PhaseTime > 0.3f && player.CurrentStateType == PlayerStateType.Normal)
+                    {
+                        player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                        player.ChangeState(PlayerStateType.Attack, true);
+                    }
                     Plugin.Log.LogInfo($"[HubYi] demo {what} {Time.time - t0:F2} {boss.ModeName} pos=({boss.transform.position.x - player.transform.position.x:F0},{boss.transform.position.y - boss.groundY:F0}) anim={AnimName(boss)}");
                     yield return null;
                 }
                 boss.idleFor = 999f;
+                // A talisman out explodes 1.75 s after its palm, before the next demo
+                while (Current == boss && boss.FooPending)
+                {
+                    yield return null;
+                }
                 yield return new WaitForSeconds(0.4f);
             }
             boss.idleFor = 0.5f;
@@ -1528,7 +1660,7 @@ namespace NineSolsMemoryPractice
         private static string AnimName(HubYi boss)
         {
             var info = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
-            foreach (var n in new[] { "Idle", "Run", "RunStart", "RunBreak", "TurnAround", "DashRoll", "Attack1", "Attack2", "Attack3", "AttackCharged", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "AirAttack", "AirAttack2", "AirChargeAttack", "ParryAir", "Parry_1", "ParryDeflect_0", "ParryDeflect_1", "ParryDeflect_2", "ParriedKnockback", "ParriedKnockbackInAir", "HurtNotMove", "HurtOnGroundKnockBack", "HurtInAirKnockBack" })
+            foreach (var n in new[] { "Idle", "Run", "RunStart", "RunBreak", "TurnAround", "DashRoll", "Attack1", "Attack2", "Attack3", "AttackCharged", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "AirAttack", "AirAttack2", "AirChargeAttack", "ParryAir", "Parry_1", "ParryDeflect_0", "ParryDeflect_1", "ParryDeflect_2", "ParriedKnockback", "ParriedKnockbackInAir", "HurtNotMove", "HurtOnGroundKnockBack", "HurtInAirKnockBack", "JumpSpinKick", "JumpSpinKickNormalHitted", "ParryCounterPrepare", "ParryCounterDefense", "ParryCounterDeflectAttack", "Heal" })
             {
                 if (info.IsName(n))
                 {

@@ -1,45 +1,38 @@
-using System.Linq;
+﻿using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
 namespace NineSolsMemoryPractice
 {
     /// <summary>
-    /// The talisman in the charge style (收放自如), by PlayerFooAttackState and PlayerFooExplodeState: a palm dash
-    /// (on the ground) or palm (in the air) needs one chi; a palm that lands sticks a talisman on the player, and
-    /// holding on charges it one level at each of the charge clip's commit events, up to the chi there is. Letting
-    /// go detonates it at that level (an explosion the player cannot parry); letting go before the first level,
-    /// or being interrupted, drops the talisman and spends one chi; holding through the whole clip loses all chi.
+    /// The talisman in the auto style (行雲流水), by PlayerFooAttackState and FooManager.AutoExplode: a palm dash
+    /// (on the ground) or palm (in the air) costs two chi, or one with the style's upgrade, and 1.75 s after the
+    /// palm starts the talisman, if one stuck on the player, explodes by itself with the style's damage (an
+    /// explosion the player cannot parry). Nothing is held, and the timer runs on when the boss is hit.
     /// Chi comes from parries, one each, up to the player's own limit.
     /// </summary>
     internal partial class HubYi
     {
-        private enum FooPhase { Dash, Hit, Charge, Release, Recovery }
+        private enum FooPhase { Dash, Hit }
 
-        // Animation event times of the clips (AnimationDone tags: 0 Done, 1 Break, 4 CanMove, 5 Committed)
+        // Animation event times of the clips (AnimationDone tags: 0 Done, 1 Break, 4 CanMove, 5 Committed);
+        // in the auto style the palm ends at its Break
         private const float InitDashDone = 0.333f;
         private const float HitBreak = 0.333f;
-        private const float HitDone = 0.5f;
         private const float AirPalmBreak = 0.5f;
-        private const float AirPalmDone = 0.583f;
-        // FooCharging: a level at each Committed event, Done at the end; FooChargeExplodeAll: Break
-        private static readonly float[] ChargeCommits = { 0.25f, 0.45f, 0.65f, 0.85f, 1.05f };
-        private const float ChargeClipEnd = 1.583f;
-        private const float ReleaseBreak = 0.067f;
-        private const float RecoveryLength = 0.2f;
+        // PlayerFooAttackState: Tween.Delay(1.75f) to FooManager.AutoExplode
+        private const float AutoExplodeDelay = 1.75f;
 
         private FooPhase fooPhase;
         private bool fooAir;
-        /// <summary>The level the boss means to release at; 0 lets go of the button after the palm.</summary>
-        private int fooLevel;
-        private int chargeCount;
-        private bool fooExploding;
         private float fooPhaseAt;
         private float chi;
+        /// <summary>Time.time of the coming explosion, or -1.</summary>
+        private float explodeAt = -1f;
         private GameObject talisman;
         private Animator talismanAnim;
-        private GameObject[] chiDots;
-        private SoundPlayer fooChargeSfx;
+        /// <summary>The talisman in the hand during the palm (PlayerSprite/Effect_Foo/FOO).</summary>
+        private GameObject fooHand;
         private readonly System.Collections.Generic.List<GameObject> palmDealers = new System.Collections.Generic.List<GameObject>();
 
         /// <summary>Test runs take screenshots of the talisman sticking and exploding.</summary>
@@ -47,7 +40,13 @@ namespace NineSolsMemoryPractice
 
         private float ChiMax => Player.i != null ? Player.i.chiContainer.MaxValueInt : 5f;
 
-        /// <summary>Talisman parts: the palm's dealer on the clip-toggled Foo hit box, the chi dots, the charge sound.</summary>
+        /// <summary>The palm's cost: two chi, one with the auto style's upgrade.</summary>
+        private float FooCost => Player.i != null && Player.i.mainAbilities.FooExplodeAutoStyleUpgrade.IsActivated ? 1f : 2f;
+
+        /// <summary>A talisman is out and has not exploded yet.</summary>
+        internal bool FooPending => explodeAt >= 0f;
+
+        /// <summary>Talisman parts: the palm's dealer on the clip-toggled Foo hit boxes and the hand talisman.</summary>
         private void BuildFoo(Transform rig)
         {
             // The dash on the ground switches on FooInit, the palm in the air Foo
@@ -60,9 +59,8 @@ namespace NineSolsMemoryPractice
                     palmDealers.Add(d);
                 }
             }
-            chiDots = new[] { "D1", "D2", "D3", "D4", "D5" }.Select(n => rig.Find("PlayerSprite/Effect_Foo/FooDots/" + n)?.gameObject).ToArray();
-            fooChargeSfx = rig.GetComponentsInChildren<SoundPlayer>(true).FirstOrDefault(sp => sp.SoundName == "Player_SFX_FooCharge");
-            Plugin.Log.LogInfo($"[HubYi] talisman: palms={palmDealers.Count} dots={chiDots.Count(d => d != null)} chargeSfx={fooChargeSfx != null}");
+            fooHand = rig.Find("PlayerSprite/Effect_Foo/FOO")?.gameObject;
+            Plugin.Log.LogInfo($"[HubYi] talisman: palms={palmDealers.Count} hand={fooHand != null} cost={FooCost} damage={AutoDamage:F0}");
         }
 
         /// <summary>A parry, accurate or late, gives one chi (PlayerParryState).</summary>
@@ -71,15 +69,24 @@ namespace NineSolsMemoryPractice
             chi = Mathf.Min(ChiMax, chi + amount);
         }
 
-        private bool CanFoo => chi >= 1f && talisman == null;
+        private bool CanFoo => chi >= FooCost && talisman == null && !FooPending;
 
-        /// <summary>Starts the palm; level = the charge to release a talisman that sticks at, 0 for none.</summary>
-        private void StartFoo(bool air, int level)
+        private static float AutoDamage
+        {
+            get
+            {
+                var fm = SingletonBehaviour<FooManager>.Instance;
+                return fm != null && fm.fooExplodeDamage_AutoVer != null ? fm.fooExplodeDamage_AutoVer.Value : 60f;
+            }
+        }
+
+        /// <summary>Starts the palm: the chi is paid now and the explosion is timed from here.</summary>
+        private void StartFoo(bool air)
         {
             fooAir = air;
-            fooLevel = level;
-            fooExploding = false;
             fooPhase = FooPhase.Dash;
+            chi -= FooCost;
+            explodeAt = Time.time + AutoExplodeDelay;
             queue.Clear();
             ClearAttack();
             SetMode(Mode.Foo);
@@ -88,72 +95,46 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 1f;
             SetAttackDir();
             puppet.Play(air ? "FooAttack" : "FooAttackInitDash");
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman palm {(air ? "air" : "dash")} level={level} chi={chi:F0}");
+            ShowHand(true);
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman palm {(air ? "air" : "dash")} chi left={chi:F0}");
         }
 
         private void StepFoo(float dx)
         {
             float t = modeTime - fooPhaseAt;
-            switch (fooPhase)
+            if (t >= (fooPhase == FooPhase.Hit ? HitBreak : fooAir ? AirPalmBreak : InitDashDone))
             {
-                case FooPhase.Dash:
-                    if (fooAir)
-                    {
-                        if (t >= AirPalmBreak && talisman != null && fooLevel > 0 && chi > 0f)
-                        {
-                            StartCharge();
-                        }
-                        else if (t >= AirPalmDone)
-                        {
-                            EndFoo();
-                        }
-                    }
-                    else if (t >= InitDashDone)
-                    {
-                        EndFoo();
-                    }
-                    break;
-                case FooPhase.Hit:
-                    if (t >= HitBreak && fooLevel > 0 && chi > 0f && talisman != null)
-                    {
-                        StartCharge();
-                    }
-                    else if (t >= HitDone)
-                    {
-                        EndFoo();
-                    }
-                    break;
-                case FooPhase.Charge:
-                    while (chargeCount < ChargeCommits.Length && t >= ChargeCommits[chargeCount])
-                    {
-                        chargeCount++;
-                    }
-                    if (t >= ChargeClipEnd)
-                    {
-                        // Held through the whole clip: all the chi is lost
-                        chi = 0f;
-                        EndFoo();
-                    }
-                    else if (chargeCount >= Mathf.Min(fooLevel, (int)chi) && chargeCount > 0)
-                    {
-                        Release();
-                    }
-                    break;
-                case FooPhase.Release:
-                    if (t >= ReleaseBreak)
-                    {
-                        Detonate();
-                        fooPhase = FooPhase.Recovery;
-                        fooPhaseAt = modeTime;
-                        puppet.Play(Airborne ? "FooExplodeRecoveryInAir" : "FooExplodeRecovery");
-                    }
-                    break;
-                case FooPhase.Recovery:
-                    if (t >= RecoveryLength)
-                    {
-                        EndFoo();
-                    }
-                    break;
+                EndFoo();
+            }
+        }
+
+        /// <summary>The explosion timer, whatever the boss is doing (the game's tween runs on its own).</summary>
+        private void TickFoo()
+        {
+            if (FooPending && Time.time >= explodeAt)
+            {
+                explodeAt = -1f;
+                Detonate();
+            }
+        }
+
+        /// <summary>
+        /// The hand talisman: the player shows it from the palm to the next idle. On the boss's copy the clips
+        /// leave it off (what switches it on for the player is not in the clips), so the palm shows it here.
+        /// </summary>
+        private void ShowHand(bool on)
+        {
+            if (fooHand == null)
+            {
+                return;
+            }
+            fooHand.SetActive(on);
+            if (on)
+            {
+                foreach (var ps in fooHand.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    ps.Play(false);
+                }
             }
         }
 
@@ -174,76 +155,26 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        /// <summary>PlayerFooExplodeState in the charge style: the charge clip, with the chi shown as dots.</summary>
-        private void StartCharge()
-        {
-            fooPhase = FooPhase.Charge;
-            fooPhaseAt = modeTime;
-            chargeCount = 0;
-            puppet.MoveScale = 1f;
-            puppet.Play("FooCharging");
-            fooChargeSfx?.Play();
-            ShowDots((int)chi);
-        }
-
-        /// <summary>The button let go after a level: the release clip, then the detonation at its Break.</summary>
-        private void Release()
-        {
-            fooPhase = FooPhase.Release;
-            fooPhaseAt = modeTime;
-            puppet.Play("FooChargeExplodeAll");
-            ShowDots(Mathf.Min(chargeCount, (int)chi));
-        }
-
-        private void ShowDots(int n)
-        {
-            for (int i = 0; i < chiDots.Length; i++)
-            {
-                chiDots[i]?.SetActive(i < n);
-            }
-        }
-
         /// <summary>
-        /// PlayerFooExplodeState.ExplodeCharge: the charged levels, no more than the chi, are spent and set the
-        /// level; the explosion hits where the talisman is with the player's own charge style damage for that
-        /// level (FooManager.CalFooExplodeDamage), and nothing can parry it.
+        /// FooManager.AutoExplode: the stuck talisman explodes with the auto style's damage and the first level's
+        /// look; nothing can parry it. Without a stuck talisman nothing happens.
         /// </summary>
         private void Detonate()
         {
-            int level = Mathf.Min(chargeCount, (int)chi);
-            if (level <= 0 || talisman == null)
+            if (talisman == null)
             {
                 return;
             }
-            fooExploding = true;
-            chi -= level;
-            var fm = SingletonBehaviour<FooManager>.Instance;
-            bool ultimate = Player.i != null && Player.i.mainAbilities.FooExplodeConsecutiveStyleUpgrade.IsActivated;
-            float dmg;
-            if (fm == null)
-            {
-                dmg = 60f * level;
-            }
-            else
-            {
-                switch (level)
-                {
-                    case 1: dmg = fm.fooExplodeDamage_MultiVerLv1.ValueWithBaseRatio; break;
-                    case 2: dmg = fm.fooExplodeDamage_MultiVerLv2.ValueWithBaseRatio; break;
-                    case 3: dmg = fm.fooExplodeDamage_MultiVerLv3.ValueWithBaseRatio; break;
-                    case 4: dmg = fm.fooExplodeDamage_MultiVerLv4.ValueWithBaseRatio; break;
-                    default: dmg = ultimate ? fm.fooExplodeDamage_MultiVerUltimate.ValueWithBaseRatio : fm.fooExplodeDamage_MultiVerLv5.ValueWithBaseRatio; break;
-                }
-            }
-            // FooDeposit.Explode: the fifth level's look needs the upgrade, else the fourth's
-            int look = level == 5 && !ultimate ? 4 : level;
+            float dmg = AutoDamage;
             var pos = talisman.transform.position;
             var prefab = DepositPrefab();
             if (prefab != null && prefab.explodeEffectPlayer != null && prefab.explodeEffectPlayer.EmitPoolObject != null)
             {
                 var fx = Instantiate(prefab.explodeEffectPlayer.EmitPoolObject.gameObject, pos, Quaternion.identity);
+                // Its sounds play through the boss's emitter
+                puppet.HookSound(fx);
                 fx.SetActive(true);
-                fx.GetComponent<Animator>()?.Play("Lv" + look, 0, 0f);
+                fx.GetComponent<Animator>()?.Play("Lv1", 0, 0f);
                 Destroy(fx, 4f);
             }
             var go = new GameObject("YiFooExplode");
@@ -261,11 +192,10 @@ namespace NineSolsMemoryPractice
             {
                 StartCoroutine(ShotLater("hubyi_foo_explode", 0.1f));
             }
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman explodes lv{level} dmg={dmg:F0} chi left={chi:F0}");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman explodes dmg={dmg:F0}");
             RemoveTalisman(false);
         }
 
-        /// <summary>Leaves the talisman: without a detonation the palm's chi is spent and the talisman drops off.</summary>
         private void EndFoo()
         {
             LeaveFoo();
@@ -279,17 +209,10 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        /// <summary>PlayerFooAttackState.OnStateExit, also when a hit interrupts.</summary>
+        /// <summary>PlayerFooAttackState.OnStateExit in the auto style, also when a hit interrupts: the talisman stays.</summary>
         private void LeaveFoo()
         {
-            if (!fooExploding)
-            {
-                chi = Mathf.Max(0f, chi - 1f);
-            }
-            fooExploding = true;
-            RemoveTalisman(true);
-            fooChargeSfx?.Stop(0.2f);
-            ShowDots(0);
+            ShowHand(false);
         }
 
         /// <summary>Back to falling after an air palm, as the jump goes on from there.</summary>
@@ -344,6 +267,8 @@ namespace NineSolsMemoryPractice
                 talismanAnim.gameObject.SetActive(true);
                 talismanAnim.Play("FoocharmSprite_stick", 0, 0f);
             }
+            // The game's sound for a talisman stuck on the player, from the boss who does it in the story
+            PlaySfx("EnemySFX_YiGong_FooAttached");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman sticks on the player");
             if (TestShots)
             {
@@ -370,23 +295,25 @@ namespace NineSolsMemoryPractice
             talismanAnim = null;
         }
 
-        /// <summary>A hit the palm made: DamageReceiver applies a zero damage hit after its parry and facing checks.</summary>
+        /// <summary>A hit the palm or the kick made: DamageReceiver applies it after its parry and facing checks.</summary>
         [HarmonyPatch(typeof(DamageReceiver), nameof(DamageReceiver.ApplyDelayDamage))]
         private static class PalmPatch
         {
             private static void Postfix(DamageDealer damageDealer, bool __result)
             {
                 var boss = Current;
-                if (boss != null && damageDealer != null && damageDealer.transform.IsChildOf(boss.transform))
-                {
-                    Plugin.Log.LogInfo($"[HubYi] apply {damageDealer.name} result={__result}");
-                }
-                if (!__result || boss == null || damageDealer == null || !boss.palmDealers.Contains(damageDealer.gameObject))
+                if (!__result || boss == null || damageDealer == null)
                 {
                     return;
                 }
+                // The kick bounces off whatever it met (the damage it did has made the player invincible by now)
+                if (damageDealer.gameObject == boss.kickDealer)
+                {
+                    boss.KickLanded();
+                    return;
+                }
                 var player = Player.i;
-                if (player == null || player.health.IsInvincible || player.health.IsDead)
+                if (!boss.palmDealers.Contains(damageDealer.gameObject) || player == null || player.health.IsInvincible || player.health.IsDead)
                 {
                     return;
                 }

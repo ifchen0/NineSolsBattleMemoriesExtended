@@ -1,0 +1,235 @@
+using System.Linq;
+using UnityEngine;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// The third batch of the player's moves: the spin kick in the air (PlayerJumpKickState), the parry counter
+    /// stance (PlayerCounterPrepareState, ParryCounterDefenseState, PlayerCounterAttackState) and the potion
+    /// (PlayerDrinkPotionState). Times are the clips' animation events.
+    /// </summary>
+    internal partial class HubYi
+    {
+        private enum CounterPhase { Parry, Prepare, Defense }
+
+        // JumpSpinKick: the clip's own hit box; a kick that lands bounces up at the jump speed
+        private const string KickClip = "JumpSpinKick";
+        private const string KickHitClip = "JumpSpinKickNormalHitted";
+        private const float KickDamage = 30f;
+        // Parry_1 runs into the stance after this long held (Player.ParryCounterCheck, 0.333 s)
+        private const float CounterEnterAt = 0.333f;
+        // ParryCounterPrepare: ShowEffect (prepared) at 0.167, CanMove (release locked) at 1.333, Done at 1.5
+        private const float PreparedAt = 0.167f;
+        private const float PrepareLockAt = 1.333f;
+        private const float PrepareDone = 1.5f;
+        // ParryCounterDefense: the window ends at CanMove 0.333, Done at 0.667
+        private const float DefenseWindow = 0.333f;
+        private const float DefenseDone = 0.667f;
+        // ParryCounterDeflectAttack plays out in the hurt slide
+        private const float CounterKnock = 120f;
+        // Heal: Done at 0.833 drinks
+        private const float HealDone = 0.833f;
+        private const int Potions = 3;
+
+        private CounterPhase counterPhase;
+        private float counterPhaseAt;
+        /// <summary>Seconds into the stance to let go when the player has not attacked.</summary>
+        private float counterHoldFor;
+        /// <summary>Seconds into the stance to let go, set when the player starts an attack.</summary>
+        private float counterReleaseAt = -1f;
+        private GameObject kickDealer;
+        private int potions = Potions;
+
+        private float PhaseTime => modeTime - counterPhaseAt;
+
+        private void BuildSkills(Transform rig)
+        {
+            kickDealer = AddDealer(rig, "HitBoxManager/JumpSpinKick", KickDamage);
+            if (kickDealer != null)
+            {
+                kickDealer.name = "YiKick";
+            }
+            Plugin.Log.LogInfo($"[HubYi] skills: kick={kickDealer != null} potions={potions} heal={HealAmount:F0} counterChi={CounterChi} counterInjury={CounterInjury:F1}");
+        }
+
+        // ---- Spin kick ----
+
+        /// <summary>The spin kick: the clip plays while the jump physics go on, as PlayerJumpKickState does.</summary>
+        private void Kick()
+        {
+            airAction = KickClip;
+            // The real kick has no drift of its own: the jump physics alone move it
+            puppet.MoveScale = 0f;
+            SetAttackDir();
+            puppet.Play(airAction);
+        }
+
+        /// <summary>The kick met the player: bounce up at the jump speed with the hit clip (PlayerJumpKickState.monsterHitted).</summary>
+        private void KickLanded()
+        {
+            if (mode != Mode.Air || airAction != KickClip)
+            {
+                return;
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} kick landed, bounce");
+            vel.y = Air != null ? Air.JumpSpeed : 255f;
+            jumpPhase = JumpPhase.Falling;
+            airAction = KickHitClip;
+            puppet.Play(airAction);
+        }
+
+        // ---- Parry counter ----
+
+        /// <summary>
+        /// Holds parry into the counter stance; it lets go when the player starts an attack, or after a while.
+        /// The first 0.333 s are an ordinary parry.
+        /// </summary>
+        private void StartCounter()
+        {
+            SetMode(Mode.Counter);
+            counterPhase = CounterPhase.Parry;
+            counterPhaseAt = 0f;
+            counterReleaseAt = -1f;
+            counterHoldFor = Random.Range(0.5f, 1.2f);
+            puppet.MoveScale = 0f;
+            puppet.Play("Parry_1");
+            parryStart = Time.time;
+        }
+
+        /// <summary>The player started an attack: let go of the stance a moment later.</summary>
+        private void CounterSeesAttack()
+        {
+            if (counterPhase == CounterPhase.Prepare && counterReleaseAt < 0f)
+            {
+                counterReleaseAt = PhaseTime + Random.Range(0.02f, 0.1f);
+            }
+        }
+
+        private void StepCounter(float dx)
+        {
+            switch (counterPhase)
+            {
+                case CounterPhase.Parry:
+                    if (modeTime >= CounterEnterAt)
+                    {
+                        CounterTo(CounterPhase.Prepare, "ParryCounterPrepare");
+                    }
+                    break;
+                case CounterPhase.Prepare:
+                    {
+                        float t = PhaseTime;
+                        bool letGo = counterReleaseAt >= 0f ? t >= counterReleaseAt : t >= counterHoldFor;
+                        // A release after CanMove does nothing; the stance runs out at Done
+                        if (letGo && t >= PreparedAt && t < PrepareLockAt)
+                        {
+                            Face(dx);
+                            CounterTo(CounterPhase.Defense, "ParryCounterDefense");
+                        }
+                        else if (t >= PrepareDone)
+                        {
+                            ToIdle(0.1f);
+                        }
+                    }
+                    break;
+                case CounterPhase.Defense:
+                    if (PhaseTime >= DefenseDone)
+                    {
+                        ToIdle(0.1f);
+                    }
+                    break;
+            }
+        }
+
+        private void CounterTo(CounterPhase phase, string clip)
+        {
+            counterPhase = phase;
+            counterPhaseAt = modeTime;
+            puppet.Play(clip);
+        }
+
+        private bool InCounterWindow => mode == Mode.Counter && counterPhase == CounterPhase.Defense && PhaseTime <= DefenseWindow;
+
+        /// <summary>
+        /// The player's sword meets the counter window, as ParryCounterDefenseState.Parried: an accurate parry,
+        /// chi, a knock back with the counter clip, and the attacker takes the counter as internal injury
+        /// (chargeParryDealer, scaled 0.75 for an attack that could be parried).
+        /// </summary>
+        private void Countered(EffectHitData data)
+        {
+            PlayRouter(accurateRouter, data);
+            GainChi(CounterChi);
+            var player = Player.i;
+            float injury = CounterInjury;
+            if (player != null && injury > 0f && !player.health.IsDead)
+            {
+                player.health.ReceiveRecoverableDamage(injury);
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
+            KnockBack(CounterKnock, 0f, "ParryCounterDeflectAttack");
+        }
+
+        private int CounterChi
+        {
+            get
+            {
+                var st = Player.i != null ? Player.i.FindState(PlayerStateType.ParryCounterDefense) as ParryCounterDefenseState : null;
+                return st != null && st.parryCounterGainPower != null ? (int)st.parryCounterGainPower.Value : 1;
+            }
+        }
+
+        private float CounterInjury
+        {
+            get
+            {
+                var dealer = Player.i != null ? Player.i.chargeParryDealer : null;
+                return dealer != null ? dealer.FinalValue * 0.75f : 0f;
+            }
+        }
+
+        // ---- Heal ----
+
+        /// <summary>The player's potion heal as a share of the player's health, applied to the boss's.</summary>
+        private float HealAmount
+        {
+            get
+            {
+                var player = Player.i;
+                if (player == null || player.potion == null)
+                {
+                    return 0f;
+                }
+                return player.potion.healAmountData.Value / player.health.maxHealth.Value * MaxHp;
+            }
+        }
+
+        private bool CanHeal => potions > 0 && hp < MaxHp * 0.5f;
+
+        private void StartHeal()
+        {
+            SetMode(Mode.Heal);
+            puppet.MoveScale = 0f;
+            puppet.Play("Heal");
+        }
+
+        /// <summary>Drinks at the clip's Done, as PlayerDrinkPotionState; a hit before that keeps the potion.</summary>
+        private void StepHeal()
+        {
+            if (modeTime < HealDone)
+            {
+                return;
+            }
+            potions--;
+            float amount = HealAmount;
+            // PlayerHealth.TakeHeal: the heal clears internal injury first
+            internalInjury = Mathf.Max(0f, internalInjury - amount);
+            hp = Mathf.Min(MaxHp, hp + amount);
+            // PlayerHealth.TakeHeal plays the heal glow on the second animator layer
+            if (puppet.Animator.layerCount > 1)
+            {
+                puppet.Animator.Play("PlayerEffect Healing", 1, 0f);
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HEAL +{amount:F0} hp={hp:F0} potions={potions}");
+            ToIdle(0.1f);
+        }
+    }
+}
