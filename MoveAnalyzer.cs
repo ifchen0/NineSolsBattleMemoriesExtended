@@ -28,6 +28,8 @@ namespace NineSolsMemoryPractice
         {
             internal string Label;
             internal float Duration;
+            /// <summary>Arrow type to equip first (index in the acquired weapons), or -1.</summary>
+            internal int Weapon = -1;
             internal readonly List<Step> Steps = new List<Step>();
 
             internal Move At(float t, Op op, string action)
@@ -37,7 +39,10 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        private static Move M(string label, float duration) => new Move { Label = label, Duration = duration };
+        private static Move M(string label, float duration, int weapon = -1) => new Move { Label = label, Duration = duration, Weapon = weapon };
+
+        /// <summary>When not empty, only the moves whose label starts with one of these are recorded.</summary>
+        private static readonly string[] Only = { };
 
         private static IEnumerable<Move> Moves()
         {
@@ -58,6 +63,10 @@ namespace NineSolsMemoryPractice
             yield return M("Charge", 2.4f).At(0f, Op.Hold, "Attack").At(1.7f, Op.Release, "Attack");
             yield return M("Parry", 1.0f).At(0f, Op.Tap, "Parry");
             yield return M("AirParry", 1.6f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Parry");
+            yield return M("FooTap", 1.5f).At(0f, Op.Tap, "Foo");
+            yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
+            yield return M("FooHold", 2.5f).At(0f, Op.Hold, "Foo").At(2.0f, Op.Release, "Foo");
+            yield return M("FooThenHold", 3.5f).At(0f, Op.Tap, "Foo").At(1.2f, Op.Hold, "Foo").At(3.0f, Op.Release, "Foo");
             yield return M("ChargeJump", 2.8f).At(0f, Op.Hold, "Attack").At(1.3f, Op.Hold, "Jump").At(1.6f, Op.Release, "Jump").At(1.7f, Op.Release, "Attack");
         }
 
@@ -118,8 +127,21 @@ namespace NineSolsMemoryPractice
             var root = player.transform;
             Vector3 start = root.position;
             SoundLog.On = true;
-            foreach (var move in Moves())
+            SkillProbe.Log();
+            foreach (var move in Moves().Where(m => Only.Length == 0 || Only.Any(o => m.Label.StartsWith(o))))
             {
+                // Talismans cost chi and arrows ammo; the recording starts with both full
+                player.chiContainer.GainFull();
+                player.ammo.GainFull();
+                if (move.Weapon >= 0)
+                {
+                    var wc = player.weaponDataCollection;
+                    if (move.Weapon < wc.currentAcquiredList.Count)
+                    {
+                        wc.SetCurrent(wc.currentAcquiredList[move.Weapon]);
+                    }
+                    Plugin.Log.LogInfo($"[Move] weapon {(wc.current != null ? wc.current.name : "-")} bind={(wc.current?.bindObject != null ? wc.current.bindObject.name : "-")}");
+                }
                 InputSim.Held.Clear();
                 InputSim.Taps.Clear();
                 yield return new WaitForSeconds(0.8f);
@@ -131,6 +153,8 @@ namespace NineSolsMemoryPractice
                 player.Facing = Facings.Right;
                 yield return new WaitForSeconds(0.3f);
                 Plugin.Log.LogInfo($"[Move] ===== {move.Label}");
+                var pooledBefore = new HashSet<PoolObject>(Object.FindObjectsOfType<PoolObject>());
+                var tracked = new List<PoolObject>();
                 var sceneBefore = new HashSet<GameObject>(Object.FindObjectsOfType<Transform>().Where(t => t.parent == null).Select(t => t.gameObject));
                 var prev = AttackAnalyzer.Take(root);
                 Vector3 p0 = root.position;
@@ -179,6 +203,29 @@ namespace NineSolsMemoryPractice
                     var now = AttackAnalyzer.Take(root);
                     AttackAnalyzer.LogDiff($"{move.Label} {t:F3}", prev, now, root, "[Move]", sprites: false);
                     prev = now;
+                    foreach (var po in Object.FindObjectsOfType<PoolObject>())
+                    {
+                        if (po.transform.root.name.StartsWith("GameLevel"))
+                        {
+                            continue;
+                        }
+                        if (pooledBefore.Add(po) || (!tracked.Contains(po) && po.gameObject.activeInHierarchy && tracked.Count < 12 && po.transform.root != root.root))
+                        {
+                            if (!tracked.Contains(po))
+                            {
+                                tracked.Add(po);
+                                Plugin.Log.LogInfo($"[Move] {move.Label} {t:F3} POOL {po.name} path={Path(po.transform)} at {po.transform.position - root.position}");
+                            }
+                        }
+                    }
+                    foreach (var po in tracked)
+                    {
+                        if (po != null && po.gameObject.activeInHierarchy)
+                        {
+                            var pp = po.transform.position - root.position;
+                            Plugin.Log.LogInfo($"[MovePool] {move.Label} {t:F3} {po.name} {pp.x:F1} {pp.y:F1} rot={po.transform.eulerAngles.z:F0} sx={po.transform.lossyScale.x:F2}");
+                        }
+                    }
                     foreach (var go in Object.FindObjectsOfType<Transform>().Where(x => x.parent == null).Select(x => x.gameObject))
                     {
                         if (sceneBefore.Add(go))
@@ -197,6 +244,17 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo("[Move] done");
         }
 
+        private static string Path(Transform t)
+        {
+            var parts = new List<string>();
+            for (; t != null; t = t.parent)
+            {
+                parts.Add(t.name);
+            }
+            parts.Reverse();
+            return string.Join("/", parts);
+        }
+
         /// <summary>Animator state names: the clips' names plus the state names the game's code plays.</summary>
         internal static Dictionary<int, string> StateNames(Animator animator)
         {
@@ -210,6 +268,7 @@ namespace NineSolsMemoryPractice
                 "FallToGround_Forward", "JumpFallLoop", "Landing", "LandForward", "HurtInAirKnockBack", "HurtInAirLarge", "HurtHitToGround",
                 "LieDownLoop", "ParryCounterPrepare", "ParryCounterDefense", "ParryCounterDeflectAttack", "Absorbing", "ParryAirSpinNormalHit", "ParryDefending", "ParryDeflect", "Hurt", "HurtNotMove", "HurtOnGroundKnockBack",
                 "HurtLargeBackflip", "LieDown", "GetUp", "Death", "Preattack", "FastFall", "Charging", "JumpSpinKick", "Heal",
+                "Shoot", "ShootExplode", "ShootLong", "Shoot_Charging", "Shoot_ChargeRelease", "FooAttack", "FooAttackInitDash", "FooAttackHit", "FooExplodeAll", "FooExplode", "FooExplodeCharge", "FooCharge",
             };
             if (animator.runtimeAnimatorController != null)
             {

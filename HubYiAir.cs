@@ -15,7 +15,7 @@ namespace NineSolsMemoryPractice
 
         internal enum Steer { None, Forward, Toward, Over, Away }
 
-        internal enum AirAct { None, Attack, Dash, Parry, Charge }
+        internal enum AirAct { None, Attack, Dash, Parry, Charge, Foo }
 
         /// <summary>One jump: how jump is held, where the boss steers, and what it does in the air.</summary>
         internal class AirPlan
@@ -36,6 +36,8 @@ namespace NineSolsMemoryPractice
             internal int Hits = 2;
             internal float After = 0.3f;
             internal bool FaceBack;
+            /// <summary>For the talisman palm: the charge level to release at, 0 for none.</summary>
+            internal int FooLevel;
         }
 
         internal const float ActAtApex = -2f;
@@ -400,6 +402,13 @@ namespace NineSolsMemoryPractice
                     Face(dx);
                     ChargeFx(false, false);
                     StartSegment("AirCharge");
+                    break;
+                case AirAct.Foo:
+                    if (CanFoo)
+                    {
+                        Face(dx);
+                        StartFoo(true, plan.FooLevel);
+                    }
                     break;
             }
         }

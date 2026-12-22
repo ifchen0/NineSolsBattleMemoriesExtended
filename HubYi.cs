@@ -40,7 +40,7 @@ namespace NineSolsMemoryPractice
         // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
         private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Hurt, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Hurt, Dead }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -172,6 +172,7 @@ namespace NineSolsMemoryPractice
             AddDealer(rig, "HitBoxManager/Third Attack", 55f);
             AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", 80f);
             AddHurtbox(rig, "Health(Don'tKey)");
+            BuildFoo(rig);
 
             var player = Player.i;
             if (player != null && player.chargeAttackParticleAnim != null)
@@ -196,19 +197,32 @@ namespace NineSolsMemoryPractice
         /// A damage dealer that follows a hit box object of the rig: the attack clips switch that object on and
         /// off, so the dealer is live exactly on the clip's hit frames. Its collider copies the hit box's shape.
         /// </summary>
-        private void AddDealer(Transform rig, string path, float damage)
+        private GameObject AddDealer(Transform rig, string path, float damage)
         {
             var node = rig.Find(path);
             if (node == null)
             {
                 Plugin.Log.LogWarning($"[HubYi] no hit box {path}");
-                return;
+                return null;
             }
             var go = new GameObject("YiDamage");
             go.SetActive(false);
             go.layer = LayerMask.NameToLayer("EffectDealer");
             go.transform.SetParent(node, false);
             var col = CopyShape(node.GetComponent<Collider2D>(), go);
+            MakeDealer(go, col, damage, true);
+            go.SetActive(true);
+            parts.Add(go);
+            Plugin.Log.LogInfo($"[HubYi] dealer on {path}: {Shape(col)} dmg={damage}");
+            return go;
+        }
+
+        /// <summary>
+        /// Makes an inactive object an enemy attack on the player: a damage dealer, parriable through the boss or
+        /// not parriable at all (no parry binding, as DamageReceiver.IsHitDamageNotParried reads it).
+        /// </summary>
+        private void MakeDealer(GameObject go, Collider2D col, float damage, bool canParry)
+        {
             AddBody(go);
             var ed = go.AddComponent<EffectDealer>();
             ed.type = EffectType.EnemyAttack;
@@ -216,8 +230,8 @@ namespace NineSolsMemoryPractice
             var dd = go.AddComponent<DamageDealer>();
             dd.damageAmount = damage;
             dd.type = DamageType.MonsterAttack;
-            dd.parriable = true;
-            dd.bindingParry = parriable;
+            dd.parriable = canParry;
+            dd.bindingParry = canParry ? parriable : null;
             dd.effectDealer = ed;
             var td = go.AddComponent<TriggerDetector>();
             InitEvents(ed);
@@ -231,12 +245,12 @@ namespace NineSolsMemoryPractice
             customField.SetValue(ed, custom);
             AccessTools.Field(typeof(EffectDealer), "valueProvider").SetValue(ed, dd);
             AccessTools.Field(typeof(EffectDealer), "fxTimingOverrider").SetValue(ed, dd);
-            AccessTools.Field(typeof(DamageDealer), "_parriableOwner").SetValue(dd, this);
+            if (canParry)
+            {
+                AccessTools.Field(typeof(DamageDealer), "_parriableOwner").SetValue(dd, this);
+            }
             AccessTools.Field(typeof(TriggerDetector), "myCollider").SetValue(td, col);
             AccessTools.Field(typeof(AbstractEmitter), "effectDealers").SetValue(td, new[] { ed });
-            go.SetActive(true);
-            parts.Add(go);
-            Plugin.Log.LogInfo($"[HubYi] dealer on {path}: {Shape(col)} dmg={damage}");
         }
 
         /// <summary>The body's receiver for the player's sword (posture decrease effects).</summary>
@@ -339,6 +353,7 @@ namespace NineSolsMemoryPractice
                 hpUi.animator.Play("Hurt", 0, 0f);
             }
             PlayRouter(hurtRouter, data);
+            HitSound(data.dealer);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} in {ModeName}");
             if (hp <= 0f)
             {
@@ -370,6 +385,10 @@ namespace NineSolsMemoryPractice
         {
             var player = Player.i;
             float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
+            if (mode == Mode.Foo)
+            {
+                LeaveFoo();
+            }
             hurtVel = dir * knock;
             hurtVelY = up;
             segment = null;
@@ -419,6 +438,7 @@ namespace NineSolsMemoryPractice
                 hp -= lost;
                 internalInjury += lost;
             }
+            GainChi();
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
             if (mode == Mode.Move || mode == Mode.Air)
             {
@@ -430,6 +450,24 @@ namespace NineSolsMemoryPractice
             if (!Airborne)
             {
                 slideSfx?.Play();
+            }
+        }
+
+        /// <summary>
+        /// The struck sound of a humanoid enemy: SoundTable.FindSound joins the receiver's tag, the table's tag and
+        /// the sword's tag (NormalHit, FullHit, ...), as for the soldiers.
+        /// </summary>
+        private void HitSound(EffectDealer dealer)
+        {
+            string kind = dealer.SoundMaterialTag != null && !string.IsNullOrEmpty(dealer.SoundMaterialTag.SoundTagName) ? dealer.SoundMaterialTag.SoundTagName : "NormalHit";
+            if (puppet.Emitter == null)
+            {
+                return;
+            }
+            var sm = SingletonBehaviour<ApplicationCore>.Instance.soundManager;
+            if (sm.PlaySound("Enemy_SFX_Soldier_Hurt_" + kind, puppet.Emitter.gameObject) == 0)
+            {
+                sm.PlaySound("Enemy_SFX_Soldier_Hurt_NormalHit", puppet.Emitter.gameObject);
             }
         }
 
@@ -484,7 +522,7 @@ namespace NineSolsMemoryPractice
         {
             bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
-            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp))
+            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp && mode != Mode.Foo))
             {
                 return;
             }
@@ -494,6 +532,10 @@ namespace NineSolsMemoryPractice
 
         private void Die()
         {
+            if (mode == Mode.Foo)
+            {
+                LeaveFoo();
+            }
             SetMode(Mode.Dead);
             queue.Clear();
             ChargeFx(false, false);
@@ -549,6 +591,12 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             float r = Random.value;
             Face(dx);
+            if (CanFoo && dist > 40f && dist < DashAttackReach + 10f && Random.value < 0.25f)
+            {
+                // Mostly a charged release, at a level the chi allows
+                StartFoo(false, Random.value < 0.15f ? 0 : Random.Range(1, (int)chi + 1));
+                return;
+            }
             if (dist > 220f)
             {
                 if (r < 0.45f)
@@ -656,6 +704,16 @@ namespace NineSolsMemoryPractice
                     break;
                 case "Combo":
                     Combo(0.9f);
+                    break;
+                case "Foo":
+                case "FooLv1":
+                case "FooLv3":
+                    chi = Mathf.Max(chi, 3f);
+                    StartFoo(false, what == "Foo" ? 0 : what == "FooLv1" ? 1 : 3);
+                    break;
+                case "AirFoo":
+                    chi = Mathf.Max(chi, 3f);
+                    StartAir(new AirPlan { Name = "AirFoo", Steer = Steer.Toward, Act = AirAct.Foo, ActAt = 0.3f, FooLevel = 2 });
                     break;
                 // The recorded input scripts of MoveAnalyzer, to compare the jump model with the real player
                 case "V:JumpTap":
@@ -1094,6 +1152,9 @@ namespace NineSolsMemoryPractice
                 case Mode.Air:
                     StepAir(Time.deltaTime);
                     break;
+                case Mode.Foo:
+                    StepFoo(dx);
+                    break;
                 case Mode.Parry:
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
@@ -1326,6 +1387,14 @@ namespace NineSolsMemoryPractice
                     __result = false;
                     return false;
                 }
+                // Test runs go on through every phase: a hit that would kill the player is logged and skipped
+                if (TestShots && damageDealer != null && Current != null && damageDealer.transform.IsChildOf(Current.transform)
+                    && damageDealer.Value >= __instance.currentValue)
+                {
+                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} lethal hit skipped (test): dmg={damageDealer.Value:F0} hp={__instance.currentValue:F0}/{__instance.maxHealth.Value:F0} in {Current.ModeName}");
+                    __result = true;
+                    return false;
+                }
                 return true;
             }
 
@@ -1351,6 +1420,8 @@ namespace NineSolsMemoryPractice
                 yield break;
             }
             SoundLog.On = true;
+            TestShots = true;
+            SkillProbe.HitSound();
             var boss = Spawn(player.transform.position + new Vector3(200f, 0f, 0f));
             if (boss == null)
             {
@@ -1363,14 +1434,17 @@ namespace NineSolsMemoryPractice
             string lastMode = "";
             // Every action once, against a player standing still
             Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
-            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge" })
+            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "FooLv1", "FooLv3", "AirFoo" })
             {
                 if (Current != boss)
                 {
                     yield break;
                 }
                 // Start from 150 away, facing the player
-                boss.transform.position = new Vector3(player.transform.position.x + 150f, boss.groundY, boss.transform.position.z);
+                // Every demo starts at full health, so a run of hits never ends the test early
+                player.health.GainFull();
+                // The talisman palm only reaches about 100
+                boss.transform.position = new Vector3(player.transform.position.x + (what.Contains("Foo") ? 80f : 150f), boss.groundY, boss.transform.position.z);
                 boss.Demo(what);
                 boss.idleFor = 999f;
                 float t0 = Time.time;
@@ -1443,6 +1517,7 @@ namespace NineSolsMemoryPractice
             }
             player.health.BecomeInvincible(invincibleVoter);
             SoundLog.On = false;
+            TestShots = false;
             Plugin.Log.LogInfo($"[HubYi] ===== test done hp={(Current != null ? Current.hp : -1f):F0}");
             if (Current != null)
             {
