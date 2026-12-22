@@ -18,7 +18,7 @@ namespace NineSolsMemoryPractice
     internal class HubYi : MonoBehaviour, IEffectOwner, IParriableOwner
     {
         internal static bool Enabled;
-        internal static KeyCode SpawnKey = KeyCode.F8;
+        internal static KeyCode SpawnKey = KeyCode.F9;
         internal static HubYi Current;
         internal const string HubScene = "VR_Challenge_Hub";
 
@@ -581,14 +581,64 @@ namespace NineSolsMemoryPractice
         /// <summary>Spawns the boss with a key in the hub.</summary>
         internal class Spawner : MonoBehaviour
         {
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern short GetAsyncKeyState(int vKey);
+
+            private bool wasDown;
+
+            private void Start()
+            {
+                Plugin.Log.LogInfo($"[HubYi] spawner ready, key {SpawnKey}");
+            }
+
             private void Update()
             {
-                if (!Input.GetKeyDown(SpawnKey) || !InHub())
+                bool unityDown = false;
+                try
+                {
+                    unityDown = Input.GetKeyDown(SpawnKey);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"[HubYi] Unity input: {e.Message}");
+                    enabled = false;
+                    return;
+                }
+                // Fallback on the keyboard state itself, in case the game's input setup hides the key from Unity
+                bool down = Application.isFocused && (GetAsyncKeyState(VirtualKey(SpawnKey)) & 0x8000) != 0;
+                bool pressed = unityDown || (down && !wasDown);
+                wasDown = down;
+                if (!pressed)
+                {
+                    return;
+                }
+                bool core = SingletonBehaviour<GameCore>.IsAvailable();
+                string scene = core && SingletonBehaviour<GameCore>.Instance.gameLevel != null ? SingletonBehaviour<GameCore>.Instance.gameLevel.gameObject.scene.name : "-";
+                Plugin.Log.LogInfo($"[HubYi] {SpawnKey} pressed (unity={unityDown}) scene={scene} player={(Player.i != null)}");
+                if (!InHub())
                 {
                     return;
                 }
                 var player = Player.i;
                 Spawn(player.transform.position + new Vector3(200f * (player.Facing == Facings.Left ? -1f : 1f), 0f, 0f));
+            }
+
+            /// <summary>Windows virtual key code of a Unity key code (function keys, letters, digits).</summary>
+            private static int VirtualKey(KeyCode k)
+            {
+                if (k >= KeyCode.F1 && k <= KeyCode.F15)
+                {
+                    return 0x70 + (k - KeyCode.F1);
+                }
+                if (k >= KeyCode.A && k <= KeyCode.Z)
+                {
+                    return 0x41 + (k - KeyCode.A);
+                }
+                if (k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9)
+                {
+                    return 0x30 + (k - KeyCode.Alpha0);
+                }
+                return 0x78;
             }
         }
 
