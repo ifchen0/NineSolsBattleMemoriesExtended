@@ -15,7 +15,7 @@ namespace NineSolsMemoryPractice
     /// hits land on the clips' own frames), a parriable attack effect owned by this boss (so the player's parry
     /// works as against a monster), and an effect receiver on the body for the player's sword.
     /// </summary>
-    internal class HubYi : MonoBehaviour, IEffectOwner, IParriableOwner
+    internal partial class HubYi : MonoBehaviour, IEffectOwner, IParriableOwner
     {
         internal static bool Enabled;
         internal static KeyCode SpawnKey = KeyCode.F9;
@@ -40,7 +40,7 @@ namespace NineSolsMemoryPractice
         // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
         private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Parry, Hurt, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Hurt, Dead }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -95,7 +95,7 @@ namespace NineSolsMemoryPractice
         public ParriableAttackEffect GetParriable => parriable;
         public MonsterBase BindMonster => null;
 
-        internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode.ToString();
+        internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode == Mode.Air ? "Air:" + AirName : mode.ToString();
         internal float Hp => hp;
 
         /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
@@ -146,9 +146,11 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] charge effect animator {path ?? "(not under the sprite rig)"} found={chargeFx != null}");
             }
             var sprite = rig.Find("PlayerSprite");
-            // The body is one drawn sprite per frame: only its jade green (the chest ring) is recoloured, and so
-            // are the rig's own effects (charge glow); effects it emits are recoloured by YiFxRecolorPatch
-            YiRecolor.Apply(rig.gameObject, false);
+            // The body is one drawn sprite per frame: only its jade green (the chest ring) is recoloured
+            if (sprite != null && sprite.GetComponent<SpriteRenderer>() != null)
+            {
+                sprite.gameObject.AddComponent<YiRecolor>();
+            }
             groundY = transform.position.y;
             ShowHpBar();
             Plugin.Log.LogInfo($"[HubYi] spawned at {transform.position} hp={hp}");
@@ -334,6 +336,9 @@ namespace NineSolsMemoryPractice
             float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
             hurtVel = dir * knock;
             hurtVelY = up;
+            segment = null;
+            airAction = null;
+            moveHash = 0;
             queue.Clear();
             ChargeFx(false, false);
             ClearAttack();
@@ -359,7 +364,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Within a parry's blocking time, on the ground or in the air.</summary>
-        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || (mode == Mode.Move && moveHash == ParryAirHash));
+        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash));
 
         /// <summary>
         /// The player's sword meets the boss's parry, as PlayerParryState.Parried: within the accurate window
@@ -377,7 +382,7 @@ namespace NineSolsMemoryPractice
                 internalInjury += lost;
             }
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
-            if (mode == Mode.Move)
+            if (mode == Mode.Move || mode == Mode.Air)
             {
                 return;
             }
@@ -419,9 +424,9 @@ namespace NineSolsMemoryPractice
         /// </summary>
         public void ParriedByPlayer(ParryResultData parryResult)
         {
-            bool charged = (mode == Mode.Attack && playing == "AttackCharged") || (mode == Mode.Move && moveHash == AirChargeHash);
+            bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
-            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.ChargeUp))
+            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp))
             {
                 return;
             }
@@ -498,18 +503,18 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.85f)
                 {
-                    StartMove("JumpForward", 1f, 0.2f);
+                    StartAir(JumpForwardPlan(dist));
                 }
                 else
                 {
-                    StartMove("AirDash", 1f, 0.2f);
+                    StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex, After = 0.2f });
                 }
             }
             else if (dist > DashAttackReach + 20f)
             {
                 if (r < 0.3f)
                 {
-                    StartMove("JumpForwardAttack", Mathf.Clamp((dist - 40f) / 164f, 0.5f, 1.1f), 0.5f);
+                    StartAir(JumpAttackPlan(dist));
                 }
                 else if (r < 0.5f)
                 {
@@ -526,9 +531,13 @@ namespace NineSolsMemoryPractice
             }
             else if (dist > ComboRange)
             {
-                if (r < 0.4f)
+                if (r < 0.35f)
                 {
                     DashAttack(dist);
+                }
+                else if (r < 0.45f)
+                {
+                    StartAir(JumpAttackPlan(dist));
                 }
                 else if (r < 0.6f)
                 {
@@ -548,11 +557,11 @@ namespace NineSolsMemoryPractice
             else if (r < 0.22f)
             {
                 // Jump over the player
-                StartMove("JumpForward", 1f, 0.3f, true);
+                StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = Random.value < 0.5f ? 0.35f : -1f, FaceBack = true });
             }
             else if (r < 0.32f)
             {
-                StartMove("AirAttacks", 1f, 0.5f);
+                StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
             }
             else if (r < 0.5f)
             {
@@ -590,10 +599,56 @@ namespace NineSolsMemoryPractice
                 case "Combo":
                     Combo(0.9f);
                     break;
+                // The recorded input scripts of MoveAnalyzer, to compare the jump model with the real player
+                case "V:JumpTap":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0f });
+                    break;
+                case "V:JumpHold":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0.6f });
+                    break;
+                case "V:JumpForward":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.Forward, Hold = 0.6f, MoveFor = 1.2f });
+                    break;
+                case "V:DoubleJump":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0.3f, AirJumpAt = 0.45f, AirJumpHold = 0.45f });
+                    break;
+                case "JumpForward":
+                    StartAir(JumpForwardPlan(Mathf.Abs(dx)));
+                    break;
+                case "JumpAttack":
+                    StartAir(JumpAttackPlan(Mathf.Abs(dx)));
+                    break;
+                case "JumpOver":
+                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true });
+                    break;
+                case "JumpBack":
+                    StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true });
+                    break;
+                case "AirAttacks":
+                    StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f });
+                    break;
+                case "AirDash":
+                    StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex });
+                    break;
+                case "AirParry":
+                    StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f });
+                    break;
                 default:
                     StartMove(what, 1f, 0.3f);
                     break;
             }
+        }
+
+        /// <summary>A jump at the player, with the air jump when it is far.</summary>
+        private static AirPlan JumpForwardPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpForward", Steer = Steer.Toward, AirJumpAt = dist > 230f ? 0.4f : -1f, After = 0.2f };
+        }
+
+        /// <summary>A jump at the player that slashes twice once close.</summary>
+        private static AirPlan JumpAttackPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpAttack", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = ActInRange, ActRange = 70f, AirJumpAt = dist > 190f ? 0.4f : -1f, After = 0.5f };
         }
 
         private void Combo(float r)
@@ -649,12 +704,12 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.52f)
             {
-                StartMove("DoubleJump", 1f, 0.2f);
+                StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.2f });
             }
             else if (r < 0.58f)
             {
                 Face(dx);
-                StartMove("AirParry", 1f, 0.2f);
+                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f, After = 0.2f });
             }
         }
 
@@ -786,6 +841,20 @@ namespace NineSolsMemoryPractice
                         c.H[i] = int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture);
                     }
                     curves[kv.Key] = c;
+                }
+                foreach (var kv in YiMoveData.Segments)
+                {
+                    var frames = kv.Value.Split(';');
+                    var c = new Curve { T = new float[frames.Length], X = new float[frames.Length], Y = new float[frames.Length], H = new int[frames.Length] };
+                    for (int i = 0; i < frames.Length; i++)
+                    {
+                        var f = frames[i].Split(':');
+                        c.T[i] = float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture);
+                        c.X[i] = float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture);
+                        c.Y[i] = float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture);
+                        c.H[i] = int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    curves["Seg:" + kv.Key] = c;
                 }
             }
             if (!curves.TryGetValue(name, out var curve))
@@ -940,8 +1009,7 @@ namespace NineSolsMemoryPractice
                     {
                         if (chargeAir)
                         {
-                            // The air charged attack lands about 54 ahead of the jump
-                            StartMove("JumpCharge", Mathf.Clamp(Mathf.Abs(dx) / 60f, 0.3f, 1.5f), 0.6f);
+                            StartAir(new AirPlan { Name = "AirCharge", Steer = Steer.Toward, Act = AirAct.Charge, ActAt = ActAtApex, After = 0.6f });
                         }
                         else
                         {
@@ -965,6 +1033,9 @@ namespace NineSolsMemoryPractice
                 case Mode.Move:
                     StepMove();
                     break;
+                case Mode.Air:
+                    StepAir(Time.deltaTime);
+                    break;
                 case Mode.Parry:
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
@@ -978,7 +1049,9 @@ namespace NineSolsMemoryPractice
                         var pos = transform.position + new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
                         if (pos.y > groundY || hurtVelY > 0f)
                         {
-                            hurtVelY = Mathf.Max(hurtVelY - Gravity * Time.deltaTime, -MaxFall);
+                            float g = Air != null ? Air.Gravity : Gravity;
+                            float maxFall = Air != null ? Air.MaxFall : -MaxFall;
+                            hurtVelY = Approach(hurtVelY, maxFall, g * Time.deltaTime);
                             pos.y += hurtVelY * Time.deltaTime;
                             if (pos.y <= groundY)
                             {
@@ -1224,7 +1297,6 @@ namespace NineSolsMemoryPractice
             {
                 yield break;
             }
-            YiRecolor.DumpPath = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "attack");
             var parry = player.FindState(PlayerStateType.Parry) as PlayerParryState;
             bool oldAuto = parry != null && parry.AutoParry;
             player.health.RemoveInvincible(invincibleVoter);
@@ -1232,7 +1304,7 @@ namespace NineSolsMemoryPractice
             string lastMode = "";
             // Every action once, against a player standing still
             Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
-            foreach (var what in new[] { "Run", "Dash", "DashAttack", "JumpHold", "JumpForward", "DoubleJump", "AirAttacks", "JumpForwardAttack", "AirDash", "AirParry", "Parry", "Charge", "AirCharge" })
+            foreach (var what in new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge" })
             {
                 if (Current != boss)
                 {
