@@ -25,6 +25,8 @@ namespace NineSolsMemoryPractice
         {
             Log = Logger;
             Instance = this;
+            SkipLogos.Enabled = Config.Bind("Debug", "SkipLogos", false,
+                "Go straight to the title screen at game start, without the logo screens").Value;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
             gameObject.AddComponent<StuckCutsceneFallback>();
             gameObject.AddComponent<BossRoomAccess>();
