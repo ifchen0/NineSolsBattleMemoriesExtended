@@ -74,6 +74,7 @@ namespace NineSolsMemoryPractice
                 {
                     AutoTester.ProbeAt = new UnityEngine.Vector3(px, py, 0f);
                 }
+                BossProbe.Enabled = Config.Bind("Debug", "BossProbe", false, "Log player and boss animator clips and states at each test entry").Value;
                 DoorProbe.Enabled = Config.Bind("Debug", "DoorProbe", false,
                     "During the auto test, log each scene's shut doors with their flag and the objects that refer to them").Value;
                 gameObject.AddComponent<AutoTester>();
