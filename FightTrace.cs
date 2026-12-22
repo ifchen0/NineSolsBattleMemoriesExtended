@@ -86,7 +86,7 @@ namespace NineSolsMemoryPractice
             {
                 var s = boss.CurrentState;
                 var ms = boss.currentMonsterState;
-                string name = YiBoss.Boss == boss && YiBoss.CurrentMove.Length > 0 ? "Yi:" + YiBoss.CurrentMove : ms != null ? ms.name : s.ToString();
+                string name = ms != null ? ms.name : s.ToString();
                 if (s != bossState || name != bossStateName)
                 {
                     Plugin.Log.LogInfo($"[Fight] {T:F2} boss {s} '{name}' anim={(ms != null ? ms.BindingAnimation : "-")} "

@@ -36,12 +36,6 @@ namespace NineSolsMemoryPractice
             {
                 gameObject.AddComponent<HubYi.Spawner>();
             }
-            YiBoss.Enabled = Config.Bind("Debug", "YiBoss", false,
-                "Prototype: in the Eigong fight, hide Eigong and fight a copy of Yi instead").Value;
-            if (YiBoss.Enabled)
-            {
-                gameObject.AddComponent<YiBoss>();
-            }
             SkipLogos.Enabled = Config.Bind("Debug", "SkipLogos", false,
                 "Go straight to the title screen at game start, without the logo screens").Value;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
