@@ -27,6 +27,15 @@ namespace NineSolsMemoryPractice
             Instance = this;
             AttackAnalyzer.Enabled = Config.Bind("Debug", "AttackAnalyze", false,
                 "During the auto test, make the player attack in the hub and log what the attacks switch on").Value;
+            DamageProbe.Enabled = Config.Bind("Debug", "DamageProbe", false,
+                "During the auto test, list the damage parts loaded in the hub").Value;
+            HubYi.Enabled = Config.Bind("Debug", "HubYi", false,
+                "Prototype: press the spawn key in the Battle Memories hub to fight a Yi boss").Value;
+            HubYi.SpawnKey = Config.Bind("Debug", "HubYiKey", UnityEngine.KeyCode.F8, "Key that spawns the hub Yi boss").Value;
+            if (HubYi.Enabled)
+            {
+                gameObject.AddComponent<HubYi.Spawner>();
+            }
             YiBoss.Enabled = Config.Bind("Debug", "YiBoss", false,
                 "Prototype: in the Eigong fight, hide Eigong and fight a copy of Yi instead").Value;
             if (YiBoss.Enabled)

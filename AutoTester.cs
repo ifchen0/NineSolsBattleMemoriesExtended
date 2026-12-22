@@ -86,9 +86,17 @@ namespace NineSolsMemoryPractice
                 yield return new WaitForSecondsRealtime(0.5f);
             }
             yield return new WaitForSecondsRealtime(2f);
+            if (DamageProbe.Enabled)
+            {
+                DamageProbe.Run();
+            }
             if (AttackAnalyzer.Enabled)
             {
                 yield return AttackAnalyzer.Run();
+            }
+            if (HubYi.Enabled)
+            {
+                yield return HubYi.RunTest(this);
             }
 
             LogItems();

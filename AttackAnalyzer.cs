@@ -198,7 +198,7 @@ namespace NineSolsMemoryPractice
 
         private static float ShotAt(string label) => label == "AttackCharged" ? 0.25f : label == "Attack3" ? 0.12f : 0.1f;
 
-        private static void Shot(string name)
+        internal static void Shot(string name)
         {
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "attack");
             System.IO.Directory.CreateDirectory(dir);
