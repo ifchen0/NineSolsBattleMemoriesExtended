@@ -19,6 +19,7 @@ namespace NineSolsMemoryPractice
         internal static bool AutoParry;
 
         private static bool active;
+        internal static bool Active => active;
         private static float startTime;
         private static MonsterBase boss;
         private static MonsterBase.States bossState;
@@ -85,7 +86,7 @@ namespace NineSolsMemoryPractice
             {
                 var s = boss.CurrentState;
                 var ms = boss.currentMonsterState;
-                string name = ms != null ? ms.name : s.ToString();
+                string name = YiBoss.Boss == boss && YiBoss.CurrentMove.Length > 0 ? "Yi:" + YiBoss.CurrentMove : ms != null ? ms.name : s.ToString();
                 if (s != bossState || name != bossStateName)
                 {
                     Plugin.Log.LogInfo($"[Fight] {T:F2} boss {s} '{name}' anim={(ms != null ? ms.BindingAnimation : "-")} "
@@ -105,6 +106,15 @@ namespace NineSolsMemoryPractice
                 {
                     Plugin.Log.LogInfo($"[Fight] {T:F2} bossHP {bossHp:F0} -> {boss.health.currentValue:F0}");
                     bossHp = boss.health.currentValue;
+                }
+                if (AutoParry && player.CurrentStateType == PlayerStateType.Normal)
+                {
+                    // A real player faces the boss; the parry check needs it
+                    var want = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                    if (player.Facing != want)
+                    {
+                        player.Facing = want;
+                    }
                 }
                 if (player.health.currentValue < player.health.maxHealth.Value * 0.5f)
                 {
@@ -193,10 +203,39 @@ namespace NineSolsMemoryPractice
                 }
                 float lost = __state - __instance.currentValue;
                 Plugin.Log.LogInfo($"[Fight] {T:F2} HIT by {Rel(damageDealer.transform)} dmg={lost:F0} (dealer {damageDealer.DamageAmount:F0}) "
-                    + $"parriable={damageDealer.parriable} taken={__result} in '{bossStateName}' +{T - bossStateTime:F2}s");
+                    + $"parriable={damageDealer.parriable} taken={__result} in '{bossStateName}' +{T - bossStateTime:F2}s "
+                    + $"dir={damageDealer.GlobalAttackDir} rule={damageDealer.facingDetectionRule} playerFacing={Player.i.Facing} attackerSide={Mathf.Sign(damageDealer.transform.position.x - Player.i.transform.position.x)} pstate={Player.i.CurrentStateType}");
                 var st = Stats(bossStateName);
                 st.Hits++;
                 st.Damage += lost;
+            }
+        }
+
+        [HarmonyPatch(typeof(ParriableAttackEffect), nameof(ParriableAttackEffect.ParryCheckForEvent))]
+        private static class ParryCheckPatch
+        {
+            private static void Prefix(ParriableAttackEffect __instance, EffectHitData data)
+            {
+                if (!active || data == null || data.dealer == null)
+                {
+                    return;
+                }
+                var dd = data.dealer.GetComponent<DamageDealer>();
+                float x = Mathf.Sign(data.dealer.transform.position.x - data.receiver.transform.position.x);
+                Plugin.Log.LogInfo($"[Fight] {T:F2} parryCheck {__instance.name} dealer={data.dealer.name} parried={__instance.parried} bindDamage={(__instance.bindDamage != null ? __instance.bindDamage.name : "-")} "
+                    + $"pstate={Player.i.CurrentStateType} playerFacing={Player.i.Facing} side={x} rule={(dd != null ? dd.facingDetectionRule.ToString() : "-")}");
+            }
+        }
+
+        [HarmonyPatch(typeof(ParriableAttackEffect), nameof(ParriableAttackEffect.PlayerParriedCheck))]
+        private static class ParriedCheckPatch
+        {
+            private static void Postfix(ParriableAttackEffect __instance, bool __result)
+            {
+                if (active)
+                {
+                    Plugin.Log.LogInfo($"[Fight] {T:F2} parriedCheck {__instance.name} -> {__result}");
+                }
             }
         }
 
