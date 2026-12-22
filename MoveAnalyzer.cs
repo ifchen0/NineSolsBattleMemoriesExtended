@@ -82,6 +82,8 @@ namespace NineSolsMemoryPractice
 
             private void Update()
             {
+                // PlayerInputBinder.OnApplicationFocus switches all input off while the window is in the background
+                InputManager.Enabled = true;
                 foreach (var a in Held)
                 {
                     a.SimulateValue = 1f;
@@ -94,7 +96,7 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        private static PlayerAction Action(Player player, string name)
+        internal static PlayerAction Action(Player player, string name)
         {
             var g = player.playerInput.gameplayActions;
             switch (name)

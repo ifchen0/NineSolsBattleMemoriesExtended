@@ -98,6 +98,10 @@ namespace NineSolsMemoryPractice
             {
                 yield return MoveAnalyzer.Run();
             }
+            if (PlayerMoveMeter.Enabled)
+            {
+                yield return PlayerMoveMeter.Run();
+            }
             if (HubYi.Enabled)
             {
                 yield return HubYi.RunTest(this);

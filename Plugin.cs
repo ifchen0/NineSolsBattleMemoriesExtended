@@ -31,6 +31,8 @@ namespace NineSolsMemoryPractice
                 "During the auto test, list the damage parts loaded in the hub").Value;
             MoveAnalyzer.Enabled = Config.Bind("Debug", "MoveAnalyze", false,
                 "During the auto test, make the player perform Yi's moves in the hub and log them frame by frame").Value;
+            PlayerMoveMeter.Enabled = Config.Bind("Debug", "PlayerMoveMeter", false,
+                "During the auto test, make the player perform each attack in the hub and log when and where its hit boxes are live").Value;
             HubYi.Enabled = Config.Bind("Debug", "HubYi", false,
                 "Prototype: press the spawn key in the Battle Memories hub to fight a Yi boss").Value;
             HubYi.SpawnKey = Config.Bind("Debug", "HubYiKey", UnityEngine.KeyCode.F9, "Key that spawns the hub Yi boss (F8 is the game's bug report)").Value;
