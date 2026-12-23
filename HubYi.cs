@@ -2127,6 +2127,11 @@ namespace NineSolsMemoryPractice
             {
                 yield return PadHeldChargeTest(boss, player, parry);
             }
+            // Every player combo through the pad, measured (docs/player-combos.md); "combos=Ja|G+" picks by id start
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("combos")))
+            {
+                yield return PlayerComboTest(boss, player);
+            }
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
             {
                 yield return PadDetonateTest(boss, player);

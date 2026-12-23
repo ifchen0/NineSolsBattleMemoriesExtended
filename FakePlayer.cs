@@ -57,7 +57,20 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// PlayerInputBinder.OnApplicationFocus switches all input off when the window loses focus (the user
+        /// switching to another window mid test): kept on every frame while the pad is plugged in.
+        /// </summary>
+        private class KeepInput : MonoBehaviour
+        {
+            private void Update()
+            {
+                InputManager.Enabled = true;
+            }
+        }
+
         private static VirtualPad pad;
+        private static KeepInput keep;
         private static InputDevice oldDevice;
         private static bool oldSuspend;
 
@@ -80,6 +93,7 @@ namespace NineSolsMemoryPractice
             pad = new VirtualPad();
             InputManager.AttachDevice(pad);
             input.SetDevice(pad);
+            keep = Plugin.Instance.gameObject.AddComponent<KeepInput>();
             Plugin.Log.LogInfo($"[FakePlayer] pad attached (was {(oldDevice != null ? oldDevice.Name : "none")}, suspend in background was {oldSuspend}, focused={Application.isFocused})");
         }
 
@@ -98,6 +112,12 @@ namespace NineSolsMemoryPractice
             }
             InputManager.DetachDevice(pad);
             InputManager.SuspendInBackground = oldSuspend;
+            if (keep != null)
+            {
+                Object.Destroy(keep);
+                keep = null;
+            }
+            InputManager.Enabled = Application.isFocused;
             pad = null;
             Plugin.Log.LogInfo("[FakePlayer] pad detached");
         }
