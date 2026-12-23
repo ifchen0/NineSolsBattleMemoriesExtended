@@ -33,6 +33,12 @@ namespace NineSolsMemoryPractice
         /// <summary>Walls this arena voted on: the boss fight's own vote went with Eigong.</summary>
         private CameraBoundWalls votedWalls;
         private float nextClear;
+        /// <summary>The room's own intro, played with Yi standing in Eigong's place (null: none, or over).</summary>
+        private SimpleCutsceneManager intro;
+        private bool introDecided;
+        private Animator dummy;
+        private Renderer[] dummyShadows;
+        private bool introShot;
 
         private static readonly AccessTools.FieldRef<SimpleCutsceneManager, bool> OnMissionRef =
             AccessTools.FieldRefAccess<SimpleCutsceneManager, bool>("_onMission");
@@ -80,16 +86,74 @@ namespace NineSolsMemoryPractice
                 Unblock();
                 camWalls = null;
                 nextClear = 0f;
+                intro = null;
+                introDecided = false;
+                dummy = null;
+                dummyShadows = null;
+                introShot = false;
                 Skipped.Clear();
                 Plugin.Log.LogInfo("[YiArena] entered");
             }
             ReadBounds();
+            if (!introDecided)
+            {
+                // The first cutscene of the room is its intro: it plays, the camera's slow look down at the arena
+                // and the music held back to its end, as it does for Eigong
+                var c = Object.FindObjectsOfType<SimpleCutsceneManager>()
+                    .FirstOrDefault(m => m.gameObject.scene.name == Scene && OnMissionRef(m) && m.playableDirector != null);
+                if (c != null)
+                {
+                    intro = c;
+                    introDecided = true;
+                    Skipped.Add(c);
+                    Plugin.Log.LogInfo($"[YiArena] intro {c.name} plays ({c.playableDirector.duration:F2}s)");
+                }
+                else if (Time.time - levelSince >= SpawnDelay)
+                {
+                    introDecided = true;
+                }
+            }
+            if (intro != null)
+            {
+                // Built from a copy of the player: not before the scene's transition has given the player's sprite
+                // its material, or the copy has no body
+                if (!spawned && Time.time - levelSince >= SpawnDelay
+                    && Player.i.playerInput.currentStateType != PlayerInputStateType.GameCoreTransition)
+                {
+                    Begin();
+                }
+                if (OnMissionRef(intro))
+                {
+                    HideDummy();
+                    if (!introShot && Time.time - levelSince >= 9f && GetComponent<AutoTester>() != null)
+                    {
+                        // Auto test: late in the intro, the floor in view, Yi where Eigong stands
+                        introShot = true;
+                        string introDir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "yiarena");
+                        System.IO.Directory.CreateDirectory(introDir);
+                        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(introDir, "intro.png"));
+                    }
+                    if (Time.time >= nextClear)
+                    {
+                        nextClear = Time.time + 0.25f;
+                        RemoveEigong(false);
+                    }
+                    return;
+                }
+                Plugin.Log.LogInfo($"[YiArena] intro ended at {Time.time - levelSince:F2}s");
+                intro = null;
+                if (!spawned)
+                {
+                    Begin();
+                }
+                StartFight();
+            }
             SkipCutscenes();
             if (Time.time >= nextClear)
             {
                 // The skipped cutscenes' ends may bring Eigong or his dummy back: keep them out the whole time
                 nextClear = Time.time + 0.25f;
-                RemoveEigong();
+                RemoveEigong(true);
                 FollowYi();
                 KeepListener();
             }
@@ -98,6 +162,7 @@ namespace NineSolsMemoryPractice
                 if (Time.time - levelSince >= SpawnDelay)
                 {
                     Begin();
+                    StartFight();
                 }
                 return;
             }
@@ -167,7 +232,7 @@ namespace NineSolsMemoryPractice
         /// Takes out every boss level monster of the room (Eigong), the cutscenes' Eigong dummies, and any boss
         /// health bar but Yi's (the skipped intro's end shows Eigong's).
         /// </summary>
-        private static void RemoveEigong()
+        private static void RemoveEigong(bool dummies)
         {
             foreach (var bar in Object.FindObjectsOfType<UIBossHP>())
             {
@@ -177,7 +242,7 @@ namespace NineSolsMemoryPractice
                     bar.gameObject.SetActive(false);
                 }
             }
-            foreach (var a in Object.FindObjectsOfType<Animator>())
+            foreach (var a in dummies ? Object.FindObjectsOfType<Animator>() : new Animator[0])
             {
                 if (a.name == "YiGung_Dummy" && a.gameObject.scene.name == Scene)
                 {
@@ -195,19 +260,58 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// Eigong's intro dummy, kept unseen while the intro plays: the timeline still drives it, so it is not
+        /// taken out of the scene until the intro is over.
+        /// </summary>
+        private void HideDummy()
+        {
+            if (dummy == null)
+            {
+                dummy = Object.FindObjectsOfType<Animator>().FirstOrDefault(a => a.name == "YiGung_Dummy" && a.gameObject.scene.name == Scene);
+            }
+            if (dummy == null)
+            {
+                return;
+            }
+            foreach (var r in dummy.GetComponentsInChildren<Renderer>())
+            {
+                r.enabled = false;
+            }
+            if (dummyShadows == null)
+            {
+                // The room's shadow sprites under Eigong, on the floor and up his body: not his children
+                float x = dummy.transform.position.x;
+                dummyShadows = Object.FindObjectsOfType<SpriteRenderer>()
+                    .Where(r => r.name == "Shadow" && r.gameObject.scene.name == Scene && Mathf.Abs(r.bounds.center.x - x) < 20f)
+                    .ToArray<Renderer>();
+                Plugin.Log.LogInfo($"[YiArena] intro hides {dummyShadows.Length} shadows of Eigong");
+            }
+            // Switched off whole: their own script turns a hidden renderer back on
+            foreach (var r in dummyShadows)
+            {
+                if (r != null && r.gameObject.activeSelf)
+                {
+                    r.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        /// <summary>Spawns Yi: in Eigong's place, held still, while the intro plays; else across from the player.</summary>
         private void Begin()
         {
             spawned = true;
-            if (camWalls != null)
-            {
-                // Keep the player on screen as the boss fight does; Yi is held between the same walls
-                camWalls.VoteBlockPlayer(this);
-                votedWalls = camWalls;
-                ReadBounds();
-            }
-            Plugin.Log.LogInfo($"[YiArena] bounds {MinX:F0}..{MaxX:F0} walls={(camWalls != null ? camWalls.name + " active=" + camWalls.isActiveAndEnabled + " at " + camWalls.transform.position.x.ToString("F0") : "none")}");
             var player = Player.i;
             float px = player.transform.position.x;
+            if (intro != null)
+            {
+                HideDummy();
+                float ix = dummy != null ? dummy.transform.position.x : px + SpawnDistance;
+                var held = HubYi.Spawn(new Vector3(ix, player.transform.position.y, player.transform.position.z), true);
+                Plugin.Log.LogInfo($"[YiArena] Yi spawned={held != null} held for the intro at x={ix:F0}, player x={px:F0}");
+                return;
+            }
+            ReadBounds();
             // Across from the player, on the side with more room
             float dir = 1f;
             if (HasBounds)
@@ -221,6 +325,23 @@ namespace NineSolsMemoryPractice
             }
             var yi = HubYi.Spawn(new Vector3(x, player.transform.position.y, player.transform.position.z));
             Plugin.Log.LogInfo($"[YiArena] Yi spawned={yi != null} at x={x:F0}, player x={px:F0}");
+        }
+
+        /// <summary>The fight starts: the walls hold the player on screen, the music starts and Yi moves.</summary>
+        private void StartFight()
+        {
+            if (camWalls != null)
+            {
+                // Keep the player on screen as the boss fight does; Yi is held between the same walls
+                camWalls.VoteBlockPlayer(this);
+                votedWalls = camWalls;
+                ReadBounds();
+            }
+            Plugin.Log.LogInfo($"[YiArena] bounds {MinX:F0}..{MaxX:F0} walls={(camWalls != null ? camWalls.name + " active=" + camWalls.isActiveAndEnabled + " at " + camWalls.transform.position.x.ToString("F0") : "none")}");
+            if (HubYi.Current != null)
+            {
+                HubYi.Current.EndIntro();
+            }
             try
             {
                 SingletonBehaviour<ApplicationCore>.Instance.soundManager.ambienceManager.PlayAmbience(
@@ -284,6 +405,12 @@ namespace NineSolsMemoryPractice
                 TestResult = "no Yi";
                 yield break;
             }
+            t0 = Time.time;
+            while (yi.Held && Time.time - t0 < 15f)
+            {
+                yield return null;
+            }
+            Plugin.Log.LogInfo($"[YiArena] test: Yi released after {Time.time - t0:F2}s held={yi.Held}");
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "yiarena");
             System.IO.Directory.CreateDirectory(dir);
             int eigong = Object.FindObjectsOfType<MonsterBase>().Count(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.MiniBoss);

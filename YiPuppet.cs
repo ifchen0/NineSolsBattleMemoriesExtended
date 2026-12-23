@@ -103,6 +103,13 @@ namespace NineSolsMemoryPractice
             Destroy(holder);
             AutoAttributeManager.AutoReferenceAllChildren(rig);
             puppet.SetUpSound(rig);
+            // A cutscene switches the player's body off behind its stand-in: the copy keeps its own on
+            var body = rig.transform.Find("PlayerSprite");
+            if (body != null && !body.gameObject.activeSelf)
+            {
+                Plugin.Log.LogInfo("[YiPuppet] body was switched off on the player (a cutscene), switched on in the copy");
+                body.gameObject.SetActive(true);
+            }
             rig.SetActive(true);
             for (int i = 0; i < src.parameterCount; i++)
             {

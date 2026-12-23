@@ -115,6 +115,21 @@ namespace NineSolsMemoryPractice
         internal bool IsDead => mode == Mode.Dead;
         internal UIBossHP HpUi => hpUi;
 
+        /// <summary>Standing still through the arena's intro: no reading of the player, no decisions, no health bar.</summary>
+        internal bool Held { get; private set; }
+
+        /// <summary>The intro is over: the health bar comes up and the fight starts.</summary>
+        internal void EndIntro()
+        {
+            if (!Held)
+            {
+                return;
+            }
+            Held = false;
+            ShowHpBar();
+            ToIdle(0.3f);
+        }
+
         /// <summary>Auto test: ends the fight at once.</summary>
         internal void TestKill()
         {
@@ -126,7 +141,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
-        internal static HubYi Spawn(Vector3 position)
+        internal static HubYi Spawn(Vector3 position, bool held = false)
         {
             if (Current != null)
             {
@@ -140,6 +155,7 @@ namespace NineSolsMemoryPractice
             }
             puppet.gameObject.name = "HubYi";
             var boss = puppet.gameObject.AddComponent<HubYi>();
+            boss.Held = held;
             boss.Build(puppet);
             Current = boss;
             return boss;
@@ -210,7 +226,10 @@ namespace NineSolsMemoryPractice
                 sprite.gameObject.AddComponent<YiRecolor>();
             }
             groundY = transform.position.y;
-            ShowHpBar();
+            if (!Held)
+            {
+                ShowHpBar();
+            }
             Plugin.Log.LogInfo($"[HubYi] spawned at {transform.position} hp={hp}");
             ToIdle(1.0f);
         }
@@ -1327,7 +1346,7 @@ namespace NineSolsMemoryPractice
                 }
             }
             float dx = player.transform.position.x - transform.position.x;
-            if (!standStill)
+            if (!standStill && !Held)
             {
                 Sense(player, dx);
             }
@@ -1350,7 +1369,7 @@ namespace NineSolsMemoryPractice
                         {
                             PatternTick(dx);
                         }
-                        else if (modeTime >= idleFor && !standStill)
+                        else if (modeTime >= idleFor && !standStill && !Held)
                         {
                             Decide(dx);
                         }
