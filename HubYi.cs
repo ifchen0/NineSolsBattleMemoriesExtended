@@ -2082,6 +2082,64 @@ namespace NineSolsMemoryPractice
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
             }
+            // The virtual pad: the player driven by button presses, the boss held still; the log shows whether
+            // each press gives the player's own move
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "pad"))
+            {
+                yield return PadSmokeTest(boss, player);
+            }
+            // A talisman on a low boss set off by the player: the boss breaks it or drinks first
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase detonate");
+                // With and without 無懼玉 (the test save wears it); its equip flag is put back afterwards
+                var endure = player.mainAbilities.EndureFooExplodeJade;
+                bool endureWas = endure.equipped.CurrentValue;
+                foreach (var (gap, potions, withEndure) in new[] { (80f, 3, false), (220f, 3, false), (80f, 0, false), (80f, 3, true), (80f, 0, true) })
+                {
+                    endure.equipped.CurrentValue = withEndure;
+                    Plugin.Log.LogInfo($"[HubYi] detonate 無懼玉 {endure.IsActivated}");
+                    standStill = true;
+                    boss.ToIdle(999f);
+                    yield return new WaitForSeconds(0.6f);
+                    boss.hp = MaxHp * 0.3f;
+                    boss.potions = potions;
+                    boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
+                    player.Facing = Facings.Right;
+                    player.chiContainer.GainFull();
+                    // Not in the auto style the talisman only goes off from the palm itself: when the palm ends
+                    // without the detonation (PlayerFooAttackState.ClearFooCheck) or the player is hurt, it is gone
+                    player.ChangeState(PlayerStateType.FooAttack);
+                    float tw = Time.time;
+                    while (!boss.TalismanOnMe && Time.time - tw < 2f)
+                    {
+                        yield return null;
+                    }
+                    boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
+                    standStill = false;
+                    float hp0 = boss.hp;
+                    player.ChangeState(PlayerStateType.FooExplode);
+                    Plugin.Log.LogInfo($"[HubYi] detonate case gap {gap:F0} potions {potions} stuck={boss.TalismanOnMe} player {player.CurrentStateType}");
+                    float t0 = Time.time;
+                    string last = null;
+                    while (Time.time - t0 < 2.5f && Current == boss)
+                    {
+                        string m = $"{boss.ModeName} / {player.CurrentStateType}";
+                        if (m != last)
+                        {
+                            last = m;
+                            Plugin.Log.LogInfo($"[HubYi] detonate {Time.time - t0:F2} yi {m} gap {boss.transform.position.x - player.transform.position.x:F0}");
+                        }
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] detonate case end: yi hp {hp0:F0} -> {boss.hp:F0}, potions {boss.potions}, still stuck={boss.TalismanOnMe}");
+                    boss.ExpirePlayerFoo();
+                    player.health.GainFull();
+                }
+                endure.equipped.CurrentValue = endureWas;
+                standStill = false;
+                boss.hp = MaxHp;
+            }
             // The player's own moves, pressed as the user would, from where they start in a fight: how the boss
             // answers each, and whether it is hit
             if (Current == boss && Phase("answers"))

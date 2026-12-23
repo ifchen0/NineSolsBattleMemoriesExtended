@@ -34,6 +34,8 @@ namespace NineSolsMemoryPractice
             Other,
             Open,
             Whiff,
+            /// <summary>The player sets off its talismans (PlayerFooExplodeState: the all and charge styles) with one on a low boss.</summary>
+            Detonate,
         }
 
         // Seconds from a player action to the boss acting on it
@@ -193,6 +195,10 @@ namespace NineSolsMemoryPractice
                 {
                     r = Read.Whiff;
                 }
+                if (r == Read.None && ps == PlayerStateType.FooExplode && TalismanOnMe && hp < MaxHp * DetonateHp)
+                {
+                    r = Read.Detonate;
+                }
                 if (r != Read.None)
                 {
                     Note(r, ps);
@@ -259,13 +265,21 @@ namespace NineSolsMemoryPractice
             }
             // The slash out of a jump in, or the next swing, is part of what is already being answered; only a
             // different kind of move takes its place
-            if (pendingThreat && r != Read.GroundPalm && r != Read.AirPalm && r != Read.ChargeRelease && r != Read.Arrow)
+            if (pendingThreat && r != Read.Detonate && r != Read.GroundPalm && r != Read.AirPalm && r != Read.ChargeRelease && r != Read.Arrow)
             {
                 return;
             }
+            if (!string.IsNullOrEmpty(TestOnly))
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} noted {r} ({ps}) in {ModeName}");
+            }
             seen = r;
             seenState = ps;
-            seenAt = Time.time + YiRandom.Range(ReactMin, ReactMax);
+            // A jump in is decided on at its take off, so the jump can be met on its way; a swing at the boss
+            // jumping to meet it is parried in time
+            seenAt = Time.time + (r == Read.JumpIn ? YiRandom.Range(JumpReactMin, JumpReactMax)
+                : MeetingInAir && (r == Read.AirSwing || r == Read.Swing) ? 0.03f
+                : YiRandom.Range(ReactMin, ReactMax));
             seenUntil = seenAt + ReadKeep;
         }
 
@@ -335,6 +349,12 @@ namespace NineSolsMemoryPractice
                 if (modeTime < HurtCancelAt || Airborne)
                 {
                     return false;
+                }
+                if (s == Read.Detonate)
+                {
+                    // The palm that stuck it left the boss hurt: a parry does nothing against the blast
+                    AnswerDetonate(dx);
+                    return true;
                 }
                 if (Mathf.Abs(dx) < 110f && s != Read.ChargeHold)
                 {
@@ -444,14 +464,13 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.JumpIn:
-                    if (Retreats(0.3f))
+                    if (!forceMeet && Retreats(0.3f))
                     {
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
                     }
-                    else if (forceMeet || r < MeetJumpRate)
+                    else if ((forceMeet || r < MeetJumpRate) && MeetJump(dx))
                     {
-                        MeetJump(dx);
                     }
                     else if (r < MeetJumpRate + (1f - MeetJumpRate) * 0.57f)
                     {
@@ -463,6 +482,9 @@ namespace NineSolsMemoryPractice
                         Think("roll under the jump in");
                         RollThrough(dx);
                     }
+                    break;
+                case Read.Detonate:
+                    AnswerDetonate(dx);
                     break;
                 case Read.GroundPalm:
                 case Read.AirPalm:
@@ -568,6 +590,14 @@ namespace NineSolsMemoryPractice
             float reach = s == Read.Arrow ? 9999f : s == Read.AirPalm || s == Read.GroundPalm ? 180f : s == Read.ChargeRelease ? ChargeReach : 130f;
             if (Mathf.Abs(dx) > reach || s == Read.ChargeHold)
             {
+                return;
+            }
+            if (MeetingInAir && (s == Read.AirSwing || s == Read.Swing))
+            {
+                // The planned slash stays: once the parry is over it comes at once
+                Think($"air parry the {s} on the way to meet the jump");
+                Face(dx);
+                StartSegment("AirParry");
                 return;
             }
             float r = YiRandom.Value;

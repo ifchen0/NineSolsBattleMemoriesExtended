@@ -17,8 +17,22 @@ namespace NineSolsMemoryPractice
         /// <summary>Share of the back jumps that turn into a palm back in (with the chi): a retreat stays mostly a retreat.</summary>
         private const float BackFollowUpRate = 0.35f;
 
-        /// <summary>Share of the answers to a jump in (past the retreats) that jump to meet it with the air slashes.</summary>
-        private const float MeetJumpRate = 0.3f;
+        /// <summary>Share of the answers to a jump in (past the retreats) that jump to meet it with the air slashes; more at low health.</summary>
+        private float MeetJumpRate => Mathf.Lerp(0.5f, 0.65f, Pressure);
+
+        /// <summary>How soon after the player's take off the boss decides on a jump in: a little reaction time, so not every jump is stopped.</summary>
+        private const float JumpReactMin = 0.1f;
+        private const float JumpReactMax = 0.15f;
+
+        // The meet: the slash's hit comes about this long after it starts; it reaches this far ahead and this
+        // far up or down (feet to feet); the boss steers to stand this far short of the player
+        private const float AirSwingLead = 0.1f;
+        private const float MeetReach = 60f;
+        private const float MeetMaxDy = 35f;
+        private const float MeetStand = 40f;
+        // The earliest slash, so the boss is plainly off the ground (about 55 up), and the latest
+        private const float MeetFirst = 0.2f;
+        private const float MeetLast = 0.6f;
 
         /// <summary>
         /// The air slashes and the air palm only go once Yi is about level with the player: from higher up they
@@ -56,7 +70,8 @@ namespace NineSolsMemoryPractice
                 ("ForwardAttack", "JumpForward", "attack", 240f),
                 ("ForwardDash", "JumpForward", "dash", 240f),
                 ("OverAttack", "JumpOver", "attack", 60f), ("OverPalm", "JumpOver", "palm", 60f),
-                ("BackPalm", "JumpBack", "palm", 60f), ("MeetJump", null, null, 150f), ("ChargeAtJump", "Charge", null, 150f),
+                ("BackPalm", "JumpBack", "palm", 60f), ("MeetJump", null, null, 150f), ("MeetJumpNear", null, null, 100f),
+                ("MeetJumpFar", null, null, 220f), ("MeetJumpSwing", null, null, 150f), ("ChargeAtJump", "Charge", null, 150f),
             };
             try
             {
@@ -67,6 +82,10 @@ namespace NineSolsMemoryPractice
                         break;
                     }
                     standStill = true;
+                    if (boss.InPattern)
+                    {
+                        boss.EndPattern("test case");
+                    }
                     boss.ToIdle(999f);
                     float w = Time.time;
                     while ((player.CurrentStateType != PlayerStateType.Normal || !player.IsOnGround || boss.FooPending || boss.mode != Mode.Idle) && Time.time - w < 4f)
@@ -83,7 +102,7 @@ namespace NineSolsMemoryPractice
                     float hp0 = player.health.currentValue;
                     Plugin.Log.LogInfo($"[HubYi] air test {c.what} start: gap {c.gap:F0}");
                     forceFollow = c.follow;
-                    forceMeet = c.what == "MeetJump";
+                    forceMeet = c.what.StartsWith("MeetJump");
                     standStill = c.what == "ChargeAtJump";
                     if (c.demo != null)
                     {
@@ -103,13 +122,24 @@ namespace NineSolsMemoryPractice
                     }
                     if (c.demo == null || c.what == "ChargeAtJump")
                     {
+                        // One frame read with the player on the ground first: held still, the boss read nothing,
+                        // so the take off would not show as one
+                        yield return null;
                         // A full jump at Yi, jump held for the variable jump time
                         player.GroundJump();
                         float j0 = Time.time;
                         float jumpSpeed = player.statData.JumpSpeedStat.Value;
                         float next = 0f;
+                        bool swung = false;
                         while (Time.time - j0 < 0.9f && Current == boss)
                         {
+                            // The player swings first, before Yi's slash
+                            if (c.what == "MeetJumpSwing" && !swung && Time.time - j0 >= 0.22f)
+                            {
+                                swung = true;
+                                player.ChangeState(PlayerStateType.Attack, true);
+                                Plugin.Log.LogInfo($"[HubYi] air test player swings at {Time.time - j0:F2}");
+                            }
                             if (Time.time - j0 < 0.35f)
                             {
                                 player.VelX = 200f;
@@ -244,12 +274,99 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>The jump in met in the air: a jump at the player that slashes once close, high, where it is.</summary>
-        private void MeetJump(float dx)
+        private bool MeetJump(float dx)
         {
-            Think("meet the jump in the air");
-            Face(dx);
-            StartAir(new AirPlan { Name = "JumpMeet", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = ActInRange, ActRange = 80f, ActMaxDy = FollowUpMaxDy, After = 0.4f });
+            var p = Player.i;
+            var st = Air;
+            if (p == null || st == null || p.IsOnGround)
+            {
+                return false;
+            }
+            // Where the player's jump goes (its speed now, then the jump's own rules) against where the boss's
+            // own full jump is: the first slash time at which the two are level and the boss can get in reach
+            float yiX = transform.position.x;
+            for (float ts = MeetFirst; ts <= MeetLast; ts += 1f / 60f)
+            {
+                float th = ts + AirSwingLead;
+                Vector2 pp = PlayerAirAt(p, st, th);
+                if (pp.y - groundY < 10f)
+                {
+                    // Down already: no longer on its arc
+                    break;
+                }
+                float dy = Mathf.Abs(JumpHeightAt(st, th) - (pp.y - groundY));
+                float gap = Mathf.Abs(pp.x - yiX);
+                if (dy > MeetMaxDy || gap > st.MaxRun * th + MeetReach)
+                {
+                    continue;
+                }
+                int side = pp.x >= yiX ? 1 : -1;
+                float target = ClampToArena(pp.x - side * MeetStand);
+                if (Mathf.Abs(target - yiX) > st.MaxRun * th)
+                {
+                    target = yiX + side * st.MaxRun * th;
+                }
+                Think($"meet the jump: slash at {ts:F2}s, player then at {pp.x - yiX:F0},{pp.y - groundY:F0} (now {dx:F0}), Yi {JumpHeightAt(st, th):F0} up, steer to {target - yiX:F0}");
+                Face(dx);
+                StartAir(new AirPlan { Name = "JumpMeet", Steer = Steer.Point, TargetX = target, Act = AirAct.Attack, ActAt = ts, After = 0.4f });
+                return true;
+            }
+            Think($"no meeting point on the jump from {dx:F0}");
+            return false;
         }
+
+        /// <summary>The boss's own jump, jump held: its height t seconds in (StepAir's rules, without the air jump).</summary>
+        private static float JumpHeightAt(AirStats st, float t)
+        {
+            const float dt = 1f / 120f;
+            float y = 0f, vy = st.JumpSpeed, time = 0f;
+            bool rising = true;
+            while (time < t)
+            {
+                if (rising && time >= st.VarJumpTime && y > 36f)
+                {
+                    rising = false;
+                }
+                if (!rising)
+                {
+                    vy = Approach(vy, st.MaxFall, st.Gravity * dt);
+                }
+                y += vy * dt;
+                time += dt;
+            }
+            return Mathf.Max(0f, y);
+        }
+
+        /// <summary>
+        /// Where the player in the air is t seconds from now: its speed now kept across (the arena holds it),
+        /// its rise kept to the end of the jump's held time, then falling as the jump does.
+        /// </summary>
+        private Vector2 PlayerAirAt(Player p, AirStats st, float t)
+        {
+            const float dt = 1f / 120f;
+            Vector2 v = p.Velocity;
+            float x = p.transform.position.x, y = p.transform.position.y;
+            float riseLeft = v.y > 0f ? Mathf.Max(0f, st.VarJumpTime - (Time.time - playerAirFrom)) : 0f;
+            float vx = Mathf.Clamp(v.x, -250f, 250f);
+            for (float time = 0f; time < t; time += dt)
+            {
+                if (time >= riseLeft)
+                {
+                    v.y = Approach(v.y, st.MaxFall, st.Gravity * dt);
+                }
+                y += v.y * dt;
+                x += vx * dt;
+                if (y <= groundY)
+                {
+                    y = groundY;
+                    break;
+                }
+            }
+            return new Vector2(ClampToArena(x), y);
+        }
+
+        /// <summary>The meet jump before its slash: the player swinging first is parried in the air, then the slash answers.</summary>
+        private bool MeetingInAir => mode == Mode.Air && plan != null && plan.Name == "JumpMeet" && !acted;
 
         /// <summary>
         /// A full charge held as the player jumps in: kept, not dropped for a parry or a roll, to be let go as

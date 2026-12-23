@@ -91,6 +91,45 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>Health share under which a detonation of a talisman on the boss is answered.</summary>
+        private const float DetonateHp = 0.4f;
+
+        /// <summary>A talisman of the player's is stuck on the boss.</summary>
+        private bool TalismanOnMe => playerFoo != null && playerFoo.bindingFoo != null;
+
+        /// <summary>
+        /// The player sets off the talisman on a low boss. A hit on the player cancels it (PlayerHurtState clears
+        /// the talismans), except with 無懼玉, which takes hits during the detonation as internal injury
+        /// (PlayerHealth.ReceiveDamage). So: close by, the hit (now and then a drink instead); further, a drink
+        /// while it can, else in for the hit. Against 無懼玉: a drink, else a roll whose invincibility can take
+        /// the blast.
+        /// </summary>
+        private void AnswerDetonate(float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            var p = Player.i;
+            bool endures = p != null && p.mainAbilities.EndureFooExplodeJade.IsActivated;
+            bool close = dist < DashAttackMax;
+            if (CanHeal && (endures || !close || YiRandom.Value < 0.3f))
+            {
+                Think($"drink before the talisman goes off ({dist:F0} away)");
+                StartHeal();
+                return;
+            }
+            if (endures)
+            {
+                Think($"roll at the talisman detonation (無懼玉) from {dist:F0}");
+                RollThrough(dx);
+                return;
+            }
+            if (!Pursue(dx, "the talisman detonation"))
+            {
+                Think($"in at the talisman detonation from {dist:F0}");
+                Face(dx);
+                StartApproach(DashAttackReach, Then.DashAttack);
+            }
+        }
+
         /// <summary>A talisman of the player's still on the boss comes off with it.</summary>
         private void ExpirePlayerFoo()
         {

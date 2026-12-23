@@ -13,7 +13,7 @@ namespace NineSolsMemoryPractice
     {
         private enum JumpPhase { Jumping, PrepareToFall, Falling }
 
-        internal enum Steer { None, Forward, Toward, Over, Away }
+        internal enum Steer { None, Forward, Toward, Over, Away, Point }
 
         internal enum AirAct { None, Attack, Dash, Parry, Charge, Foo, Kick }
 
@@ -38,6 +38,8 @@ namespace NineSolsMemoryPractice
             internal int Hits = 2;
             internal float After = 0.3f;
             internal bool FaceBack;
+            /// <summary>For Steer.Point: the x steered to.</summary>
+            internal float TargetX;
         }
 
         internal const float ActAtApex = -2f;
@@ -204,6 +206,9 @@ namespace NineSolsMemoryPractice
                     break;
                 case Steer.Away:
                     return -steerSide;
+                case Steer.Point:
+                    target = plan.TargetX;
+                    break;
                 default:
                     return 0;
             }
