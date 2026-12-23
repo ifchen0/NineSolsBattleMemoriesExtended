@@ -303,6 +303,8 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[HubYi] ===== test phase {phase}");
             string item = TestOnly.Split(',').Select(x => x.Trim()).First(x => x.StartsWith(phase));
             var only = item.Contains("=") ? item.Substring(item.IndexOf('=') + 1).Split('|') : new string[0];
+            // "reactlow" / "predictlow": the boss at 40% health (below the trade line)
+            float hpShare = item.StartsWith(phase + "low") ? 0.4f : 1f;
             var moves = new[] { "G0A1", "G0A3", "G0RA", "G0Cb", "G0Fp", "G0B", "Hr+A1", "Ja+A1", "Jf+A1", "Da+A1", "Ja+Fp", "Ja+K" };
             var gaps = new[] { 30f, 60f, 90f, 120f, 160f, 200f, 260f };
             FakePlayer.Attach();
@@ -337,7 +339,7 @@ namespace NineSolsMemoryPractice
                         boss.EndPattern("test");
                         boss.ToIdle(react ? 0.1f : 999f);
                         guardOff = !guardOn;
-                        boss.hp = MaxHp;
+                        boss.hp = MaxHp * hpShare;
                         player.transform.position = start;
                         player.Facing = Facings.Right;
                         player.health.GainFull();

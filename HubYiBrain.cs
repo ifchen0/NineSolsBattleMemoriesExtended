@@ -496,6 +496,13 @@ namespace NineSolsMemoryPractice
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
                     }
+                    else if (!forceMeet && !Trades && PlayerCanPalm(Player.i))
+                    {
+                        // Low on health: a jump that can turn into the air palm is not met in the air (the
+                        // palm would be traded for the slash); rolled under instead
+                        Think($"roll under the jump in (palm possible, hp {hp / MaxHp:P0})");
+                        RollThrough(dx);
+                    }
                     else if ((forceMeet || r < MeetJumpRate) && MeetJump(dx))
                     {
                     }

@@ -12,7 +12,35 @@ namespace NineSolsMemoryPractice
     /// </summary>
     internal partial class HubYi
     {
-        private enum Guard { Stay, Parry, RollThrough, RollBack, Jump }
+        private enum Guard { Stay, Parry, RollThrough, RollBack, Jump, Palm }
+
+        // At or above this share of health the boss trades: a hit no guard avoids is taken in the palm (which
+        // is not knocked out of, as with 無懼玉) to stick the talisman back
+        private const float TradeHp = 0.5f;
+
+        // The ground palm's reach for a trade (the dash stops 23 short of the player, about 145 in)
+        private const float TradePalmReach = 120f;
+
+        private bool Trades => hp >= MaxHp * TradeHp;
+
+        /// <summary>
+        /// Whether the player can start a palm now, as Player.FooAttackCheck: chi for it, no talisman already
+        /// deposited, and the air palm not used yet in this jump.
+        /// </summary>
+        private static bool PlayerCanPalm(Player p)
+        {
+            if (p == null || SingletonBehaviour<FooManager>.Instance == null || SingletonBehaviour<FooManager>.Instance.IsAnyDeposit)
+            {
+                return false;
+            }
+            if (p.IsAirBorne && p.airFooAttackCount != 0)
+            {
+                return false;
+            }
+            var a = p.mainAbilities;
+            float need = a.FooExplodeAutoStyle.IsActivated && !a.FooExplodeAutoStyleUpgrade.IsActivated ? 2f : 1f;
+            return p.chiContainer.Value >= need;
+        }
 
         // Tests: the boss answers only (starts nothing), and the guards from the prediction can be off (the
         // answer table's distance rules alone, as before)
@@ -140,6 +168,11 @@ namespace NineSolsMemoryPractice
                         best = i;
                     }
                 }
+                if (best < 0 && Trades && CanFoo && !Airborne && Mathf.Abs(dx) < TradePalmReach)
+                {
+                    Think($"guard vs {th.Move}: {report} -> Palm (trade at hp {hp / MaxHp:P0})");
+                    return Guard.Palm;
+                }
                 if (best < 0)
                 {
                     for (int i = 0; i < table.Length; i++)
@@ -214,6 +247,11 @@ namespace NineSolsMemoryPractice
                     break;
                 case Guard.RollBack:
                     BackOff(dx, $"the {what}", false);
+                    break;
+                case Guard.Palm:
+                    Think($"palm through the {what}, taking the hit");
+                    Face(dx);
+                    StartFoo(false, PickFooLevel());
                     break;
                 case Guard.Jump:
                     Think($"jump the {what}");
