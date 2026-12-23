@@ -141,6 +141,10 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
+        /// <summary>The bank of Eigong's fight, kept loaded (counted with the game's own loads) while a Yi is up.</summary>
+        private const string YiGongBank = "A11_Boss_YiGong";
+        private bool bankLoaded;
+
         internal static HubYi Spawn(Vector3 position, bool held = false)
         {
             if (Current != null)
@@ -156,6 +160,9 @@ namespace NineSolsMemoryPractice
             puppet.gameObject.name = "HubYi";
             var boss = puppet.gameObject.AddComponent<HubYi>();
             boss.Held = held;
+            // Eigong's own sounds (the talisman stuck on the player) are only in his fight's bank
+            AkBankManager.LoadBank(YiGongBank, false, false, boss);
+            boss.bankLoaded = true;
             boss.Build(puppet);
             Current = boss;
             return boss;
@@ -1775,6 +1782,11 @@ namespace NineSolsMemoryPractice
                 Current = null;
             }
             yiFx.Clear();
+            if (bankLoaded)
+            {
+                bankLoaded = false;
+                AkBankManager.UnloadBank(YiGongBank, this);
+            }
             RemoveTalisman(false);
             ExpirePlayerFoo();
             Unfreeze(Player.i);

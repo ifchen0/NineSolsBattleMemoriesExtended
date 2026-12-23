@@ -23,6 +23,7 @@
     <Reference Include="$(ManagedDir)\netstandard.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
     <Reference Include="$(ManagedDir)\AK.Wwise.Unity.API.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\AK.Wwise.Unity.MonoBehaviour.dll" Private="false" />
     <Reference Include="$(ManagedDir)\RCG_General.dll" Private="false" />
     <Reference Include="$(ManagedDir)\rcg.rcgmakercore.Runtime.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
