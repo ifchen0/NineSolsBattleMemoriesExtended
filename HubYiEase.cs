@@ -4,7 +4,8 @@ namespace NineSolsMemoryPractice
 {
     /// <summary>
     /// Yi's health sets how loose he plays: at full health he reacts later, lets some moves come, rests after
-    /// his attacks and does not chase every opening; as it runs down he tightens up to his full strength.
+    /// his attacks and does not chase every opening; as it runs down he tightens up, to his full strength at
+    /// 30% and under.
     /// The potions he still has do not count (he seldom gets the time to drink them). Once he has been killed
     /// (the revive used), he plays at full strength for the rest of the fight.
     /// </summary>
@@ -22,7 +23,10 @@ namespace NineSolsMemoryPractice
         /// <summary>Chance at full ease that an opening of the player's is not chased.</summary>
         private const float EaseSkipPursue = 0.5f;
 
-        /// <summary>His share of health before the revive is used, 0 after it.</summary>
+        /// <summary>Health share under which he is at full strength.</summary>
+        private const float EaseFloorHp = 0.3f;
+
+        /// <summary>1 at full health down to 0 at EaseFloorHp and under; 0 once the revive is used.</summary>
         private float Ease
         {
             get
@@ -33,7 +37,7 @@ namespace NineSolsMemoryPractice
                 {
                     return 0f;
                 }
-                return Mathf.Clamp01(hp / MaxHp);
+                return Mathf.Clamp01((hp / MaxHp - EaseFloorHp) / (1f - EaseFloorHp));
             }
         }
 
