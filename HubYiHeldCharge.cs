@@ -57,8 +57,9 @@ namespace NineSolsMemoryPractice
         private float HeldChargeReach => chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
 
         /// <summary>
-        /// A full charge at its release time: let go now when the player is in reach or open, or it has waited
-        /// long enough; else held on.
+        /// A full charge at its release time, any charge on the ground and not only one kept through a parry:
+        /// let go now when the player is in reach and not parrying, or it has waited long enough; else held on
+        /// (out of reach the swing would miss, open or not).
         /// </summary>
         private bool HeldChargeGoes(Player player, float dx)
         {
@@ -66,8 +67,7 @@ namespace NineSolsMemoryPractice
             {
                 return true;
             }
-            var ps = player.CurrentStateType;
-            return Mathf.Abs(dx) <= HeldChargeReach && (IsOpen(ps) || ps != PlayerStateType.Parry);
+            return Mathf.Abs(dx) <= HeldChargeReach && player.CurrentStateType != PlayerStateType.Parry;
         }
     }
 }

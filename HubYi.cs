@@ -1356,8 +1356,18 @@ namespace NineSolsMemoryPractice
                 float nextHit = next != null && pl != null ? GuardHit(Guard.Stay, next, pl.transform.position.x - transform.position.x) : -1f;
                 if (pl != null && nextHit >= 0f && nextHit - Time.time < 0.3f)
                 {
-                    Think($"{next.Move} would hit in {nextHit - Time.time:F2}s: parry out of the roll");
-                    StartParry(pl.transform.position.x - transform.position.x);
+                    float pdx = pl.transform.position.x - transform.position.x;
+                    // A parry only where it stops the move (not a talisman palm, nor the first two arrows)
+                    if (GuardHit(Guard.Parry, next, pdx) < 0f)
+                    {
+                        Think($"{next.Move} would hit in {nextHit - Time.time:F2}s: parry out of the roll");
+                        StartParry(pdx);
+                    }
+                    else
+                    {
+                        Think($"{next.Move} would hit in {nextHit - Time.time:F2}s, past a parry: roll out of the roll");
+                        RollThrough(pdx);
+                    }
                     return;
                 }
                 if (pl != null)
@@ -1737,7 +1747,6 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
-            WatchHugeRenderers();
             StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();

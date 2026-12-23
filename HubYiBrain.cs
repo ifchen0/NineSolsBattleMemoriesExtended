@@ -610,9 +610,10 @@ namespace NineSolsMemoryPractice
             int back = dx > 0f ? -1 : 1;
             if (WallWithin(back, 80f))
             {
-                // Nowhere to go: stand and parry; the talisman palm, which no parry stops, is rolled through
+                // Nowhere to go: stand and parry; the talisman palm and the first two arrows, which no parry
+                // stops, are rolled through
                 var th = ThreatNow();
-                if (th != null && (th.Move == PMove.GroundPalm || th.Move == PMove.AirPalm))
+                if (th != null && (th.Move == PMove.GroundPalm || th.Move == PMove.AirPalm || (th.Move == PMove.Arrow && !ArrowParriable)))
                 {
                     Think($"roll through {why} at the wall");
                     RollThrough(dx);
