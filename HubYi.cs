@@ -180,12 +180,13 @@ namespace NineSolsMemoryPractice
             parts.Add(parryGo);
 
             AddDealer(rig, "HitBoxManager/AttackFront", 40f);
-            AddDealer(rig, "HitBoxManager/Third Attack", 55f);
-            AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", 80f);
+            AddDealer(rig, "HitBoxManager/Third Attack", ThirdDamage);
+            AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", ChargedDamage);
             AddHurtbox(rig, "Health(Don'tKey)");
             BuildPlayerFoo(rig, "Health(Don'tKey)");
             BuildFoo(rig);
             BuildSkills(rig);
+            BuildJades(rig);
 
             var player = Player.i;
             if (player != null && player.chargeAttackParticleAnim != null)
@@ -439,6 +440,11 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} DODGED {data.dealer.name} in {ModeName}");
                 return;
             }
+            if (Time.time < reviveUntil)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} REVIVE INVINCIBLE {data.dealer.name}");
+                return;
+            }
             float dmg = data.dealer.FinalValue;
             if (!unblockable && InCounterWindow)
             {
@@ -450,20 +456,39 @@ namespace NineSolsMemoryPractice
                 Deflect(dmg, data);
                 return;
             }
-            hp = Mathf.Max(0f, hp - dmg);
             CountHit();
-            // A real hit loses the internal injury for good, as PlayerHealth.ReceiveDamage does
-            internalInjury = 0f;
             if (hpUi != null)
             {
                 hpUi.animator.Play("Hurt", 0, 0f);
             }
             PlayRouter(hurtRouter, data);
             HitSound(data.dealer);
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} in {ModeName}");
+            // 無懼玉: the talisman's charge takes the whole hit as internal injury, and goes on
+            if (EnduresAll)
+            {
+                TakeInternal(dmg);
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} ENDURED {data.dealer.name} value={dmg:F1} hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
+                return;
+            }
+            // A real hit loses the internal injury for good, as PlayerHealth.ReceiveDamage does; 化傷玉 then
+            // takes part of it as new internal injury
+            internalInjury = 0f;
+            TakeInternal(dmg * HurtInternalRatio);
+            hp = Mathf.Max(0f, hp - dmg * (1f - HurtInternalRatio));
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} internal={internalInjury:F0} in {ModeName}");
             if (hp <= 0f)
             {
+                if (TryRevive())
+                {
+                    Hurt(data.dealer);
+                    return;
+                }
                 Die();
+                return;
+            }
+            // 無懼玉: the palm is not knocked out of
+            if (EnduresKnock)
+            {
                 return;
             }
             Hurt(data.dealer);
@@ -499,6 +524,7 @@ namespace NineSolsMemoryPractice
             }
             hurtVel = dir * knock;
             hurtVelY = up;
+            multiCounter = false;
             segment = null;
             airAction = null;
             moveHash = 0;
@@ -542,10 +568,7 @@ namespace NineSolsMemoryPractice
             PlayRouter(accurate ? accurateRouter : lateRouter, data);
             if (!accurate)
             {
-                float chip = dmg * ChipRatio();
-                float lost = Mathf.Min(chip, hp - 1f);
-                hp -= lost;
-                internalInjury += lost;
+                TakeInternal(dmg * ChipRatio());
             }
             GainChi();
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
@@ -652,6 +675,7 @@ namespace NineSolsMemoryPractice
             }
             // A talisman still out goes with the boss
             RemoveTalisman(true);
+            Unfreeze(Player.i);
             SetMode(Mode.Dead);
             ExpirePlayerFoo();
             queue.Clear();
@@ -1211,7 +1235,11 @@ namespace NineSolsMemoryPractice
                 return;
             }
             closeIns = 0;
-            playing = queue.Dequeue();
+            playing = ThirdSwing(queue.Dequeue());
+            if (playing == "AttackCharged")
+            {
+                PickBigSword();
+            }
             SetMode(Mode.Attack);
             // As PlayerAttackState scales the clips' root motion: standing attacks 0.55, charged attack 1
             puppet.MoveScale = playing == "AttackCharged" ? 1f : 0.55f;
@@ -1239,6 +1267,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             modeTime += Time.deltaTime;
+            RecoverInternal(Time.deltaTime);
             if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
             {
                 dodgeUntil = Time.time + 0.05f;
@@ -1389,6 +1418,11 @@ namespace NineSolsMemoryPractice
                     break;
                 case Mode.Hurt:
                     {
+                        // 神手玉: the counter's deflect goes back into the counter window
+                        if (MultiCounterCheck(player, dx))
+                        {
+                            break;
+                        }
                         // The counter after a parry comes as soon as the user's own does
                         if (counterNext && modeTime >= counterAt && !Airborne)
                         {
@@ -1598,6 +1632,7 @@ namespace NineSolsMemoryPractice
             }
             RemoveTalisman(false);
             ExpirePlayerFoo();
+            Unfreeze(Player.i);
             if (hpUi != null)
             {
                 hpUi.GetComponent<PoolObject>()?.ReturnToPool();
@@ -1733,6 +1768,10 @@ namespace NineSolsMemoryPractice
                 if (!yiEmitting)
                 {
                     return true;
+                }
+                if (YiBigSwordNode(__instance))
+                {
+                    return false;
                 }
                 if (__instance.childNode != null)
                 {
@@ -2102,6 +2141,14 @@ namespace NineSolsMemoryPractice
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
             }
+            if (Current == boss && Phase("playershield"))
+            {
+                yield return PlayerShieldTest(boss, player);
+            }
+            if (Current == boss && Phase("jades"))
+            {
+                yield return JadeTest(boss, player, parry);
+            }
             boss.idleFor = 0.5f;
             foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) }.Where(x => Phase(x.Item1)))
             {
@@ -2109,8 +2156,10 @@ namespace NineSolsMemoryPractice
                 if (phase == "kill")
                 {
                     boss.hp = 100f;
-                    // Low on health it would get away to drink: no potion, so the kill can be checked
+                    // Low on health it would get away to drink: no potion, so the kill can be checked; the
+                    // revive is checked in the jades phase
                     boss.potions = 0;
+                    boss.reviveUsed = true;
                     AttackAnalyzer.Shot("hubyi_bar");
                     boss.StartCoroutine(ShotLater("hubyi_end", 2.5f));
                 }

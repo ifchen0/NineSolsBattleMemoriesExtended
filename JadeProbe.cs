@@ -143,6 +143,29 @@ namespace NineSolsMemoryPractice
             {
                 Plugin.Log.LogInfo($"[JadeVis] state {s} exists={player.animator.HasState(0, Animator.StringToHash(s))}");
             }
+            foreach (var path in new[] { "HitBoxManager/ChargedAttackFront", "HitBoxManager/Third Attack", "HitBoxManager/Third Attack withFooCharge", "Effect_Attack/C 劍氣玉", "Effect_Attack/C charged", "Effect_Attack/ChargeAttack", "Effect_Attack/ChargePlayer" })
+            {
+                var t = rig.Find(path);
+                if (t != null)
+                {
+                    Tree(t, "rig/" + path);
+                }
+            }
+            foreach (var ed in rig.Find("HitBoxManager").GetComponentsInChildren<EffectDealer>(true))
+            {
+                var dd = ed.GetComponent<DamageDealer>();
+                Plugin.Log.LogInfo($"[JadeVis] dealer {Path(ed.transform).Replace(Path(rig) + "/", "")} type={ed.type} final={Safe(() => ed.FinalValue.ToString("F1"))} dmg={(dd != null ? dd.DamageAmount.ToString("F1") : "-")}");
+            }
+            if (player.reviveLootSpawnerHealth != null)
+            {
+                Tree(player.reviveLootSpawnerHealth.transform, "revive");
+                foreach (var f in typeof(LootSpawner).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                {
+                    object v = f.GetValue(player.reviveLootSpawnerHealth);
+                    string sv = v is Object o ? (o == null ? "null" : o.name) : v is IEnumerable e && !(v is string) ? "[" + string.Join(",", e.Cast<object>().Select(x => x is Object xo ? (xo == null ? "null" : xo.name) : x?.ToString())) + "]" : v?.ToString() ?? "null";
+                    Plugin.Log.LogInfo($"[JadeVis] revive LootSpawner.{f.Name}={sv}");
+                }
+            }
             foreach (var path in new[] { "Effect_Attack", "HitBoxManager" })
             {
                 var t = rig.Find(path);

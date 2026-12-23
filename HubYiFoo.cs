@@ -170,7 +170,8 @@ namespace NineSolsMemoryPractice
                     {
                         Release();
                     }
-                    else if (chargeCount > 0 && Mathf.Abs(dx) < EarlyReleaseRange && IsThreat(Player.i.CurrentStateType))
+                    // 無懼玉: a swing cannot interrupt the charge, so it is no reason to let go early
+                    else if (!EndureJade && chargeCount > 0 && Mathf.Abs(dx) < EarlyReleaseRange && IsThreat(Player.i.CurrentStateType))
                     {
                         Think($"talisman: early release at level {chargeCount}");
                         Release();
@@ -269,6 +270,8 @@ namespace NineSolsMemoryPractice
                 return;
             }
             StickTalisman();
+            // 定身玉
+            FreezeOnStick();
             // The hit clip carries on past the player, as the real player's does
             puppet.MoveScale = 1f;
             if (pattern == Pattern.RollPunish)

@@ -167,6 +167,7 @@ namespace NineSolsMemoryPractice
             }
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
             KnockBack(CounterKnock, 0f, "ParryCounterDeflectAttack");
+            multiCounter = true;
         }
 
         private int CounterChi

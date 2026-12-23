@@ -1,0 +1,620 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using UnityEngine;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// Yi's own jades, the ones that show on screen, built after the player's: the game's jade flags are shared
+    /// with the player, so each effect is done here for Yi alone.
+    /// 爆劍 (charged attack spends a chi for the big sword), 劍氣 (third swing spends two chi for the sword wave),
+    /// 無懼 (the talisman is not interrupted; on the player it shows nothing more), 神手 (counters chain),
+    /// 替死 (one death turned into a revive), 定身 (the talisman freezes the player a moment) and 化傷 (part of
+    /// each hit is internal injury, which recovers over time as the player's does).
+    /// Damage of the jade versions is the same as the plain ones: only the look and reach change.
+    /// </summary>
+    internal partial class HubYi
+    {
+        // Damage of the charged attack and the third swing, jade or not
+        private const float ChargedDamage = 80f;
+        private const float ThirdDamage = 55f;
+        // 化傷玉: the share of a hit taken as internal injury (Hurt Internal Dmg Ratio with the jade)
+        private const float HurtInternalRatio = 0.4f;
+        // 爆劍玉 / 劍氣玉: chi spent, and how often the AI spends it when it can
+        private const int BigSwordChi = 1;
+        private const int SwordWaveChi = 2;
+        private const float BigSwordRate = 0.7f;
+        private const float SwordWaveRate = 0.5f;
+        // 神手玉: how often the boss counters again while the player keeps attacking, and from when in the deflect
+        private const float MultiCounterRate = 0.7f;
+        private const float MultiCounterFrom = 0.1f;
+        // 替死玉: the health it comes back to, the invincibility (Player.DeadCheck) and the health orbs
+        private const float ReviveTo = 0.25f;
+        private const float ReviveInvincible = 0.5f;
+        private const int ReviveOrbs = 4;
+        // 定身玉: how long the talisman holds the player (monsters: boss 0.25, mini boss 0.5, others 1)
+        private const float FreezeTime = 0.5f;
+
+        private GameObject bigSwordDealer;
+        private GameObject plainChargeDealer;
+        private GameObject swordWaveDealer;
+        /// <summary>The charged attack under way spends its chi on the big sword.</summary>
+        private bool bigSword;
+        private bool reviveUsed;
+        private float reviveUntil = -1f;
+        private bool multiCounter;
+        private float internalSince;
+        private bool frozePlayer;
+
+        /// <summary>The jade parts on the rig: the jade branch of the charged attack's hit boxes, the third swing's
+        /// wave. Nodes of jades Yi does not have are switched off.</summary>
+        private void BuildJades(Transform rig)
+        {
+            plainChargeDealer = rig.Find("HitBoxManager/ChargedAttackFront/Posture Decrease/YiDamage")?.gameObject;
+            bigSwordDealer = AddDealer(rig, "HitBoxManager/ChargedAttackFront/[Dealer]蓄力斬 符爆", ChargedDamage);
+            SetBigSword(false);
+            swordWaveDealer = AddDealer(rig, "HitBoxManager/Third Attack withFooCharge", ThirdDamage);
+            // The copy keeps the jade nodes as the player's jades left them when it was made
+            // 無懼玉 shows nothing on the player: its shield node draws none of its sprites (checked on the real
+            // player, test phase playershield)
+            SetNode(rig, "Foo Endure Jade", false);
+            SetNode(rig, "背水效果/node(可關掉)", false);
+            SetNode(rig, "Lucky Jade AbilityChecker/ItemPickerCircle", false);
+            Plugin.Log.LogInfo($"[HubYi] jades: bigSword={bigSwordDealer != null}/{plainChargeDealer != null} wave={swordWaveDealer != null}");
+        }
+
+        private static void SetNode(Transform rig, string path, bool on)
+        {
+            var t = rig.Find(path);
+            if (t != null)
+            {
+                t.gameObject.SetActive(on);
+            }
+        }
+
+        // ---- 爆劍玉 ----
+
+        /// <summary>A charged attack starts: with chi, now and then, it is the big sword.</summary>
+        private void PickBigSword()
+        {
+            bigSword = chi >= BigSwordChi && (forceJades || Random.value < BigSwordRate);
+            if (bigSword)
+            {
+                chi -= BigSwordChi;
+                Think($"big sword (chi {chi:F0} left)");
+            }
+            SetBigSword(bigSword);
+        }
+
+        private void SetBigSword(bool on)
+        {
+            bigSwordDealer?.SetActive(on);
+            plainChargeDealer?.SetActive(!on);
+        }
+
+        // ---- 劍氣玉 ----
+
+        /// <summary>The third swing of a combo: with two chi, now and then, the charged swing with the wave.</summary>
+        private string ThirdSwing(string swing)
+        {
+            if (swing != "Attack3" || chi < SwordWaveChi || (!forceJades && Random.value >= SwordWaveRate))
+            {
+                return swing;
+            }
+            chi -= SwordWaveChi;
+            Think($"sword wave (chi {chi:F0} left)");
+            return "Attack3Charged";
+        }
+
+        // ---- 無懼玉 ----
+
+        /// <summary>Yi has 無懼玉.</summary>
+        private const bool EndureJade = true;
+
+        /// <summary>The talisman's charge and release (PlayerFooExplodeState): a hit is taken as internal injury only.</summary>
+        private bool EnduresAll => mode == Mode.Foo && (fooPhase == FooPhase.Charge || fooPhase == FooPhase.Release || fooPhase == FooPhase.Recovery);
+
+        /// <summary>The palm (PlayerFooAttackState): a hit is taken, but does not knock the boss out of it.</summary>
+        private bool EnduresKnock => mode == Mode.Foo;
+
+        // ---- 化傷玉 and internal injury ----
+
+        /// <summary>Takes internal injury, never below one health, as PlayerHealth.ReceiveRecoverableDamage.</summary>
+        private void TakeInternal(float amount)
+        {
+            float lost = Mathf.Min(amount, Mathf.Max(0f, hp - 1f));
+            hp -= lost;
+            internalInjury += lost;
+            internalSince = Time.time;
+        }
+
+        /// <summary>
+        /// Internal injury heals back by itself after a while without a new injury (InternalDamageUpdater), at
+        /// the player's base rate scaled to the boss's health.
+        /// </summary>
+        private void RecoverInternal(float dt)
+        {
+            if (internalInjury <= 0f || mode == Mode.Dead || Time.time - internalSince < InternalStartAfter)
+            {
+                return;
+            }
+            float n = Mathf.Min(internalInjury, InternalPerSecond * dt);
+            internalInjury -= n;
+            hp = Mathf.Min(MaxHp, hp + n);
+        }
+
+        private static float internalPerSecond = -1f;
+        private static float internalStartAfter = -1f;
+
+        private float InternalPerSecond
+        {
+            get
+            {
+                ReadInternalRates();
+                return internalPerSecond;
+            }
+        }
+
+        private float InternalStartAfter
+        {
+            get
+            {
+                ReadInternalRates();
+                return internalStartAfter;
+            }
+        }
+
+        /// <summary>The player's internal injury rates without its jades (恢復玉 changes them), per boss health.</summary>
+        private static void ReadInternalRates()
+        {
+            if (internalPerSecond >= 0f)
+            {
+                return;
+            }
+            internalPerSecond = 30f * MaxHp / 240f;
+            internalStartAfter = 3f;
+            var player = Player.i;
+            var up = player != null ? Traverse.Create(player.health).Field("_internalDamageUpdater").GetValue<InternalDamageUpdater>() : null;
+            if (up != null)
+            {
+                if (up.RecoverPerSecondStat != null)
+                {
+                    internalPerSecond = up.RecoverPerSecondStat.Stat.BaseValue / player.health.maxHealth.Value * MaxHp;
+                }
+                if (up.StartRecoverAfterStat != null)
+                {
+                    internalStartAfter = up.StartRecoverAfterStat.Stat.BaseValue;
+                }
+            }
+            Plugin.Log.LogInfo($"[HubYi] internal injury heals {internalPerSecond:F1}/s after {internalStartAfter:F1}s");
+        }
+
+        // ---- 神手玉 ----
+
+        /// <summary>
+        /// In the counter's deflect, the player still attacking: back into the counter window, as
+        /// PlayerCounterAttackState goes to ParryCounterDefense on a new parry press.
+        /// </summary>
+        private bool MultiCounterCheck(Player player, float dx)
+        {
+            if (!multiCounter || modeTime < MultiCounterFrom || Airborne)
+            {
+                return false;
+            }
+            if (!IsThreat(player.CurrentStateType) || Mathf.Abs(dx) > 130f)
+            {
+                return false;
+            }
+            multiCounter = false;
+            if (!forceJades && Random.value >= MultiCounterRate)
+            {
+                return false;
+            }
+            Think("counter again");
+            Face(dx);
+            hurtVel = 0f;
+            SetMode(Mode.Counter);
+            puppet.MoveScale = 0f;
+            CounterTo(CounterPhase.Defense, "ParryCounterDefense");
+            return true;
+        }
+
+        // ---- 替死玉 ----
+
+        /// <summary>
+        /// The first killing blow leaves one health and a moment of invincibility (Player.DeadCheck); health orbs
+        /// burst out of the body and fly back in, bringing the boss to a quarter of its health.
+        /// </summary>
+        private bool TryRevive()
+        {
+            if (reviveUsed)
+            {
+                return false;
+            }
+            reviveUsed = true;
+            hp = 1f;
+            internalInjury = 0f;
+            reviveUntil = Time.time + ReviveInvincible;
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} REVIVE");
+            StartCoroutine(ReviveOrbsRun());
+            return true;
+        }
+
+        private static GameObject orbPrefab;
+
+        /// <summary>The player's revive health drop (loot Spawner ReviveJade's Drop Health Variant).</summary>
+        private static GameObject OrbPrefab()
+        {
+            if (orbPrefab == null && Player.i != null && Player.i.reviveLootSpawnerHealth != null)
+            {
+                var list = Traverse.Create(Player.i.reviveLootSpawnerHealth).Field("dropItemPrefabs").GetValue<IList>();
+                if (list != null)
+                {
+                    foreach (var o in list)
+                    {
+                        if (o is Component c && c != null)
+                        {
+                            orbPrefab = c.gameObject;
+                            break;
+                        }
+                    }
+                }
+            }
+            return orbPrefab;
+        }
+
+        /// <summary>
+        /// Orbs as the loot spawner throws them: out of the body, then after 0.2 s pulled back in
+        /// (acceleration 1200, at most 800). Each one that arrives heals its share.
+        /// </summary>
+        private IEnumerator ReviveOrbsRun()
+        {
+            var prefab = OrbPrefab();
+            var center = hurtCol != null ? (Transform)hurtCol.transform : transform;
+            float share = (MaxHp * ReviveTo - 1f) / ReviveOrbs;
+            var orbs = new List<GameObject>();
+            var vels = new List<Vector2>();
+            for (int i = 0; i < ReviveOrbs; i++)
+            {
+                var go = prefab != null ? MakeOrb(prefab, center.position) : null;
+                orbs.Add(go);
+                float a = Mathf.Lerp(40f, 140f, (i + Random.value * 0.5f) / ReviveOrbs) * Mathf.Deg2Rad;
+                vels.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(250f, 350f));
+            }
+            Plugin.Log.LogInfo($"[HubYi] revive orbs: prefab={(prefab != null ? prefab.name : "-")}");
+            var pos = orbs.Select(o => (Vector2)center.position).ToList();
+            var done = new bool[ReviveOrbs];
+            float t = 0f;
+            while (done.Any(d => !d) && t < 3f)
+            {
+                float dt = Time.deltaTime;
+                t += dt;
+                Vector2 target = center.position;
+                for (int i = 0; i < ReviveOrbs; i++)
+                {
+                    if (done[i])
+                    {
+                        continue;
+                    }
+                    var v = vels[i];
+                    if (t < 0.2f)
+                    {
+                        v *= 1f - 4f * dt;
+                    }
+                    else
+                    {
+                        v += (target - pos[i]).normalized * 1200f * dt * 4f;
+                        v = Vector2.ClampMagnitude(v, 800f);
+                    }
+                    vels[i] = v;
+                    pos[i] += v * dt;
+                    if (orbs[i] != null)
+                    {
+                        orbs[i].transform.position = pos[i];
+                    }
+                    if (t >= 0.2f && (Vector2.Distance(pos[i], target) < 15f || t > 2.5f))
+                    {
+                        done[i] = true;
+                        if (orbs[i] != null)
+                        {
+                            Destroy(orbs[i]);
+                        }
+                        if (mode != Mode.Dead)
+                        {
+                            hp = Mathf.Min(MaxHp, hp + share);
+                            if (puppet.Animator.layerCount > 1)
+                            {
+                                puppet.Animator.Play("PlayerEffect Healing", 1, 0f);
+                            }
+                            PlaySfx("IntSFX_Gain_Health");
+                        }
+                    }
+                }
+                yield return null;
+            }
+            foreach (var o in orbs.Where(o => o != null))
+            {
+                Destroy(o);
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} revive done hp={hp:F0}");
+        }
+
+        /// <summary>A look-only copy of a health orb: no scripts, no colliders, nothing drawn without a material.</summary>
+        private GameObject MakeOrb(GameObject prefab, Vector3 at)
+        {
+            var holder = new GameObject("YiOrbHolder");
+            holder.SetActive(false);
+            var go = Instantiate(prefab, holder.transform);
+            go.name = "YiReviveOrb";
+            for (int pass = 0; pass < 3; pass++)
+            {
+                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    try
+                    {
+                        DestroyImmediate(mb);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            foreach (var col in go.GetComponentsInChildren<Collider2D>(true))
+            {
+                col.enabled = false;
+            }
+            foreach (var rb in go.GetComponentsInChildren<Rigidbody2D>(true))
+            {
+                rb.simulated = false;
+            }
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true).Where(r => r.sharedMaterial == null))
+            {
+                r.enabled = false;
+            }
+            go.transform.SetParent(null, false);
+            go.transform.position = at;
+            Destroy(holder);
+            go.SetActive(true);
+            return go;
+        }
+
+        // ---- 定身玉 ----
+
+        /// <summary>The talisman that sticks shows the freeze effect and holds the player still a moment.</summary>
+        private void FreezeOnStick()
+        {
+            if (talisman != null)
+            {
+                var node = talisman.GetComponentsInChildren<AbilityActivateChecker>(true).FirstOrDefault(c => c.name == "定身玉");
+                if (node != null)
+                {
+                    var child = node.childNode;
+                    Destroy(node);
+                    child?.SetActive(true);
+                }
+            }
+            var player = Player.i;
+            if (player == null || player.health.IsDead)
+            {
+                return;
+            }
+            StartCoroutine(FreezePlayer(player));
+        }
+
+        /// <summary>As MonsterBase.FreezeFor: the player's update stops (input, state, movement) and the body holds its pose.</summary>
+        private IEnumerator FreezePlayer(Player player)
+        {
+            frozePlayer = true;
+            player.FreezeWithVote(true, this);
+            player.VelX = 0f;
+            player.VelY = 0f;
+            float speed = player.animator.speed;
+            player.animator.speed = 0f;
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player frozen {FreezeTime}s");
+            float until = Time.time + FreezeTime;
+            while (Time.time < until && player != null && !player.health.IsDead && mode != Mode.Dead)
+            {
+                yield return null;
+            }
+            Unfreeze(player, speed);
+        }
+
+        private void Unfreeze(Player player, float speed = 1f)
+        {
+            if (!frozePlayer || player == null)
+            {
+                return;
+            }
+            frozePlayer = false;
+            player.FreezeWithVote(false, this);
+            if (player.animator.speed == 0f)
+            {
+                player.animator.speed = speed > 0f ? speed : 1f;
+            }
+        }
+
+        /// <summary>Test runs: every jade chance taken, so each shows once.</summary>
+        private static bool forceJades;
+
+        /// <summary>
+        /// Auto test phase "jades": each jade once against a player standing still, with screenshots: big sword,
+        /// sword wave, talisman shield and freeze, counter chain, internal injury healing back, revive.
+        /// </summary>
+        private static IEnumerator JadeTest(HubYi boss, Player player, PlayerParryState parry)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase jades");
+            forceJades = true;
+            if (parry != null)
+            {
+                parry.AutoParry = false;
+            }
+            var shield = boss.puppet.Animator.transform.Find("Foo Endure Jade");
+            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "Endure", "MultiCounter", "Revive" })
+            {
+                if (Current != boss)
+                {
+                    break;
+                }
+                boss.ToIdle(999f);
+                float w = Time.time;
+                while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                {
+                    yield return null;
+                }
+                yield return new WaitForSeconds(0.3f);
+                player.health.GainFull();
+                boss.hp = MaxHp;
+                boss.internalInjury = 0f;
+                boss.chi = boss.ChiMax;
+                player.Facing = Facings.Right;
+                float gap = what == "Endure" ? 80f : what == "MultiCounter" ? 45f : what == "Revive" ? 50f : 150f;
+                boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
+                yield return null;
+                Plugin.Log.LogInfo($"[HubYi] jade test {what} start chi={boss.chi}");
+                float t0 = Time.time;
+                bool shot = false;
+                bool endureHit = false;
+                bool shieldSeen = false;
+                int swings = 0;
+                float nextSwing = 0f;
+                switch (what)
+                {
+                    case "BigSword":
+                        boss.Demo("Charge");
+                        break;
+                    case "AirBigSword":
+                        boss.Demo("AirCharge");
+                        break;
+                    case "Wave":
+                        boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
+                        boss.Demo("Combo");
+                        break;
+                    case "Endure":
+                        boss.Demo("Foo");
+                        break;
+                    case "MultiCounter":
+                        boss.Demo("Counter");
+                        break;
+                    case "Revive":
+                        boss.hp = 30f;
+                        boss.ToIdle(999f);
+                        break;
+                }
+                boss.idleFor = 999f;
+                while (Current == boss && Time.time - t0 < 6f && (boss.mode != Mode.Idle || Time.time - t0 < (what == "Revive" ? 4f : 0.5f)))
+                {
+                    yield return null;
+                    string m = boss.ModeName;
+                    if (shield != null && shield.gameObject.activeInHierarchy)
+                    {
+                        shieldSeen = true;
+                    }
+                    if (!shot && ((what.Contains("BigSword") && (m == "AttackCharged" || (boss.mode == Mode.Air && boss.moveHash == AirChargeHash))) || (what == "Wave" && m == "Attack3Charged")))
+                    {
+                        shot = true;
+                        boss.StartCoroutine(ShotLater($"hubyi_jade_{what}", 0.15f));
+                    }
+                    if (what == "Endure" && boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Charge && !endureHit && player.CurrentStateType == PlayerStateType.Normal)
+                    {
+                        endureHit = true;
+                        boss.StartCoroutine(ShotLater("hubyi_jade_shield", 0.2f));
+                        player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                        player.ChangeState(PlayerStateType.Attack, true);
+                    }
+                    if ((what == "MultiCounter" && swings < 6) || (what == "Revive" && swings < 4))
+                    {
+                        // The stance lets go the moment before the swing, so the swing meets the counter window
+                        if (what == "MultiCounter" && swings == 0 && boss.mode == Mode.Counter && boss.counterPhase == CounterPhase.Prepare && boss.PhaseTime > 0.3f && boss.counterReleaseAt < 0f)
+                        {
+                            boss.counterReleaseAt = boss.PhaseTime;
+                        }
+                        bool ready = what == "Revive" || (boss.mode == Mode.Counter && boss.counterPhase == CounterPhase.Defense) || swings > 0;
+                        if (ready && Time.time >= nextSwing && player.CurrentStateType == PlayerStateType.Normal)
+                        {
+                            swings++;
+                            nextSwing = Time.time + 0.4f;
+                            player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                            player.ChangeState(PlayerStateType.Attack, true);
+                        }
+                    }
+                    if (what == "Revive" && boss.reviveUsed && !shot)
+                    {
+                        shot = true;
+                        boss.StartCoroutine(ShotLater("hubyi_jade_revive", 0.3f));
+                    }
+                }
+                Plugin.Log.LogInfo($"[HubYi] jade test {what} end: mode={boss.ModeName} hp={boss.hp:F0} internal={boss.internalInjury:F0} chi={boss.chi} shield={shieldSeen} revived={boss.reviveUsed}");
+                if (what == "Endure" || what == "MultiCounter")
+                {
+                    // Internal injury heals back after a while
+                    float i0 = boss.internalInjury;
+                    yield return new WaitForSeconds(boss.InternalStartAfter + 1f);
+                    Plugin.Log.LogInfo($"[HubYi] jade test internal heal: {i0:F0} -> {boss.internalInjury:F0} hp={boss.hp:F0}");
+                }
+            }
+            forceJades = false;
+            boss.reviveUsed = false;
+            boss.hp = MaxHp;
+        }
+
+        /// <summary>
+        /// Auto test phase "playershield": the real player holds a talisman on the boss with 無懼玉, to see what
+        /// of the shield the player's own rig shows and when (the ground truth for Yi's).
+        /// </summary>
+        private static IEnumerator PlayerShieldTest(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase playershield");
+            var main = player.mainAbilities;
+            Plugin.Log.LogInfo($"[HubYi] player endure jade equipped={main.EndureFooExplodeJade.IsEquipped} activated={main.EndureFooExplodeJade.IsActivated}");
+            var root = player.animator.transform.Find("Foo Endure Jade");
+            boss.ToIdle(999f);
+            player.health.GainFull();
+            player.chiContainer.GainFull();
+            player.Facing = Facings.Right;
+            boss.transform.position = new Vector3(player.transform.position.x + 70f, boss.groundY, boss.transform.position.z);
+            yield return new WaitForSeconds(0.3f);
+            float t0 = Time.time;
+            var run = boss.StartCoroutine(PlayerMoveMeter.Perform("FooHold"));
+            string last = "";
+            int shot = 0;
+            while (Time.time - t0 < 2.8f)
+            {
+                var on = root == null ? "no root" : string.Join(" ", root.GetComponentsInChildren<Transform>(false).Select(t => RelPath(t, root)).Where(x => x != null));
+                var an = root?.GetComponentInChildren<Animator>(false);
+                string st = an != null ? $"{an.GetCurrentAnimatorStateInfo(0).shortNameHash}@{an.GetCurrentAnimatorStateInfo(0).normalizedTime:F2}" : "-";
+                string line = $"state={player.CurrentStateType} root={(root != null && root.gameObject.activeSelf)} anim={st.Split('@')[0]} on=[{on}]";
+                if (line != last)
+                {
+                    last = line;
+                    Plugin.Log.LogInfo($"[HubYi] player shield {Time.time - t0:F2} {line} t={st}");
+                    if (shot < 6 && root != null && root.gameObject.activeInHierarchy)
+                    {
+                        shot++;
+                        AttackAnalyzer.Shot($"player_shield_{shot}");
+                    }
+                }
+                yield return null;
+            }
+            yield return run;
+            boss.ExpirePlayerFoo();
+            boss.hp = MaxHp;
+        }
+
+        /// <summary>Yi's charge effect is the player's prefab: its big sword node follows Yi's own choice, and
+        /// never takes the player's chi.</summary>
+        private static bool YiBigSwordNode(AbilityActivateChecker checker)
+        {
+            var boss = Current;
+            var main = Player.i != null ? Player.i.mainAbilities : null;
+            if (boss == null || main == null || checker.abilityData != main.ChargedAttackChiPowerJade.AbilityData || checker.childNode == null)
+            {
+                return false;
+            }
+            checker.childNode.SetActive(boss.bigSword);
+            Plugin.Log.LogInfo($"[HubYi] big sword node {(boss.bigSword ? "on" : "off")}");
+            return true;
+        }
+    }
+}

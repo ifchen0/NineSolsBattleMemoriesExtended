@@ -406,6 +406,7 @@ namespace NineSolsMemoryPractice
                 case AirAct.Charge:
                     Face(dx);
                     ChargeFx(false, false);
+                    PickBigSword();
                     StartSegment("AirCharge");
                     break;
                 case AirAct.Kick:
