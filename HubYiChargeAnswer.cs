@@ -1,0 +1,217 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// Yi's answers to a player standing in a charge, by distance: close in, one of his moves breaks it (the
+    /// swings, the kick, the palm); just out of its reach, his own charged attack outranges
+    /// it (the big sword's 184 against the player's 128); further out, the sword wave from where he stands.
+    /// Each move that costs chi is only picked with the chi for it.
+    /// </summary>
+    internal partial class HubYi
+    {
+        /// <summary>Share of the decisions out of the charge's reach that take the charged attack, when it fits.</summary>
+        private const float OutrangeRate = 0.5f;
+
+        /// <summary>Share of the decisions far from a held charge that fire the sword wave, with two chi.</summary>
+        private const float WaveAtChargeRate = 0.5f;
+
+        /// <summary>
+        /// Furthest the wave is fired from where Yi stands: the blade hit at 199 in the jades test and fell short
+        /// at 208 and 215 in the charges test; from further, Yi first walks in to <see cref="WaveWalkTo"/>.
+        /// </summary>
+        private const float WaveChargeMax = 195f;
+
+        private const float WaveWalkTo = 185f;
+
+        /// <summary>The charged attack only outranges a charge from past the player's charged reach (128) and the break band.</summary>
+        private const float OutrangeFrom = 150f;
+
+        /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
+        private void BreakCharge(float dist, float dx)
+        {
+            // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140)
+            var picks = new List<string> { "swing" };
+            if (dist > 60f)
+            {
+                picks.Add("kick");
+            }
+            if (CanFoo && dist > 30f && dist < PalmFrom)
+            {
+                picks.Add("palm");
+            }
+            string pick = forceBreak ?? picks[Random.Range(0, picks.Count)];
+            Think($"break the charge at {dist:F0}: {pick}");
+            Face(dx);
+            switch (pick)
+            {
+                case "kick":
+                    StartAir(KickPlan(dist));
+                    break;
+                case "palm":
+                    StartFoo(false, PickFooLevel());
+                    break;
+                default:
+                    if (dist < ComboRange + 10f)
+                    {
+                        Combo(0.3f + Random.value * 0.7f);
+                    }
+                    else
+                    {
+                        DashAttack(dist);
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>Just out of the charge's reach: the charged attack, plain or with the big sword, when it gets there.</summary>
+        private bool OutrangeCharge(float dist, float dx)
+        {
+            if (dist < OutrangeFrom || Airborne || (!forceJades && Random.value >= OutrangeRate) || !ChargeFits(dist))
+            {
+                return false;
+            }
+            Think($"outrange the charge from {dist:F0}");
+            Face(dx);
+            StartCharge(false);
+            return true;
+        }
+
+        /// <summary>Far from a held charge, with two chi: the sword wave, walking in first when the blade would fall short.</summary>
+        private bool WaveAtCharge(float dist, float dx)
+        {
+            if (chi < SwordWaveChi || Airborne || (!forceJades && Random.value >= WaveAtChargeRate))
+            {
+                return false;
+            }
+            Face(dx);
+            if (dist > WaveChargeMax)
+            {
+                Think($"walk in from {dist:F0} for the wave at the charge");
+                StartApproach(WaveWalkTo, Then.Wave);
+                return true;
+            }
+            WaveInPlace();
+            return true;
+        }
+
+        /// <summary>The charged third swing where Yi stands, for its sword wave; short of chi, a short wait instead.</summary>
+        private void WaveInPlace()
+        {
+            if (chi < SwordWaveChi || Airborne)
+            {
+                ToIdle(0.2f);
+                return;
+            }
+            chi -= SwordWaveChi;
+            Think($"sword wave at the charge (chi {chi:F0} left)");
+            queue.Clear();
+            playing = "Attack3Charged";
+            SetMode(Mode.Attack);
+            puppet.MoveScale = 0.55f;
+            SetAttackDir();
+            puppet.Play(playing);
+        }
+
+        /// <summary>Test runs: the break move to take, or null for a random one.</summary>
+        private static string forceBreak;
+
+        /// <summary>Test runs: the boss sees a held charge whatever the player does.</summary>
+        private static bool fakeCharge;
+
+        /// <summary>
+        /// Auto test phase "charges": the boss sees the player hold a charge from each distance and answers it:
+        /// each break move from close, the charged attack from out of the charge's reach, the wave from far (and
+        /// from further, after a walk in), and no wave without the chi. The log tells what it did and what hit.
+        /// </summary>
+        private static IEnumerator ChargeAnswerTest(HubYi boss, Player player, PlayerParryState parry)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase charges");
+            bool oldAuto = parry != null && parry.AutoParry;
+            if (parry != null)
+            {
+                parry.AutoParry = false;
+            }
+            forceJades = true;
+            try
+            {
+                var cases = new (string what, float gap, string brk, bool chi)[]
+                {
+                    ("BreakSwing", 100f, "swing", true), ("BreakKick", 100f, "kick", true),
+                    ("BreakPalm", 80f, "palm", true), ("OutrangePlain", 166f, null, false), ("OutrangeBig", 184f, null, true),
+                    ("BackOffFar", 176f, null, false),
+                    ("WaveNear", 205f, null, true), ("WaveWalk", 290f, null, true), ("WaveNoChi", 215f, null, false),
+                };
+                foreach (var c in cases)
+                {
+                    if (Current != boss)
+                    {
+                        break;
+                    }
+                    fakeCharge = false;
+                    // Set up with the boss held still, so the last case's pursuit does not run into this one
+                    standStill = true;
+                    boss.ToIdle(999f);
+                    float w = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    player.health.GainFull();
+                    boss.hp = MaxHp;
+                    boss.chi = c.chi ? boss.ChiMax : 0;
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(player.transform.position.x + c.gap, boss.groundY, boss.transform.position.z);
+                    yield return null;
+                    forceBreak = c.brk;
+                    fakeCharge = true;
+                    standStill = false;
+                    float hp0 = player.health.currentValue;
+                    Plugin.Log.LogInfo($"[HubYi] charge test {c.what} start: gap {c.gap:F0} chi={boss.chi}");
+                    boss.idleFor = 0f;
+                    float t0 = Time.time;
+                    bool shot = false;
+                    // One answer: once the boss has acted and is back to Idle, the case is over
+                    bool acted = false;
+                    while (Current == boss && Time.time - t0 < 4f)
+                    {
+                        if (boss.mode != Mode.Idle)
+                        {
+                            acted = true;
+                            fakeCharge = boss.mode == Mode.Approach;
+                            if (!shot && Time.time - t0 > 0.35f)
+                            {
+                                shot = true;
+                                boss.StartCoroutine(ShotLater($"hubyi_charge_{c.what}", 0f));
+                            }
+                        }
+                        else if (acted)
+                        {
+                            break;
+                        }
+                        yield return null;
+                    }
+                    fakeCharge = false;
+                    forceBreak = null;
+                    Plugin.Log.LogInfo($"[HubYi] charge test {c.what} end: player hp {hp0:F0} -> {player.health.currentValue:F0}, chi={boss.chi}, moved to {boss.transform.position.x - player.transform.position.x:F0}");
+                }
+            }
+            finally
+            {
+                standStill = false;
+                fakeCharge = false;
+                forceBreak = null;
+                forceJades = false;
+                if (parry != null)
+                {
+                    parry.AutoParry = oldAuto;
+                }
+                boss.hp = MaxHp;
+                player.health.GainFull();
+            }
+        }
+    }
+}

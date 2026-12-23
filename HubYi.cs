@@ -41,7 +41,7 @@ namespace NineSolsMemoryPractice
         private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Space, Dead }
 
         /// <summary>What an approach does when it reaches its goal.</summary>
-        private enum Then { Decide, Combo, DashAttack, Queue }
+        private enum Then { Decide, Combo, DashAttack, Queue, Wave }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -781,7 +781,10 @@ namespace NineSolsMemoryPractice
                 }
                 else if (dist < ChargeReach + 120f)
                 {
-                    ToIdle(0.2f);
+                    if (!WaveAtCharge(dist, dx))
+                    {
+                        ToIdle(0.2f);
+                    }
                     return;
                 }
             }
@@ -1367,6 +1370,10 @@ namespace NineSolsMemoryPractice
                             {
                                 Combo(Random.value);
                             }
+                            else if (approachThen == Then.Wave)
+                            {
+                                WaveInPlace();
+                            }
                             else
                             {
                                 Decide(dx);
@@ -1409,6 +1416,10 @@ namespace NineSolsMemoryPractice
                         if (chargeAir)
                         {
                             StartAir(new AirPlan { Name = "AirCharge", Steer = Steer.Toward, Act = AirAct.Charge, ActAt = ActAtApex, After = 0.6f });
+                        }
+                        else if (HoldsChargeForLanding(player, dx))
+                        {
+                            // The player is up in the air close by: the swing waits for it to come down
                         }
                         else
                         {
@@ -2237,6 +2248,14 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("arrows"))
             {
                 yield return ArrowTest(boss, player);
+            }
+            if (Current == boss && Phase("air"))
+            {
+                yield return AirMixTest(boss, player, parry);
+            }
+            if (Current == boss && Phase("charges"))
+            {
+                yield return ChargeAnswerTest(boss, player, parry);
             }
             if (Current == boss && Phase("parries"))
             {

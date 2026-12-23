@@ -123,7 +123,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>The charge glow shows: PlayerChargingUpdate lights it after MinChargeTime (0.5 s).</summary>
-        private static bool ChargeShows(Player p) => p.IsCharging && p.AttackChargedTimer > 0.5f;
+        private static bool ChargeShows(Player p) => fakeCharge || (p.IsCharging && p.AttackChargedTimer > 0.5f);
 
         /// <summary>What a new player state is, as the boss reads it.</summary>
         private Read ReadOf(Player p, PlayerStateType s, PlayerStateType was)
@@ -287,7 +287,9 @@ namespace NineSolsMemoryPractice
         /// <summary>Acts on a read; false when the boss is too busy to, so the read is kept a while.</summary>
         private bool OnSeen(Read s, float dx)
         {
-            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space
+            // Walking in to send the wave at a charge, the charge itself does not turn it from its way
+            bool waveWalk = mode == Mode.Approach && approachThen == Then.Wave && s == Read.ChargeHold;
+            bool free = (mode == Mode.Idle || (mode == Mode.Approach && !waveWalk) || mode == Mode.Space)
                 // Its own charge is let go when the player comes at it
                 || (mode == Mode.ChargeUp && Mathf.Abs(dx) < 130f && s != Read.Open && s != Read.Whiff && s != Read.ChargeHold);
             switch (s)
@@ -299,6 +301,10 @@ namespace NineSolsMemoryPractice
                         Pursue(dx, s == Read.Whiff ? "whiff" : seenState.ToString());
                     }
                     return true;
+            }
+            if (s == Read.JumpIn && KeepChargeAtJump(dx))
+            {
+                return true;
             }
             if (free)
             {
@@ -396,23 +402,16 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeHold:
-                    if (dist < 150f && (r < Mathf.Lerp(0.85f, 0.5f, Caution) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
+                    if (dist < OutrangeFrom && (forceBreak != null || r < Mathf.Lerp(0.85f, 0.5f, Caution) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
                     {
-                        // On the ground: a jump slash passes over a player standing to charge
-                        Think($"break the charge at {dist:F0}");
-                        Face(dx);
-                        if (dist < ComboRange + 10f)
-                        {
-                            Combo(0.3f + Random.value * 0.7f);
-                        }
-                        else
-                        {
-                            DashAttack(dist);
-                        }
+                        BreakCharge(dist, dx);
                     }
                     else if (dist < ChargeReach)
                     {
-                        BackOff(dx, "the charge", false);
+                        if (!OutrangeCharge(dist, dx))
+                        {
+                            BackOff(dx, "the charge", false);
+                        }
                     }
                     break;
                 case Read.ChargeRelease:
@@ -438,7 +437,11 @@ namespace NineSolsMemoryPractice
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
                     }
-                    else if (r < 0.57f)
+                    else if (forceMeet || r < MeetJumpRate)
+                    {
+                        MeetJump(dx);
+                    }
+                    else if (r < MeetJumpRate + (1f - MeetJumpRate) * 0.57f)
                     {
                         Think("parry the jump in");
                         StartParry(dx);
