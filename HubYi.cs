@@ -1922,7 +1922,15 @@ namespace NineSolsMemoryPractice
                 float hp0 = boss.hp;
                 player.ChangeState(PlayerStateType.FooAttack);
                 boss.StartCoroutine(ShotLater("hubyi_player_foo", 0.6f));
-                yield return new WaitForSeconds(3.5f);
+                // The real player's palm dash and hit clip, frame by frame: how far it carries the player
+                float tp = Time.time;
+                while (Time.time - tp < 1.2f)
+                {
+                    var info = player.animator.GetCurrentAnimatorStateInfo(0);
+                    Plugin.Log.LogInfo($"[HubYi] player palm {Time.time - tp:F2} dx={player.transform.position.x - boss.transform.position.x:F0} state={player.CurrentStateType} anim={info.shortNameHash} t={info.normalizedTime:F2}");
+                    yield return null;
+                }
+                yield return new WaitForSeconds(2.3f);
                 Plugin.Log.LogInfo($"[HubYi] player talisman test: hp {hp0:F0} -> {boss.hp:F0} stuck={boss.playerFoo != null && boss.playerFoo.HasFoo()}");
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
@@ -1972,6 +1980,56 @@ namespace NineSolsMemoryPractice
                 }
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
+            }
+            // The palm dash against a player standing, parrying, and rolling into it or away at its start: where
+            // the dash stops (23 short of the player unless the talisman sticks, then past it)
+            if (Current == boss && Phase("palm"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase palm");
+                Vector3 home = player.transform.position;
+                foreach (var how in new[] { "stand", "parry", "Roll", "RollLeft" })
+                {
+                    if (Current != boss)
+                    {
+                        yield break;
+                    }
+                    boss.ToIdle(999f);
+                    boss.ExpirePlayerFoo();
+                    float w = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    player.health.GainFull();
+                    player.transform.position = home;
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(home.x + 80f, boss.groundY, boss.transform.position.z);
+                    if (parry != null)
+                    {
+                        parry.AutoParry = how == "parry";
+                    }
+                    yield return null;
+                    boss.chi = boss.ChiMax;
+                    boss.Face(-1f);
+                    boss.StartFoo(false, 0);
+                    if (how.StartsWith("Roll"))
+                    {
+                        boss.StartCoroutine(PlayerMoveMeter.Perform(how));
+                    }
+                    float t0 = Time.time;
+                    while (Current == boss && boss.mode == Mode.Foo && Time.time - t0 < 2f)
+                    {
+                        Plugin.Log.LogInfo($"[HubYi] palm {how} {Time.time - t0:F2} dx={boss.transform.position.x - player.transform.position.x:F0} phase={boss.fooPhase} player={player.CurrentStateType}");
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] palm test {how}: ends dx={boss.transform.position.x - player.transform.position.x:F0} stuck={boss.talisman != null} mode={boss.ModeName}");
+                    boss.ExpirePlayerFoo();
+                }
+                if (parry != null)
+                {
+                    parry.AutoParry = oldAuto;
+                }
             }
             // Rhythm patterns against a player who parries every hit (each accurate parry knocks the boss back),
             // and the roll punish against a player who rolls at the explosion, through the boss and away from it

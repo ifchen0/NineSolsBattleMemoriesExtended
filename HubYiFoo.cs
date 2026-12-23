@@ -23,6 +23,10 @@ namespace NineSolsMemoryPractice
         private const float HitBreak = 0.333f;
         private const float HitDone = 0.5f;
         private const float AirPalmBreak = 0.5f;
+        // The real player's palm dash goes on after its long hit box touches and sticks its talisman 23 short of
+        // the boss (talisman test, frame log): the boss's dash stops there, so it neither sticks from on top of
+        // the player (its sticking comes three frames after the touch) nor runs into a player it missed
+        private const float PalmStopGap = 23f;
         private const float AirPalmDone = 0.583f;
         // FooCharging: a level at each Committed event, Done at the end; FooChargeExplodeAll: Break
         private static readonly float[] ChargeCommits = { 0.25f, 0.45f, 0.65f, 0.85f, 1.05f };
@@ -126,9 +130,18 @@ namespace NineSolsMemoryPractice
                             EndFoo();
                         }
                     }
-                    else if (t >= InitDashDone)
+                    else
                     {
-                        EndFoo();
+                        var pl = Player.i;
+                        float ahead = pl != null ? (pl.transform.position.x - transform.position.x) * puppet.Facing : -1f;
+                        if (puppet.MoveScale > 0f && ahead >= 0f && ahead < PalmStopGap)
+                        {
+                            HoldPalm($"at {ahead:F0}");
+                        }
+                        if (t >= InitDashDone)
+                        {
+                            EndFoo();
+                        }
                     }
                     break;
                 case FooPhase.Hit:
@@ -234,6 +247,20 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// The ground palm dash stops where it is, just short of the player: the talisman sticks there or not
+        /// (after the parry check), as the real player's does.
+        /// </summary>
+        private void HoldPalm(string why)
+        {
+            if (mode != Mode.Foo || fooPhase != FooPhase.Dash || fooAir || talisman != null || puppet.MoveScale == 0f)
+            {
+                return;
+            }
+            puppet.MoveScale = 0f;
+            Think($"palm dash held {why}");
+        }
+
         /// <summary>The palm met the player and the hit was not parried or dodged: the talisman sticks.</summary>
         private void PalmLanded()
         {
@@ -242,6 +269,8 @@ namespace NineSolsMemoryPractice
                 return;
             }
             StickTalisman();
+            // The hit clip carries on past the player, as the real player's does
+            puppet.MoveScale = 1f;
             if (pattern == Pattern.RollPunish)
             {
                 patternFooLanded = true;
