@@ -32,8 +32,9 @@ Story states
 - The HUD stays visible during the escape. The original game hides it there.
 
 Yi boss
-- A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the mod, in Eigong's arena with the music of Eigong's third phase. It uses the player's own moves: sword combos, charged slashes, dashes, jumps and air attacks, parries, the talisman palm, the kick and potions. Beating it returns you to the hub.
+- A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the mod, in Eigong's arena. The arena's own intro plays first, with Yi standing in Eigong's place; the music is either Eigong's third phase or the village battle, at random. It uses the player's own moves: sword combos, charged slashes, dashes, jumps and air attacks, parries, the talisman palm, the kick and potions. Beating it returns you to the hub.
 - The lower its health, the more rhythm combos it mixes in.
+- Some jades show on it as they do on the player: the big sword's explosions, the chi blade, the shield and internal injury.
 - It can be turned off with `YiBoss.Enabled` in the config file.
 
 Yi's state
@@ -97,8 +98,9 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 逃出研究所途中 HUD 會保持顯示（原版遊戲在那段會隱藏 HUD）。
 
 羿 boss 戰
-- 地圖上多一個 boss 挑戰「羿」：在易公的 boss 房，配上易公第三階段的音樂，和 mod 操控的另一個羿對戰。對手使用和玩家相同的招式：劍招連段、蓄力斬、衝刺、跳躍與空中攻擊、格擋、貼符、踢擊和喝藥。打贏後回到起點。
+- 地圖上多一個 boss 挑戰「羿」：在易公的 boss 房和 mod 操控的另一個羿對戰。先播 boss 房原本的開場，由羿站在易公的位置；音樂隨機為易公第三階段或村莊戰鬥的曲子。對手使用和玩家相同的招式：劍招連段、蓄力斬、衝刺、跳躍與空中攻擊、格擋、貼符、踢擊和喝藥。打贏後回到起點。
 - 對手的血量越低，會混入越多節奏型連招。
+- 部分玉石效果會像在玩家身上一樣顯示在對手身上：爆劍的爆炸、劍氣、護盾和內傷。
 - 可在設定檔用 `YiBoss.Enabled` 關閉。
 
 羿的狀態
