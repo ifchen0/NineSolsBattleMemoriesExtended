@@ -265,8 +265,9 @@ namespace NineSolsMemoryPractice
         internal static string TestResult = "";
 
         /// <summary>
-        /// Auto test: the fight goes on for a while with the player standing still, then the player stands
-        /// by the left edge so Yi fights against it, then Yi is beaten and the room must hand over to the hub.
+        /// Auto test: the fight goes on for a while with the player standing still, then the player walks far
+        /// left and back right, so the camera carries the fight along the room. Yi must stay on screen, within the
+        /// camera walls of each moment; then Yi is beaten and the room must hand over to the hub.
         /// </summary>
         internal static IEnumerator Test()
         {
@@ -287,23 +288,35 @@ namespace NineSolsMemoryPractice
             System.IO.Directory.CreateDirectory(dir);
             int eigong = Object.FindObjectsOfType<MonsterBase>().Count(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.MiniBoss);
             float minYi = float.MaxValue, maxYi = float.MinValue;
+            int frames = 0, outside = 0;
+            float worst = 0f;
             int shot = 0;
             SoundLog.On = true;
             for (int s = 0; s < 16 && HubYi.Current == yi; s++)
             {
-                // The camera follows both fighters, far each way along the room
-                if (s == 6 || s == 9 || s == 12)
+                // The player walks: left from 4 s to 9 s, right from 10 s to 15 s, and the camera follows
+                if (s == 4 || s == 10 || s == 15)
                 {
-                    float x = s == 6 ? -3300f : s == 9 ? -4300f : -1000f;
-                    player.transform.position = new Vector3(x, player.transform.position.y, player.transform.position.z);
-                    yi.transform.position = new Vector3(x + 100f, yi.transform.position.y, yi.transform.position.z);
-                    Plugin.Log.LogInfo($"[YiArena] test: player to x={x:F0}");
+                    PlayerMoveMeter.SetHeld("Left", s == 4);
+                    PlayerMoveMeter.SetHeld("Right", s == 10);
+                    Plugin.Log.LogInfo($"[YiArena] test: player walks {(s == 4 ? "left" : s == 10 ? "right" : "no more")} from x={player.transform.position.x:F0}");
                 }
                 for (float t = 0f; t < 1f && HubYi.Current == yi; t += Time.deltaTime)
                 {
                     float x = yi.transform.position.x;
                     minYi = Mathf.Min(minYi, x);
                     maxYi = Mathf.Max(maxYi, x);
+                    if (HasBounds)
+                    {
+                        // Past the camera walls of this moment, with some slack for a frame of lag
+                        float past = Mathf.Max(MinX - x, x - MaxX);
+                        frames++;
+                        if (past > 10f)
+                        {
+                            outside++;
+                            worst = Mathf.Max(worst, past);
+                        }
+                    }
                     yield return null;
                 }
                 var cam = Resources.FindObjectsOfTypeAll<CameraBoundWalls>().FirstOrDefault(w => w != null && w.gameObject.scene.name == Scene);
@@ -314,7 +327,10 @@ namespace NineSolsMemoryPractice
                 }
             }
             SoundLog.On = false;
-            bool inside = !HasBounds || (minYi >= MinX && maxYi <= MaxX);
+            PlayerMoveMeter.SetHeld("Left", false);
+            PlayerMoveMeter.SetHeld("Right", false);
+            // Written before leaving the room: its bounds are cleared on the way out
+            string fight = $"eigong={eigong} yiRange={minYi:F0}..{maxYi:F0} onScreen={(frames > 0 && outside == 0)} outside={outside}/{frames} worst={worst:F0}";
             yi.TestKill();
             string scene = SceneName();
             t0 = Time.time;
@@ -325,7 +341,7 @@ namespace NineSolsMemoryPractice
             // Let the hub settle before the next entry
             yield return new WaitForSecondsRealtime(3f);
             scene = SceneName();
-            TestResult = $"eigong={eigong} bounds={MinX:F0}..{MaxX:F0} yiRange={minYi:F0}..{maxYi:F0} inside={inside} after={scene}";
+            TestResult = $"{fight} after={scene}";
             Plugin.Log.LogInfo($"[YiArena] test: {TestResult}");
         }
 

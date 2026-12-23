@@ -95,6 +95,34 @@ namespace NineSolsMemoryPractice
             MoveAnalyzer.InputSim.Held.Clear();
         }
 
+        /// <summary>Holds or lets go of one of the player's buttons until told otherwise (for the boss tests).</summary>
+        internal static void SetHeld(string action, bool on)
+        {
+            var player = Player.i;
+            if (player == null)
+            {
+                return;
+            }
+            if (Plugin.Instance.gameObject.GetComponent<MoveAnalyzer.InputSim>() == null)
+            {
+                Plugin.Instance.gameObject.AddComponent<MoveAnalyzer.InputSim>();
+            }
+            InputManager.SuspendInBackground = false;
+            var a = MoveAnalyzer.Action(player, action);
+            if (a == null)
+            {
+                return;
+            }
+            if (on)
+            {
+                MoveAnalyzer.InputSim.Held.Add(a);
+            }
+            else
+            {
+                MoveAnalyzer.InputSim.Held.Remove(a);
+            }
+        }
+
         private static Move M(string label, float duration) => new Move { Label = label, Duration = duration };
 
         /// <summary>When not empty, only the moves whose label starts with one of these are measured.</summary>
