@@ -108,6 +108,91 @@ namespace NineSolsMemoryPractice
                 }
             }
             Plugin.Log.LogInfo($"[JadeCat] {jades.Count} jades, {count} references");
+            Visuals(player);
+        }
+
+        /// <summary>What the jade nodes and jade-only moves put on screen: objects, renderers, particles, clips.</summary>
+        private static void Visuals(Player player)
+        {
+            var rig = player.animator.transform;
+            foreach (var name in new[] { "背水效果", "Foo Endure Jade", "Lucky Jade AbilityChecker" })
+            {
+                var t = rig.Find(name);
+                if (t != null)
+                {
+                    Tree(t, "rig/" + name);
+                }
+            }
+            foreach (var c in Resources.FindObjectsOfTypeAll<AbilityActivateChecker>().Where(c => !c.gameObject.scene.IsValid()))
+            {
+                Tree(c.transform, "prefab/" + c.transform.root.name + "/" + c.name);
+            }
+            Plugin.Log.LogInfo($"[JadeVis] revive loot={(player.reviveLootSpawnerHealth != null ? Path(player.reviveLootSpawnerHealth.transform) : "-")} crit loot={(player.critHitHealthLoot != null ? Path(player.critHitHealthLoot.transform) : "-")}");
+            var potion = player.potion;
+            if (potion != null && potion.healBuffPlayer != null)
+            {
+                Tree(potion.healBuffPlayer.transform, "healBuff");
+            }
+            var ctrl = player.animator.runtimeAnimatorController;
+            foreach (var clip in ctrl.animationClips.Where(c => c != null && new[] { "attack3", "airdown", "counter", "revive", "rage" }.Any(k => c.name.ToLower().Contains(k))).Distinct())
+            {
+                var evs = string.Join(", ", clip.events.Select(e => $"{e.time:F3}:{e.functionName}({e.intParameter},{e.stringParameter})"));
+                Plugin.Log.LogInfo($"[JadeVis] clip {clip.name} len={clip.length:F3} events: {evs}");
+            }
+            foreach (var s in new[] { "Attack3", "Attack3Charged", "DashRollAirDown", "DashRoll", "ParryCounterDefense", "ParryCounterDeflectAttack" })
+            {
+                Plugin.Log.LogInfo($"[JadeVis] state {s} exists={player.animator.HasState(0, Animator.StringToHash(s))}");
+            }
+            foreach (var path in new[] { "Effect_Attack", "HitBoxManager" })
+            {
+                var t = rig.Find(path);
+                if (t != null)
+                {
+                    foreach (Transform ch in t)
+                    {
+                        Plugin.Log.LogInfo($"[JadeVis] {path}/{ch.name} active={ch.gameObject.activeSelf}");
+                    }
+                }
+            }
+        }
+
+        private static void Tree(Transform root, string tag)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                var parts = new List<string>();
+                foreach (var c in t.GetComponents<Component>())
+                {
+                    if (c == null || c is Transform)
+                    {
+                        continue;
+                    }
+                    string s = c.GetType().Name;
+                    if (c is SpriteRenderer sr)
+                    {
+                        s += $"({(sr.sprite != null ? sr.sprite.name : "-")} {sr.color})";
+                    }
+                    else if (c is ParticleSystem ps)
+                    {
+                        s += $"({ps.main.startColor.color} {ps.main.maxParticles})";
+                    }
+                    else if (c is FxPlayer fx)
+                    {
+                        s += $"({(fx.EmitPoolObject != null ? fx.EmitPoolObject.name : "-")})";
+                    }
+                    else if (c is Animator an)
+                    {
+                        s += $"({(an.runtimeAnimatorController != null ? an.runtimeAnimatorController.name : "-")})";
+                    }
+                    parts.Add(s);
+                }
+                string rel = t == root ? "." : t.name;
+                for (var p = t.parent; t != root && p != null && p != root; p = p.parent)
+                {
+                    rel = p.name + "/" + rel;
+                }
+                Plugin.Log.LogInfo($"[JadeVis] {tag} {rel} active={t.gameObject.activeSelf} [{string.Join(", ", parts)}]");
+            }
         }
 
         private static List<FieldInfo> FieldsOf(System.Type type, Dictionary<System.Type, List<FieldInfo>> cache)
