@@ -3,11 +3,10 @@ using UnityEngine;
 namespace NineSolsMemoryPractice
 {
     /// <summary>
-    /// How much health Yi still has in all, his own, his potions' and his revive's, sets how loose he plays:
-    /// with all of it he reacts later, lets some moves come, rests after his attacks and does not chase every
-    /// opening; as it runs out he tightens up to his full strength. Once he has been killed (the revive used),
-    /// he plays at full strength for the rest of the fight: he seldom gets the time to drink, so the potions
-    /// left would keep him loose after it.
+    /// Yi's health sets how loose he plays: at full health he reacts later, lets some moves come, rests after
+    /// his attacks and does not chase every opening; as it runs down he tightens up to his full strength.
+    /// The potions he still has do not count (he seldom gets the time to drink them). Once he has been killed
+    /// (the revive used), he plays at full strength for the rest of the fight.
     /// </summary>
     internal partial class HubYi
     {
@@ -23,7 +22,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Chance at full ease that an opening of the player's is not chased.</summary>
         private const float EaseSkipPursue = 0.5f;
 
-        /// <summary>1 at full health with all three potions and the revive, 0 with nothing left.</summary>
+        /// <summary>His share of health before the revive is used, 0 after it.</summary>
         private float Ease
         {
             get
@@ -34,9 +33,7 @@ namespace NineSolsMemoryPractice
                 {
                     return 0f;
                 }
-                // The revive brings him back to a quarter of his health
-                float revive = MaxHp * 0.25f;
-                return (hp + potions * HealAmount + revive) / (MaxHp + Potions * HealAmount + revive);
+                return Mathf.Clamp01(hp / MaxHp);
             }
         }
 
