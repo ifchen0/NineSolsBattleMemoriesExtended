@@ -239,7 +239,7 @@ namespace NineSolsMemoryPractice
         /// A damage dealer that follows a hit box object of the rig: the attack clips switch that object on and
         /// off, so the dealer is live exactly on the clip's hit frames. Its collider copies the hit box's shape.
         /// </summary>
-        private GameObject AddDealer(Transform rig, string path, float damage)
+        private GameObject AddDealer(Transform rig, string path, float damage, bool canParry = true)
         {
             var node = rig.Find(path);
             if (node == null)
@@ -253,10 +253,10 @@ namespace NineSolsMemoryPractice
             go.transform.SetParent(node, false);
             var col = CopyShape(node.GetComponent<Collider2D>(), go);
             TrackShape(node.GetComponent<Collider2D>(), col);
-            MakeDealer(go, col, damage, true);
+            MakeDealer(go, col, damage, canParry);
             go.SetActive(true);
             parts.Add(go);
-            Plugin.Log.LogInfo($"[HubYi] dealer on {path}: {Shape(col)} dmg={damage}");
+            Plugin.Log.LogInfo($"[HubYi] dealer on {path}: {Shape(col)} dmg={damage}{(canParry ? "" : " (not parriable)")}");
             return go;
         }
 
@@ -473,6 +473,8 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float dmg = data.dealer.FinalValue;
+            // The talisman palm is never parried (in the game only a dodge or a roll gets away from it)
+            unblockable |= IsPlayerPalm(data.dealer);
             if (!unblockable && InCounterWindow)
             {
                 Countered(data);

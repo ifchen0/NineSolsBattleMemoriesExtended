@@ -67,7 +67,8 @@ namespace NineSolsMemoryPractice
             // The dash on the ground switches on FooInit, the palm in the air Foo
             foreach (var path in new[] { "HitBoxManager/FooInit", "HitBoxManager/Foo" })
             {
-                var d = AddDealer(rig, path, 0f);
+                // The talisman palm cannot be parried, only dodged or rolled from
+                var d = AddDealer(rig, path, 0f, false);
                 if (d != null)
                 {
                     d.name = "YiPalm";

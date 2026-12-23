@@ -70,7 +70,7 @@ namespace NineSolsMemoryPractice
             playerFoo.events.depositEvent.AddListener(d =>
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player talisman stuck");
-                TakeHit(new EffectHitData(Player.i.fooEffectDealer, er), false);
+                TakeHit(new EffectHitData(Player.i.fooEffectDealer, er), true);
             });
             playerFoo.events.explodeEvent.AddListener(d =>
             {
@@ -108,6 +108,13 @@ namespace NineSolsMemoryPractice
         private float blastRollAt = -1f;
 
         /// <summary>A talisman of the player's is stuck on the boss.</summary>
+        /// <summary>The player's talisman palm (its ground or air box, HitBoxManager/FooInit or Foo).</summary>
+        private static bool IsPlayerPalm(EffectDealer d)
+        {
+            var p = Player.i;
+            return p != null && d != null && (d.name == "Foo" || d.name == "FooInit" || d == p.fooEffectDealer) && d.transform.IsChildOf(p.transform);
+        }
+
         private bool TalismanOnMe => playerFoo != null && playerFoo.bindingFoo != null;
 
         /// <summary>

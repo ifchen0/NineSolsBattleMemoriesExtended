@@ -170,7 +170,7 @@ namespace NineSolsMemoryPractice
                 }
                 // Reads that need no reaction: a counter stance releases on the attack itself, and a guess goes
                 // before the attack is seen
-                if (r != Read.None && r != Read.Open && mode == Mode.Counter && dist < 110f)
+                if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < 110f)
                 {
                     CounterSeesAttack();
                 }
@@ -595,7 +595,14 @@ namespace NineSolsMemoryPractice
             int back = dx > 0f ? -1 : 1;
             if (WallWithin(back, 80f))
             {
-                // Nowhere to go: stand and parry
+                // Nowhere to go: stand and parry; the talisman palm, which no parry stops, is rolled through
+                var th = ThreatNow();
+                if (th != null && (th.Move == PMove.GroundPalm || th.Move == PMove.AirPalm))
+                {
+                    Think($"roll through {why} at the wall");
+                    RollThrough(dx);
+                    return;
+                }
                 Think($"parry {why} at the wall");
                 StartParry(dx);
                 return;
@@ -644,7 +651,8 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float r = YiRandom.Value;
-            float rollRate = s == Read.Arrow ? 0.35f : s == Read.AirPalm || s == Read.GroundPalm ? 0.7f : 0.45f;
+            // The palm is never parried: rolled from, or left to pass
+            float rollRate = s == Read.Arrow ? 0.35f : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
             acted = true;
             if (r < rollRate)
             {
