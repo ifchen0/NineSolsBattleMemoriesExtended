@@ -2238,6 +2238,10 @@ namespace NineSolsMemoryPractice
             {
                 yield return ArrowTest(boss, player);
             }
+            if (Current == boss && Phase("parries"))
+            {
+                yield return ParryTest(boss, player, parry);
+            }
             boss.idleFor = 0.5f;
             foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) }.Where(x => Phase(x.Item1)))
             {
