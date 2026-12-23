@@ -1,0 +1,136 @@
+using System.Collections;
+using System.Linq;
+using HarmonyLib;
+using RCGFSM.Projectiles;
+using UnityEngine;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// The player's homing arrow (追蹤箭) chases Yi. In the game its "Monster Sensor" (a circle of 200 around the
+    /// arrow, on PhysicsBody) hands each Actor it meets to PlayerArrowProjectileFollower.ChaseMonsterTarget, which
+    /// takes only a MonsterBase: Yi is neither, so the arrow is pointed at him here, under the same rule.
+    /// </summary>
+    internal partial class HubYi
+    {
+        /// <summary>
+        /// The sensor's radius on the 追蹤箭 Lv3, as measured. The sensor is not a child of the arrow, so the
+        /// circle is taken around the arrow itself.
+        /// </summary>
+        private const float ArrowSenseRadius = 200f;
+
+        private Transform arrowTarget;
+
+        /// <summary>The middle of Yi's body, where the arrow flies to: the hurtbox's centre, kept while it is off.</summary>
+        private Transform ArrowTarget
+        {
+            get
+            {
+                if (arrowTarget == null && hurtCol != null)
+                {
+                    var go = new GameObject("YiArrowTarget");
+                    go.transform.SetParent(hurtCol.transform, false);
+                    go.transform.localPosition = hurtCol.offset;
+                    parts.Add(go);
+                    arrowTarget = go.transform;
+                }
+                return arrowTarget;
+            }
+        }
+
+        /// <summary>
+        /// Auto test phase "arrows": the player's homing arrow shot at Yi standing still, facing him and facing
+        /// away, with Yi in and out of the sensor's reach; the log tells where the arrow went and what it hit.
+        /// </summary>
+        private static IEnumerator ArrowTest(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase arrows");
+            var weapons = player.weaponDataCollection;
+            var saved = weapons.current;
+            var homing = weapons.currentAcquiredList.FirstOrDefault(w => w != null && w.name.Contains("追蹤"));
+            if (homing == null)
+            {
+                Plugin.Log.LogWarning("[HubYi] arrow test: no homing arrow");
+                yield break;
+            }
+            weapons.SetCurrent(homing);
+            try
+            {
+                foreach (var (what, gap, away) in new[] { ("toward", 150f, false), ("away", 150f, true), ("far", 400f, false) })
+                {
+                    if (Current != boss)
+                    {
+                        break;
+                    }
+                    boss.ToIdle(999f);
+                    float w = Time.time;
+                    while (player.CurrentStateType != PlayerStateType.Normal && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    boss.hp = MaxHp;
+                    boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
+                    player.Facing = away ? Facings.Left : Facings.Right;
+                    for (int i = 0; i < 20 && player.ammo.Value < player.ammo.MaxValue; i++)
+                    {
+                        player.ammo.Gain();
+                    }
+                    yield return null;
+                    Plugin.Log.LogInfo($"[HubYi] arrow test {what} start: Yi {gap:F0} away, player facing {(away ? "away" : "him")}");
+                    float hp0 = boss.hp;
+                    player.ChangeState(PlayerStateType.ShootArrow, true);
+                    boss.StartCoroutine(ShotLater($"hubyi_arrow_{what}", 0.6f));
+                    yield return new WaitForSeconds(2.5f);
+                    Plugin.Log.LogInfo($"[HubYi] arrow test {what} end: Yi hp {hp0:F0} -> {boss.hp:F0}");
+                }
+            }
+            finally
+            {
+                if (saved != null)
+                {
+                    weapons.SetCurrent(saved);
+                }
+                boss.hp = MaxHp;
+            }
+        }
+
+        [HarmonyPatch(typeof(PlayerArrowProjectileFollower), "Update")]
+        private static class ArrowFollowPatch
+        {
+            private static void Prefix(PlayerArrowProjectileFollower __instance)
+            {
+                var yi = Current;
+                if (yi == null)
+                {
+                    return;
+                }
+                var target = yi.ArrowTarget;
+                if (target == null)
+                {
+                    return;
+                }
+                if (yi.mode == Mode.Dead)
+                {
+                    // Nothing left to chase: the arrow flies on as one that lost its monster
+                    if (__instance.FollowTarget == target)
+                    {
+                        __instance.FollowTarget = null;
+                    }
+                    return;
+                }
+                if (__instance.FollowTarget != null || __instance.FollowActor != null)
+                {
+                    return;
+                }
+                var d = target.position - __instance.transform.position;
+                d.z = 0f;
+                if (d.sqrMagnitude <= ArrowSenseRadius * ArrowSenseRadius)
+                {
+                    __instance.FollowTarget = target;
+                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing arrow {__instance.name} chases Yi from {d.magnitude:F0}");
+                }
+            }
+        }
+    }
+}
