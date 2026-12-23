@@ -24,11 +24,22 @@ namespace NineSolsMemoryPractice
         private const float SwingLead = 0.1f;
         private const float DashAttackLead = 0.35f;
         private const float DashAttackDistance = 100.5f;
-        private const float DashLead = 0.56f;
         private const float DashDistance = 102f;
-        // A swing stands this far from the player when it hits; a step in before it covers up to StepReach
+        // A swing hits from up to SwingReach; a run in stops at SwingStand. The swing itself moves only as its
+        // clip does (6-7), as the player's
         private const float SwingStand = ComboRange * 0.7f;
-        private const float StepReach = 80f;
+        private const float SwingReach = ComboRange + 5f;
+        // The run's start up to full speed, roughly
+        private const float RunStartLead = 0.08f;
+        // The dash attack (a roll into Attack1, 100 long) is kept near its recorded length: 0.8-1.1 of it, so
+        // it is used from 95 to 160; a dash (102) likewise, then the rest is closed again
+        private const float DashAttackMin = 95f;
+        private const float DashAttackMax = 160f;
+        private const float MoveScaleMin = 0.8f;
+        private const float MoveScaleMax = 1.1f;
+        private const float DashTime = 0.46f;
+        // Further than this a queued swing is given up
+        private const float CloseInMax = 320f;
         // The player's roll (fight records: the Roll state lasts 0.22-0.28 s; MoveAnalyzer: dash 85-102)
         private const float PlayerRollTime = 0.25f;
         private const float PlayerRollDistance = 95f;
@@ -44,8 +55,8 @@ namespace NineSolsMemoryPractice
         private float patternFrom;
         private float patternReadyAt;
         private int chargeTries;
-        // Set on a beat's swings: the step in aims at the predicted player instead of where the player is now
-        private bool beatStep;
+        // Close ins for the swing at the head of the queue, so a player who keeps going away is not chased forever
+        private int closeIns;
         // After the delayed charged attack, the two quick swings
         private bool delayFollow;
         private bool patternFooLanded;
@@ -137,14 +148,83 @@ namespace NineSolsMemoryPractice
             return ClampToArena(x + Mathf.Clamp(p.Velocity.x, -250f, 250f) * Mathf.Min(lead, 0.4f));
         }
 
-        /// <summary>The time from a beat's start to its hit, for a hit that has this far to go.</summary>
-        private static float LeadFor(float gap, bool canDashAttack)
+        /// <summary>The time from a beat's start to its hit, for a hit that has this far to go (as CloseIn goes).</summary>
+        private static float LeadFor(float gap)
         {
-            if (gap <= SwingStand + StepReach)
+            if (gap <= SwingReach)
             {
                 return SwingLead;
             }
-            return canDashAttack && gap <= SwingStand + DashAttackDistance * 1.1f ? DashAttackLead : DashLead;
+            if (gap < DashAttackMin)
+            {
+                return RunStartLead + (gap - SwingStand - 5f) / RunSpeed + SwingLead;
+            }
+            if (gap <= DashAttackMax)
+            {
+                return DashAttackLead;
+            }
+            return DashTime + LeadFor(gap - DashDistance * DashScale(gap));
+        }
+
+        private static float DashScale(float gap)
+        {
+            return Mathf.Clamp((gap - 110f) / DashDistance, MoveScaleMin, MoveScaleMax);
+        }
+
+        /// <summary>
+        /// Before the swing at the head of the queue: when the player is out of its reach, closes in the way the
+        /// player does (a short run, the dash attack, or a dash), the queue going on after it. False: swing now.
+        /// </summary>
+        private bool CloseIn()
+        {
+            var p = Player.i;
+            if (p == null)
+            {
+                return false;
+            }
+            float x = transform.position.x;
+            float target = PredictPlayerX(SwingLead);
+            float gap = Mathf.Abs(target - x);
+            Face(target - x);
+            if (gap <= SwingReach || closeIns >= 3)
+            {
+                return false;
+            }
+            closeIns++;
+            if (gap > CloseInMax)
+            {
+                Think($"swings dropped: player at {gap:F0}");
+                queue.Clear();
+                ToIdle(Rhythm());
+                return true;
+            }
+            if (gap < DashAttackMin)
+            {
+                Think($"run in {gap:F0} for {queue.Peek()}");
+                StartApproach(SwingStand + 5f, Then.Queue);
+                return true;
+            }
+            if (gap <= DashAttackMax)
+            {
+                // The dash attack's own Attack1 takes the place of the swing waiting
+                Think($"dash attack in {gap:F0} for {queue.Peek()}");
+                queue.Dequeue();
+                var rest = queue.ToArray();
+                StartMove("DashAttack", Mathf.Clamp((gap - SwingStand) / DashAttackDistance, MoveScaleMin, MoveScaleMax), 0.3f);
+                foreach (var c in rest)
+                {
+                    queue.Enqueue(c);
+                }
+                return true;
+            }
+            Think($"dash in {gap:F0} for {queue.Peek()}");
+            var all = queue.ToArray();
+            StartMove("Dash", DashScale(gap), 0.1f);
+            foreach (var c in all)
+            {
+                queue.Enqueue(c);
+            }
+            return true;
         }
 
         /// <summary>
@@ -167,11 +247,10 @@ namespace NineSolsMemoryPractice
                 ToIdle(Rhythm());
                 return;
             }
-            bool dashAttack = clip == "Attack1";
             float x = transform.position.x;
-            float lead = LeadFor(Mathf.Abs(PredictPlayerX(SwingLead) - x), dashAttack);
+            float lead = LeadFor(Mathf.Abs(PredictPlayerX(SwingLead) - x));
             float target = PredictPlayerX(lead);
-            lead = LeadFor(Mathf.Abs(target - x), dashAttack);
+            lead = LeadFor(Mathf.Abs(target - x));
             if (beatHitAt < 0f)
             {
                 // First beat, or the first after a knock back: at once, with a breath after the knock back
@@ -193,7 +272,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float gap = Mathf.Abs(target - x);
-            if (gap > SwingStand + DashDistance + StepReach + 40f)
+            if (gap > CloseInMax)
             {
                 EndPattern($"player out of reach at {gap:F0}");
                 Pursue(dx, "out of the pattern");
@@ -256,36 +335,16 @@ namespace NineSolsMemoryPractice
                 }
             }
             bool last = BeatClipAfter() == null;
-            if (gap <= SwingStand + StepReach)
+            queue.Clear();
+            queue.Enqueue(clip);
+            if (pattern == Pattern.RollPunish)
             {
-                queue.Clear();
-                queue.Enqueue(clip);
-                if (pattern == Pattern.RollPunish)
-                {
-                    // The strike on the landing goes on into the whole combo
-                    queue.Enqueue("Attack2");
-                    queue.Enqueue("Attack3");
-                }
-                beatStep = true;
-                NextAttack();
+                // The strike on the landing goes on into the whole combo
+                queue.Enqueue("Attack2");
+                queue.Enqueue("Attack3");
             }
-            else if (clip == "Attack1" && gap <= SwingStand + DashAttackDistance * 1.1f)
-            {
-                StartMove("DashAttack", Mathf.Clamp((gap - SwingStand) / DashAttackDistance, 0.4f, 1.1f), 0f);
-                if (pattern == Pattern.RollPunish)
-                {
-                    queue.Enqueue("Attack2");
-                    queue.Enqueue("Attack3");
-                    beatStep = true;
-                }
-            }
-            else
-            {
-                // A dash to the player, the beat's swing out of it, stepping in to the predicted spot
-                StartMove("Dash", Mathf.Clamp((gap - SwingStand - StepReach * 0.5f) / DashDistance, 0.4f, 1.1f), 0f);
-                queue.Enqueue(clip);
-                beatStep = true;
-            }
+            closeIns = 0;
+            NextAttack();
             if (last)
             {
                 EndPattern("last beat");
@@ -296,14 +355,6 @@ namespace NineSolsMemoryPractice
         private string BeatClipAfter()
         {
             return BeatClip();
-        }
-
-        /// <summary>For a beat's swing: where it steps to, so the hit lands at the predicted player.</summary>
-        private float BeatStepTo(float from)
-        {
-            float target = PredictPlayerX(SwingLead);
-            float gap = Mathf.Abs(target - from) - SwingStand;
-            return gap > 0f ? from + Mathf.Sign(target - from) * Mathf.Min(gap, StepReach) : from;
         }
 
         /// <summary>Test hook: starts a pattern by name.</summary>

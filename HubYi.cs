@@ -30,7 +30,6 @@ namespace NineSolsMemoryPractice
         private const float ChargedAt = 1.5f;
         private const float ComboRange = 60f;
         private const float DashAttackReach = 100f;
-        private const float StepTime = 0.1f;
         // The player's accurate parry window (PlayerParryState.spamDatas[0]) and how long a parry blocks
         private const float AccurateWindow = 2f / 15f;
         private const float ParryBlockTime = 0.35f;
@@ -42,7 +41,7 @@ namespace NineSolsMemoryPractice
         private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Space, Dead }
 
         /// <summary>What an approach does when it reaches its goal.</summary>
-        private enum Then { Decide, Combo, DashAttack }
+        private enum Then { Decide, Combo, DashAttack, Queue }
 
         /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
         private class Curve
@@ -84,8 +83,6 @@ namespace NineSolsMemoryPractice
         private float hp = MaxHp;
         private UIBossHP hpUi;
         private float shownHp = MaxHp;
-        private float stepFrom;
-        private float stepTo;
         private float hurtVel;
         private float hurtVelY;
         private string hurtAnim = "HurtNotMove";
@@ -551,7 +548,6 @@ namespace NineSolsMemoryPractice
             airAction = null;
             moveHash = 0;
             queue.Clear();
-            beatStep = false;
             delayFollow = false;
             ChargeFx(false, false);
             ClearAttack();
@@ -737,7 +733,7 @@ namespace NineSolsMemoryPractice
                 LeaveFoo();
             }
             // A move of the boss's own choosing (a parry, a jump away, ...) breaks a rhythm pattern
-            if (InPattern && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || m == Mode.Approach || m == Mode.Air))
+            if (InPattern && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
             {
                 EndPattern($"left for {m}");
             }
@@ -1034,7 +1030,13 @@ namespace NineSolsMemoryPractice
 
         private void DashAttack(float dist)
         {
-            StartMove("DashAttack", Mathf.Clamp((dist - 30f) / 100f, 0.4f, 1.1f), 0.5f);
+            if (dist < DashAttackMin)
+            {
+                // Too short for the roll's own length: the combo runs in instead
+                Combo(Random.value);
+                return;
+            }
+            StartMove("DashAttack", Mathf.Clamp((dist - SwingStand) / DashAttackDistance, MoveScaleMin, MoveScaleMax), 0.5f);
             // The dash attack is Attack1 out of a roll, so the combo can go on
             float r = Random.value;
             if (r < 0.5f)
@@ -1234,33 +1236,20 @@ namespace NineSolsMemoryPractice
         {
             if (queue.Count == 0)
             {
-                beatStep = false;
+                closeIns = 0;
                 ToIdle(Rhythm());
                 return;
             }
+            // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in
+            if (queue.Peek() != "AttackCharged" && CloseIn())
+            {
+                return;
+            }
+            closeIns = 0;
             playing = queue.Dequeue();
             SetMode(Mode.Attack);
             // As PlayerAttackState scales the clips' root motion: standing attacks 0.55, charged attack 1
             puppet.MoveScale = playing == "AttackCharged" ? 1f : 0.55f;
-            // A follow-up hit steps in when the last one pushed the player away (a parry knocks the player back)
-            stepFrom = stepTo = transform.position.x;
-            var p = Player.i;
-            if (p != null && beatStep && playing != "AttackCharged")
-            {
-                // A rhythm beat's swing, the first one too, steps to where the player will be at its hit
-                stepTo = BeatStepTo(stepFrom);
-                Face(stepTo != stepFrom ? stepTo - stepFrom : p.transform.position.x - stepFrom);
-            }
-            else if (p != null && playing != "Attack1" && playing != "AttackCharged")
-            {
-                float dx = p.transform.position.x - transform.position.x;
-                Face(dx);
-                float gap = Mathf.Abs(dx) - ComboRange * 0.7f;
-                if (gap > 0f)
-                {
-                    stepTo = stepFrom + Mathf.Sign(dx) * Mathf.Min(gap, 80f);
-                }
-            }
             SetAttackDir();
             puppet.Play(playing);
         }
@@ -1336,6 +1325,11 @@ namespace NineSolsMemoryPractice
                             {
                                 DashAttack(dist);
                             }
+                            else if (approachThen == Then.Queue)
+                            {
+                                // Run in for the swings waiting in the queue
+                                NextAttack();
+                            }
                             else if (approachThen == Then.Combo)
                             {
                                 Combo(Random.value);
@@ -1348,7 +1342,8 @@ namespace NineSolsMemoryPractice
                         }
                         if (modeTime > 3f)
                         {
-                            // Let go and slide to a stop in the spacing
+                            // Let go and slide to a stop in the spacing; swings waiting for the run are dropped
+                            queue.Clear();
                             StartSpace(dx, "after a long run");
                             break;
                         }
@@ -1392,18 +1387,12 @@ namespace NineSolsMemoryPractice
                                 delayFollow = false;
                                 queue.Enqueue("Attack2");
                                 queue.Enqueue("Attack3");
-                                beatStep = true;
                             }
                             NextAttack();
                         }
                     }
                     break;
                 case Mode.Attack:
-                    if (stepTo != stepFrom && modeTime <= StepTime)
-                    {
-                        float x = Mathf.Lerp(stepFrom, stepTo, modeTime / StepTime);
-                        transform.position = new Vector3(x + (transform.position.x - Mathf.Lerp(stepFrom, stepTo, Mathf.Max(0f, modeTime - Time.deltaTime) / StepTime)), transform.position.y, transform.position.z);
-                    }
                     if (puppet.StateDone(playing) || modeTime > 2f)
                     {
                         NextAttack();
