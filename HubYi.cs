@@ -203,6 +203,7 @@ namespace NineSolsMemoryPractice
             BuildFoo(rig);
             BuildSkills(rig);
             BuildJades(rig);
+            BuildShadow(rig);
 
             var player = Player.i;
             if (player != null && player.chargeAttackParticleAnim != null)
