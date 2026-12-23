@@ -801,6 +801,12 @@ namespace NineSolsMemoryPractice
                 StartHeal();
                 return;
             }
+            // Low on health with a potion: make room to drink it
+            if (CanHeal && dist < 180f && Random.value < 0.35f * Caution)
+            {
+                Escape(dx, "to heal");
+                return;
+            }
             if (dist > 40f && dist < 100f && Random.value < 0.08f)
             {
                 StartCounter();
@@ -833,12 +839,16 @@ namespace NineSolsMemoryPractice
             }
             else if (dist > ComboRange + 20f)
             {
-                // The spacing band and around it: mostly wait in it, sometimes step in at once
-                if (r < 0.55f)
+                // The spacing band and around it: mostly wait in it, sometimes step in at once; healthy, it waits
+                // less and steps in more
+                float wait = Mathf.Lerp(0.3f, 0.55f, Caution);
+                if (r < wait)
                 {
                     StartSpace(dx, "mid range");
+                    return;
                 }
-                else if (r < 0.7f)
+                r = 0.55f + (r - wait) / (1f - wait) * 0.45f;
+                if (r < 0.7f)
                 {
                     StepIn(dx);
                 }
@@ -862,8 +872,15 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.6f)
             {
-                // Too close: back out to the band
-                StartSpace(dx, "too close");
+                // Too close: back out to the band, or, healthy, mostly keep pressing
+                if (Random.value < Mathf.Lerp(0.3f, 1f, Caution))
+                {
+                    StartSpace(dx, "too close");
+                }
+                else
+                {
+                    Combo(Random.value);
+                }
             }
             else if (r < 0.7f)
             {
@@ -1928,6 +1945,8 @@ namespace NineSolsMemoryPractice
                 if (phase == "kill")
                 {
                     boss.hp = 100f;
+                    // Low on health it would get away to drink: no potion, so the kill can be checked
+                    boss.potions = 0;
                     AttackAnalyzer.Shot("hubyi_bar");
                     boss.StartCoroutine(ShotLater("hubyi_end", 2.5f));
                 }

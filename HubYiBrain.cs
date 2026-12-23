@@ -331,7 +331,7 @@ namespace NineSolsMemoryPractice
                 if (Mathf.Abs(dx) < 110f && s != Read.ChargeHold)
                 {
                     // Still in the combo: parry the next hit or break away
-                    if (Random.value < 0.5f && s != Read.GroundPalm && s != Read.AirPalm)
+                    if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
                     {
                         Think("parry out of the hurt");
                         StartParry(dx);
@@ -361,40 +361,40 @@ namespace NineSolsMemoryPractice
                     {
                         return;
                     }
-                    if (r < 0.4f)
+                    if (Retreats(0.2f))
+                    {
+                        BackOff(dx, $"the {s}", true);
+                    }
+                    else if (r < 0.5f)
                     {
                         Think($"parry the {s}");
                         StartParry(dx);
                     }
-                    else if (r < 0.8f)
+                    else
                     {
                         Think($"roll through the {s}");
                         RollThrough(dx);
                     }
-                    else
-                    {
-                        BackOff(dx, $"the {s}", true);
-                    }
                     break;
                 case Read.DashIn:
                     // Coming in fast: the two pass each other and the boss hits the back
-                    if (r < 0.45f)
+                    if (Retreats(0.2f))
+                    {
+                        BackOff(dx, "the dash in", false);
+                    }
+                    else if (r < 0.56f)
                     {
                         Think("roll through the dash in");
                         RollThrough(dx);
                     }
-                    else if (r < 0.8f)
+                    else
                     {
                         Think("parry the dash in");
                         StartParry(dx);
                     }
-                    else
-                    {
-                        BackOff(dx, "the dash in", false);
-                    }
                     break;
                 case Read.ChargeHold:
-                    if (dist < 150f && (r < 0.5f || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
+                    if (dist < 150f && (r < Mathf.Lerp(0.85f, 0.5f, Caution) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
                     {
                         // On the ground: a jump slash passes over a player standing to charge
                         Think($"break the charge at {dist:F0}");
@@ -431,20 +431,20 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.JumpIn:
-                    if (r < 0.4f)
+                    if (Retreats(0.3f))
+                    {
+                        BackOff(dx, "the jump in", false);
+                        punishLandingUntil = Time.time + 1.2f;
+                    }
+                    else if (r < 0.57f)
                     {
                         Think("parry the jump in");
                         StartParry(dx);
                     }
-                    else if (r < 0.7f)
+                    else
                     {
                         Think("roll under the jump in");
                         RollThrough(dx);
-                    }
-                    else
-                    {
-                        BackOff(dx, "the jump in", false);
-                        punishLandingUntil = Time.time + 1.2f;
                     }
                     break;
                 case Read.GroundPalm:
@@ -492,6 +492,28 @@ namespace NineSolsMemoryPractice
             // The recorded roll covers 102, the DashRoll part 81 of it
             StartMove("Dash", Mathf.Clamp((Mathf.Abs(dx) + 45f) / 81f, 0.6f, 1.6f), 0.1f, true);
             rollThenAttack = true;
+        }
+
+        /// <summary>Share of the retreats left at full health: getting away is for when health runs low.</summary>
+        private const float RetreatFloor = 0.2f;
+
+        /// <summary>
+        /// How much the boss minds its health, 0 to 1: none at 70 % health and above, all at 30 % and below;
+        /// half as much with no potion left, as getting away then buys nothing.
+        /// </summary>
+        private float Caution
+        {
+            get
+            {
+                float c = Mathf.Clamp01((0.7f - hp / MaxHp) / 0.4f);
+                return potions > 0 ? c : c * 0.5f;
+            }
+        }
+
+        /// <summary>Whether to retreat where the answer table gives retreating this share (at low health).</summary>
+        private bool Retreats(float share)
+        {
+            return Random.value < share * Mathf.Lerp(RetreatFloor, 1f, Caution);
         }
 
         /// <summary>Gets away from the player: a roll back, or a jump back when it may.</summary>
@@ -637,7 +659,7 @@ namespace NineSolsMemoryPractice
         /// <summary>When a hurt ends: a long combo taken makes the boss break away, a short one sometimes.</summary>
         private bool EscapeAfterHurt(float dx)
         {
-            float chance = hitStreak >= 2 ? 0.75f : 0.2f;
+            float chance = (hitStreak >= 2 ? 0.75f : 0.2f) * Mathf.Lerp(RetreatFloor, 1f, Caution);
             if (Mathf.Abs(dx) > 150f || Random.value >= chance)
             {
                 return false;
