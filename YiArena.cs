@@ -45,6 +45,9 @@ namespace NineSolsMemoryPractice
         private static readonly System.Collections.Generic.HashSet<SimpleCutsceneManager> Skipped =
             new System.Collections.Generic.HashSet<SimpleCutsceneManager>();
 
+        /// <summary>The room's intro is playing with Yi in Eigong's place.</summary>
+        internal static bool IntroPlaying;
+
         internal static bool HasBounds => !float.IsNaN(MinX) && !float.IsNaN(MaxX);
 
         /// <summary>True in Eigong's room entered through the Yi entry.</summary>
@@ -66,6 +69,7 @@ namespace NineSolsMemoryPractice
         {
             if (!Active)
             {
+                IntroPlaying = false;
                 Unblock();
                 if (level != null)
                 {
@@ -87,6 +91,7 @@ namespace NineSolsMemoryPractice
                 camWalls = null;
                 nextClear = 0f;
                 intro = null;
+                IntroPlaying = false;
                 introDecided = false;
                 dummy = null;
                 dummyShadows = null;
@@ -107,6 +112,7 @@ namespace NineSolsMemoryPractice
                     introDecided = true;
                     Skipped.Add(c);
                     Plugin.Log.LogInfo($"[YiArena] intro {c.name} plays ({c.playableDirector.duration:F2}s)");
+                    IntroPlaying = true;
                 }
                 else if (Time.time - levelSince >= SpawnDelay)
                 {
@@ -141,6 +147,7 @@ namespace NineSolsMemoryPractice
                     return;
                 }
                 Plugin.Log.LogInfo($"[YiArena] intro ended at {Time.time - levelSince:F2}s");
+                IntroPlaying = false;
                 intro = null;
                 if (!spawned)
                 {
@@ -511,5 +518,33 @@ namespace NineSolsMemoryPractice
             return SingletonBehaviour<GameCore>.Instance.gameLevel.gameObject.scene.name;
         }
 
+    }
+
+    /// <summary>
+    /// Eigong's own sounds in the intro he is taken out of (he draws his light sword late in it): not played.
+    /// SoundManager.PlaySound(string, GameObject, callback), as SoundLog finds it.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class YiArenaIntroSounds
+    {
+        private static System.Reflection.MethodBase TargetMethod()
+        {
+            return AccessTools.GetDeclaredMethods(typeof(SoundManager)).First(m =>
+            {
+                var ps = m.GetParameters();
+                return m.Name == "PlaySound" && ps.Length == 3 && ps[0].ParameterType == typeof(string) && ps[1].ParameterType == typeof(GameObject);
+            });
+        }
+
+        private static bool Prefix(string soundName, ref uint __result)
+        {
+            if (!YiArena.IntroPlaying || soundName == null || !soundName.StartsWith("EnemySFX_YiGong"))
+            {
+                return true;
+            }
+            Plugin.Log.LogInfo($"[YiArena] intro sound of Eigong not played: {soundName}");
+            __result = 0;
+            return false;
+        }
     }
 }
