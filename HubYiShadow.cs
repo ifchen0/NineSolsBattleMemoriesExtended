@@ -11,6 +11,8 @@ namespace NineSolsMemoryPractice
             AccessTools.FieldRefAccess<SpriteFollower, InstanceConsumer>("targetConsumer");
         private static readonly AccessTools.FieldRef<SpriteFollower, float> FollowerAnchorYRef =
             AccessTools.FieldRefAccess<SpriteFollower, float>("anchorY");
+        private static readonly AccessTools.FieldRef<SpriteFollower, float> FollowerAnchorZRef =
+            AccessTools.FieldRefAccess<SpriteFollower, float>("myAnchorZ");
 
         /// <summary>
         /// A floor shadow like the player's, where the room draws one: the room's shadow root for the player (a
@@ -45,7 +47,9 @@ namespace NineSolsMemoryPractice
                 constraint.SetSource(0, src);
             }
             int n = 0;
-            foreach (var f in copy.GetComponentsInChildren<SpriteFollower>(true))
+            var originals = root.GetComponentsInChildren<SpriteFollower>(true);
+            var copies = copy.GetComponentsInChildren<SpriteFollower>(true);
+            foreach (var f in copies)
             {
                 var consumer = f.GetComponent<InstanceConsumer>();
                 if (consumer != null)
@@ -54,10 +58,30 @@ namespace NineSolsMemoryPractice
                 }
                 FollowerConsumerRef(f) = null;
                 f.followRenderer = yiBody;
-                FollowerAnchorYRef(f) = yiBody.transform.position.y;
                 n++;
             }
+            StartCoroutine(AnchorShadow(originals, copies));
             Plugin.Log.LogInfo($"[HubYi] shadow copied from {root.name} under {root.parent?.name}: {n} sprites");
+        }
+
+        /// <summary>
+        /// The floor shadow takes its depth from the body's height over the ground, against an anchor the player's
+        /// shadow set when the room loaded (the body's height then, and the sprite's depth when it started). The
+        /// copy starts a frame later from wherever its sprite was copied: it is given the player's anchors, the
+        /// same ground, or it sits in front of the player in the room's perspective.
+        /// </summary>
+        private System.Collections.IEnumerator AnchorShadow(SpriteFollower[] originals, SpriteFollower[] copies)
+        {
+            yield return null;
+            for (int i = 0; i < copies.Length && i < originals.Length; i++)
+            {
+                if (copies[i] != null && originals[i] != null)
+                {
+                    FollowerAnchorYRef(copies[i]) = FollowerAnchorYRef(originals[i]);
+                    FollowerAnchorZRef(copies[i]) = FollowerAnchorZRef(originals[i]);
+                }
+            }
+            Plugin.Log.LogInfo($"[HubYi] shadow anchors from the player's: " + string.Join(", ", originals.Select(o => $"{o.name} y={FollowerAnchorYRef(o):F0} z={FollowerAnchorZRef(o):F1}")));
         }
 
         private static bool FollowsRenderer(SpriteFollower f, SpriteRenderer target)
