@@ -1552,6 +1552,7 @@ namespace NineSolsMemoryPractice
             StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();
+            KeepHand();
             UpdateHpBar();
             if (TestShots)
             {

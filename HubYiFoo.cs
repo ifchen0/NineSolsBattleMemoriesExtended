@@ -74,7 +74,8 @@ namespace NineSolsMemoryPractice
                     palmDealers.Add(d);
                 }
             }
-            fooHand = rig.Find("PlayerSprite/Effect_Foo/FOO")?.gameObject;
+            fooHandAnimated = rig.Find("PlayerSprite/Effect_Foo/FOO")?.gameObject;
+            fooHand = CopyHand(fooHandAnimated);
             chiDots = new[] { "D1", "D2", "D3", "D4", "D5" }.Select(n => rig.Find("PlayerSprite/Effect_Foo/FooDots/" + n)?.gameObject).ToArray();
             fooChargeSfx = rig.GetComponentsInChildren<SoundPlayer>(true).FirstOrDefault(sp => sp.SoundName == "Player_SFX_FooCharge");
             Plugin.Log.LogInfo($"[HubYi] talisman: palms={palmDealers.Count} hand={fooHand != null} dots={chiDots.Count(d => d != null)} chargeSfx={fooChargeSfx != null}");
@@ -228,12 +229,54 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        private bool handShown;
+        private GameObject fooHandAnimated;
+        private SpriteRenderer handFrom, handTo;
+
+        /// <summary>The hand talisman's copy, skinned to the animated talisman's bones (null: no talisman).</summary>
+        private GameObject CopyHand(GameObject animated)
+        {
+            if (animated == null)
+            {
+                return null;
+            }
+            animated.SetActive(false);
+            var copy = Instantiate(animated, animated.transform.parent);
+            copy.name = "YiHandTalisman";
+            var skin = copy.GetComponents<MonoBehaviour>().FirstOrDefault(m => m.GetType().Name == "SpriteSkin");
+            var src = animated.GetComponents<MonoBehaviour>().FirstOrDefault(m => m.GetType().Name == "SpriteSkin");
+            if (skin != null && src != null)
+            {
+                var s = Traverse.Create(src);
+                var d = Traverse.Create(skin);
+                d.Field("m_RootBone").SetValue(s.Field("m_RootBone").GetValue());
+                d.Field("m_BoneTransforms").SetValue(s.Field("m_BoneTransforms").GetValue());
+            }
+            handFrom = animated.GetComponent<SpriteRenderer>();
+            handTo = copy.GetComponent<SpriteRenderer>();
+            return copy;
+        }
+
+        /// <summary>Late in the frame, after the body's animation: the shown talisman takes the animated one's frame.</summary>
+        private void KeepHand()
+        {
+            if (handShown && handFrom != null && handTo != null)
+            {
+                handTo.sprite = handFrom.sprite;
+                handTo.color = handFrom.color;
+            }
+        }
+
         /// <summary>
-        /// The hand talisman: the player shows it from the palm to the next idle. On the boss's copy the clips
-        /// leave it off (what switches it on for the player is not in the clips), so the palm shows it here.
+        /// The hand talisman: the player shows it from the palm to the next idle. On the boss's copy the body's
+        /// animation switches it off every frame (what keeps it on for the player is not in the clips), and
+        /// switched back on each frame its SpriteSkin never bends it onto the hand: it sits at the feet behind
+        /// the body. So the palm shows a copy the animation does not know by name, bent by the same bones, which
+        /// KeepHand gives the animated talisman's frame each frame.
         /// </summary>
         private void ShowHand(bool on)
         {
+            handShown = on;
             if (fooHand == null)
             {
                 return;

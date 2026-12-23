@@ -19,6 +19,8 @@ namespace NineSolsMemoryPractice
             // Sounds: the clips switch on objects whose SoundPlayer plays through the nearest emitter
             "SoundPlayer", "SoundEmitterProvider", "SoundEmitter", "AkGameObj", "SoundAdjuster_DisableStop", "SoundRTPCVariable",
             "SoundTriggerReceiver", "DisableStopSound",
+            // Bends the hand talisman's sprite onto the hand's bones
+            "SpriteSkin",
         };
 
         internal Animator Animator;
