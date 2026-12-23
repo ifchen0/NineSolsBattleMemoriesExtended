@@ -90,6 +90,7 @@ namespace NineSolsMemoryPractice
                 // The skipped cutscenes' ends may bring Eigong or his dummy back: keep them out the whole time
                 nextClear = Time.time + 0.25f;
                 RemoveEigong();
+                FollowYi();
             }
             if (!spawned)
             {
@@ -266,10 +267,12 @@ namespace NineSolsMemoryPractice
             int shot = 0;
             for (int s = 0; s < 16 && HubYi.Current == yi; s++)
             {
-                if (s == 8)
+                // The camera follows both fighters, far each way along the room
+                if (s == 6 || s == 9 || s == 12)
                 {
-                    float x = HasBounds ? MinX + 40f : player.transform.position.x - 500f;
+                    float x = s == 6 ? -3300f : s == 9 ? -4300f : -1000f;
                     player.transform.position = new Vector3(x, player.transform.position.y, player.transform.position.z);
+                    yi.transform.position = new Vector3(x + 100f, yi.transform.position.y, yi.transform.position.z);
                     Plugin.Log.LogInfo($"[YiArena] test: player to x={x:F0}");
                 }
                 for (float t = 0f; t < 1f && HubYi.Current == yi; t += Time.deltaTime)
@@ -299,6 +302,36 @@ namespace NineSolsMemoryPractice
             scene = SceneName();
             TestResult = $"eigong={eigong} bounds={MinX:F0}..{MaxX:F0} yiRange={minYi:F0}..{maxYi:F0} inside={inside} after={scene}";
             Plugin.Log.LogInfo($"[YiArena] test: {TestResult}");
+        }
+
+        /// <summary>
+        /// The boss fight has the camera follow Eigong too, so it frames both fighters. With Eigong taken out
+        /// his target stays where he stood and holds the camera half way: that target follows Yi instead.
+        /// </summary>
+        private static void FollowYi()
+        {
+            var yi = HubYi.Current;
+            if (yi == null || !SingletonBehaviour<CameraManager>.IsAvailable())
+            {
+                return;
+            }
+            var cam = SingletonBehaviour<CameraManager>.Instance.camera2D;
+            if (cam == null || cam.CameraTargets == null)
+            {
+                return;
+            }
+            var player = Player.i;
+            foreach (var target in cam.CameraTargets)
+            {
+                var t = target?.TargetTransform;
+                if (t == null || t == yi.transform || (player != null && t.IsChildOf(player.transform))
+                    || t == SingletonBehaviour<CameraManager>.Instance.dummyFollowingTarget || t.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+                Plugin.Log.LogInfo($"[YiArena] camera target {t.name} at {t.position.x:F0} (influence {target.TargetInfluenceH:F2},{target.TargetInfluenceV:F2}) now follows Yi");
+                target.TargetTransform = yi.transform;
+            }
         }
 
         private static string SceneName()

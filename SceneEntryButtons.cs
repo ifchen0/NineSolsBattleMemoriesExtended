@@ -141,6 +141,8 @@ namespace NineSolsMemoryPractice
             /// <summary>The scene has no button of its own on the teleport map (a boss room without a save
             /// point): the entry is made from its button in the boss list (交戰), which may not be merged yet.</summary>
             public bool FromBoss;
+            /// <summary>Database entry (EncyclopediaItem name) whose picture the entry shows instead.</summary>
+            public string PictureFrom;
         }
 
         private const string VariantPrefix = "SceneVariant_";
@@ -163,6 +165,7 @@ namespace NineSolsMemoryPractice
                 Scene = YiArena.Scene, Name = YiArena.VariantName, LocalName = "羿", Values = new string[0][],
                 Scenes = new[] { YiArena.Scene },
                 FromBoss = true,
+                PictureFrom = "0_Yee",
             },
         };
 
@@ -606,7 +609,15 @@ namespace NineSolsMemoryPractice
                 var point = Object.Instantiate(source.teleportPoint);
                 point.name = VariantPrefix + variant.Scene;
                 VariantPoints[point] = variant;
-                if (!HasPicture(point))
+                var picture = variant.PictureFrom == null ? null
+                    : Resources.FindObjectsOfTypeAll<EncyclopediaItem>().FirstOrDefault(e => e != null && e.name == variant.PictureFrom);
+                if (picture != null)
+                {
+                    point.staticSprite = picture.staticSprite;
+                    point.spriteRef = picture.spriteRef;
+                    Plugin.Log.LogInfo($"[Entries] {variant.Scene} {variant.Name}: picture of {picture.name}");
+                }
+                else if (!HasPicture(point))
                 {
                     CopyPicture(point, variant.Scene);
                 }
