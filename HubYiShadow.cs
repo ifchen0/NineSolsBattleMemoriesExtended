@@ -15,9 +15,9 @@ namespace NineSolsMemoryPractice
             AccessTools.FieldRefAccess<SpriteFollower, float>("myAnchorZ");
 
         /// <summary>
-        /// A floor shadow like the player's, where the room draws one: the room's shadow root for the player (a
-        /// position constraint on the player, and sprites that copy the player's body frame each frame) copied,
-        /// with the copy following Yi's body. Rooms without a player shadow give Yi none either.
+        /// A floor shadow like the player's, where the room draws one: the room's shadow root for the player (under
+        /// an object that follows the player, held to the floor's height by a position constraint, with sprites that
+        /// copy the player's body frame each frame) copied under Yi, with the copy following Yi's body. Rooms without a player shadow give Yi none either.
         /// </summary>
         private void BuildShadow(Transform rig)
         {
@@ -37,15 +37,10 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] no player shadow in this room ({followers.Count} followers of the player's body)");
                 return;
             }
+            // The root's constraint holds only its height, to the room's floor: kept, so the shadow stays on the
+            // floor when Yi jumps, as the player's does; its x comes from Yi, its parent.
             var copy = Instantiate(root.gameObject, transform);
             copy.name = "YiShadowRoot";
-            var constraint = copy.GetComponent<PositionConstraint>();
-            if (constraint != null && constraint.sourceCount > 0)
-            {
-                var src = constraint.GetSource(0);
-                src.sourceTransform = transform;
-                constraint.SetSource(0, src);
-            }
             int n = 0;
             var originals = root.GetComponentsInChildren<SpriteFollower>(true);
             var copies = copy.GetComponentsInChildren<SpriteFollower>(true);
@@ -61,6 +56,16 @@ namespace NineSolsMemoryPractice
                 n++;
             }
             StartCoroutine(AnchorShadow(originals, copies));
+            // Drawn from the top: the player's shadow, the player, Yi's shadow, Yi. The room draws shadows on the
+            // Effect layer over every body, so Yi's would lie on the player; his go just under the player's body
+            // and his body under them.
+            yiBody.sortingLayerID = playerBody.sortingLayerID;
+            yiBody.sortingOrder = playerBody.sortingOrder - 2;
+            foreach (var r in copy.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                r.sortingLayerID = playerBody.sortingLayerID;
+                r.sortingOrder = playerBody.sortingOrder - 1;
+            }
             Plugin.Log.LogInfo($"[HubYi] shadow copied from {root.name} under {root.parent?.name}: {n} sprites");
         }
 
