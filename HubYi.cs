@@ -529,6 +529,7 @@ namespace NineSolsMemoryPractice
             string anim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
             // Hit in the air: the in-air hurt clip while falling, then the landing
             counterNext = false;
+            EndPattern("hit");
             // Player.OnTakeDamage: a hit in the air lifts at least 100, so the in-air hurt clip pops up first
             KnockBack(knock, Airborne ? 100f : 0f, Airborne ? "HurtInAirKnockBack" : anim);
         }
@@ -550,6 +551,8 @@ namespace NineSolsMemoryPractice
             airAction = null;
             moveHash = 0;
             queue.Clear();
+            beatStep = false;
+            delayFollow = false;
             ChargeFx(false, false);
             ClearAttack();
             hurtAnim = anim;
@@ -683,6 +686,11 @@ namespace NineSolsMemoryPractice
             }
             bool air = Airborne;
             KnockBack(ParriedKnock, air ? ParriedKnock * 0.3f : 0f, air ? "ParriedKnockbackInAir" : "ParriedKnockback");
+            if (InPattern)
+            {
+                // A rhythm pattern goes on: its next beat closes the knock back as soon as the boss can move
+                beatHitAt = -1f;
+            }
         }
 
         private void Die()
@@ -727,6 +735,11 @@ namespace NineSolsMemoryPractice
             {
                 // However the talisman is left, it is let go of (LeaveFoo does nothing the second time)
                 LeaveFoo();
+            }
+            // A move of the boss's own choosing (a parry, a jump away, ...) breaks a rhythm pattern
+            if (InPattern && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || m == Mode.Approach || m == Mode.Air))
+            {
+                EndPattern($"left for {m}");
             }
             mode = m;
             modeTime = 0f;
@@ -805,6 +818,10 @@ namespace NineSolsMemoryPractice
             if (CanHeal && dist < 180f && Random.value < 0.35f * Caution)
             {
                 Escape(dx, "to heal");
+                return;
+            }
+            if (TryStartPattern(dx))
+            {
                 return;
             }
             if (dist > 40f && dist < 100f && Random.value < 0.08f)
@@ -1217,6 +1234,7 @@ namespace NineSolsMemoryPractice
         {
             if (queue.Count == 0)
             {
+                beatStep = false;
                 ToIdle(Rhythm());
                 return;
             }
@@ -1227,7 +1245,13 @@ namespace NineSolsMemoryPractice
             // A follow-up hit steps in when the last one pushed the player away (a parry knocks the player back)
             stepFrom = stepTo = transform.position.x;
             var p = Player.i;
-            if (p != null && playing != "Attack1" && playing != "AttackCharged")
+            if (p != null && beatStep && playing != "AttackCharged")
+            {
+                // A rhythm beat's swing, the first one too, steps to where the player will be at its hit
+                stepTo = BeatStepTo(stepFrom);
+                Face(stepTo != stepFrom ? stepTo - stepFrom : p.transform.position.x - stepFrom);
+            }
+            else if (p != null && playing != "Attack1" && playing != "AttackCharged")
             {
                 float dx = p.transform.position.x - transform.position.x;
                 Face(dx);
@@ -1292,7 +1316,11 @@ namespace NineSolsMemoryPractice
                             puppet.Play("Idle");
                         }
                         Face(dx);
-                        if (modeTime >= idleFor)
+                        if (InPattern)
+                        {
+                            PatternTick(dx);
+                        }
+                        else if (modeTime >= idleFor)
                         {
                             Decide(dx);
                         }
@@ -1358,6 +1386,14 @@ namespace NineSolsMemoryPractice
                         {
                             ChargeFx(false, false);
                             queue.Enqueue("AttackCharged");
+                            if (delayFollow)
+                            {
+                                // The delayed release of a rhythm pattern goes on with two quick swings
+                                delayFollow = false;
+                                queue.Enqueue("Attack2");
+                                queue.Enqueue("Attack3");
+                                beatStep = true;
+                            }
                             NextAttack();
                         }
                     }
@@ -1438,7 +1474,7 @@ namespace NineSolsMemoryPractice
                                 Face(dx);
                                 Combo(Random.value);
                             }
-                            else if (!EscapeAfterHurt(dx))
+                            else if (InPattern || !EscapeAfterHurt(dx))
                             {
                                 ToIdle(0.15f);
                             }
@@ -1934,6 +1970,74 @@ namespace NineSolsMemoryPractice
                         yield return new WaitForSeconds(0.3f);
                         Plugin.Log.LogInfo($"[HubYi] answer {label} from {gap:F0} #{k}: yi hp {hp0:F0} -> {boss.hp:F0} {(boss.hp < hp0 ? "HIT" : "clear")} mode={boss.ModeName}");
                     }
+                }
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
+            }
+            // Rhythm patterns against a player who parries every hit (each accurate parry knocks the boss back),
+            // and the roll punish against a player who rolls at the explosion, through the boss and away from it
+            if (Current == boss && Phase("rhythm"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase rhythm");
+                Vector3 home = player.transform.position;
+                foreach (var (name, roll) in new[] { ("Press", ""), ("Press", ""), ("Delay", ""), ("Delay", ""), ("RollPunish", "Roll"), ("RollPunish", "RollLeft") })
+                {
+                    if (Current != boss)
+                    {
+                        yield break;
+                    }
+                    boss.EndPattern("test reset");
+                    boss.ToIdle(999f);
+                    boss.ExpirePlayerFoo();
+                    float w = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    player.health.GainFull();
+                    boss.hp = MaxHp;
+                    player.transform.position = home;
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(home.x + 100f, boss.groundY, boss.transform.position.z);
+                    if (parry != null)
+                    {
+                        // The roll test needs the palm to land
+                        parry.AutoParry = roll == "";
+                    }
+                    yield return null;
+                    Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll} start");
+                    boss.DemoPattern(name);
+                    float t0 = Time.time;
+                    bool rolled = false;
+                    string lastP = "", lastB = "";
+                    float hp0 = player.health.currentValue;
+                    while (Current == boss && Time.time - t0 < 7f)
+                    {
+                        if (player.CurrentStateType == PlayerStateType.Normal && !rolled)
+                        {
+                            player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                        }
+                        if (roll != "" && !rolled && boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Release)
+                        {
+                            rolled = true;
+                            boss.StartCoroutine(PlayerMoveMeter.Perform(roll));
+                        }
+                        string ps = player.CurrentStateType.ToString(), bs = boss.ModeName;
+                        if (ps != lastP || bs != lastB)
+                        {
+                            lastP = ps;
+                            lastB = bs;
+                            Plugin.Log.LogInfo($"[HubYi] rhythm {name} {Time.time - t0:F2} player={ps} boss={bs} dx={boss.transform.position.x - player.transform.position.x:F0} php={player.health.currentValue:F0}");
+                        }
+                        if (!boss.InPattern && boss.mode == Mode.Idle && Time.time - t0 > 1f)
+                        {
+                            break;
+                        }
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll}: player hp {hp0:F0} -> {player.health.currentValue:F0} in {Time.time - t0:F2}s");
+                    player.health.GainFull();
                 }
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;

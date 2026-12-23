@@ -159,6 +159,7 @@ namespace NineSolsMemoryPractice
             {
                 var was = lastPlayerState;
                 lastPlayerState = ps;
+                NoteRoll(player, ps);
                 var r = ReadOf(player, ps, was);
                 if (IsThreat(ps) && !IsThreat(was))
                 {
@@ -182,7 +183,8 @@ namespace NineSolsMemoryPractice
                     // Answered already: not again once seen
                     r = Read.None;
                 }
-                else if (r == Read.None && ps == PlayerStateType.Roll && facingBoss && dist < 220f)
+                // The roll a roll punish pattern drives the player to is what it waits for, not a dash in
+                else if (r == Read.None && ps == PlayerStateType.Roll && facingBoss && dist < 220f && pattern != Pattern.RollPunish)
                 {
                     r = Read.DashIn;
                 }

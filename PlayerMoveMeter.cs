@@ -124,6 +124,7 @@ namespace NineSolsMemoryPractice
             yield return M("Parry", 1.0f).At(0f, Op.Tap, "Parry");
             yield return M("CounterHold", 2.5f).At(0f, Op.Hold, "Parry").At(0.8f, Op.Release, "Parry");
             yield return M("Roll", 1.0f).At(0f, Op.Hold, "Right").At(0.02f, Op.Tap, "Dodge").At(0.3f, Op.Release, "Right");
+            yield return M("RollLeft", 1.0f).At(0f, Op.Hold, "Left").At(0.02f, Op.Tap, "Dodge").At(0.3f, Op.Release, "Left");
         }
 
         private static bool Live(EffectDealer d, Collider2D c)

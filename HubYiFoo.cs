@@ -242,6 +242,10 @@ namespace NineSolsMemoryPractice
                 return;
             }
             StickTalisman();
+            if (pattern == Pattern.RollPunish)
+            {
+                patternFooLanded = true;
+            }
             if (!fooAir)
             {
                 // PlayerFooAttackState.InitDashHitEnemy: the dash stops into the hit clip
