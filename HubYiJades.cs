@@ -96,7 +96,7 @@ namespace NineSolsMemoryPractice
         {
             bool must = bigSwordForReach;
             bigSwordForReach = false;
-            bigSword = chi >= BigSwordChi && (must || forceJades || Random.value < BigSwordRate);
+            bigSword = chi >= BigSwordChi && (must || forceJades || YiRandom.Value < BigSwordRate);
             if (bigSword)
             {
                 chi -= BigSwordChi;
@@ -141,7 +141,7 @@ namespace NineSolsMemoryPractice
         {
             bool flee = waveAtFleeing;
             waveAtFleeing = false;
-            if (swing != "Attack3" || chi < SwordWaveChi || (!flee && !forceJades && Random.value >= SwordWaveRate))
+            if (swing != "Attack3" || chi < SwordWaveChi || (!flee && !forceJades && YiRandom.Value >= SwordWaveRate))
             {
                 return swing;
             }
@@ -289,7 +289,7 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            if (!forceJades && Random.value >= WaveFleeRate)
+            if (!forceJades && YiRandom.Value >= WaveFleeRate)
             {
                 return false;
             }
@@ -486,7 +486,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             multiCounter = false;
-            if (!forceJades && Random.value >= MultiCounterRate)
+            if (!forceJades && YiRandom.Value >= MultiCounterRate)
             {
                 return false;
             }
@@ -558,8 +558,8 @@ namespace NineSolsMemoryPractice
             {
                 var go = prefab != null ? MakeOrb(prefab, center.position) : null;
                 orbs.Add(go);
-                float a = Mathf.Lerp(40f, 140f, (i + Random.value * 0.5f) / ReviveOrbs) * Mathf.Deg2Rad;
-                vels.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(250f, 350f));
+                float a = Mathf.Lerp(40f, 140f, (i + YiRandom.Value * 0.5f) / ReviveOrbs) * Mathf.Deg2Rad;
+                vels.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * YiRandom.Range(250f, 350f));
             }
             Plugin.Log.LogInfo($"[HubYi] revive orbs: prefab={(prefab != null ? prefab.name : "-")}");
             var pos = orbs.Select(o => (Vector2)center.position).ToList();

@@ -119,7 +119,7 @@ namespace NineSolsMemoryPractice
         {
             float dist = Mathf.Abs(dx);
             float odds = ForcePatterns ? 1f : Mathf.Lerp(PatternOddsFull, PatternOddsLow, Pressure);
-            if (Time.time < patternReadyAt || dist > 200f || Random.value > odds)
+            if (Time.time < patternReadyAt || dist > 200f || YiRandom.Value > odds)
             {
                 return false;
             }
@@ -138,7 +138,7 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            float r = Random.value * total;
+            float r = YiRandom.Value * total;
             foreach (var (p, weight) in open)
             {
                 r -= weight;
@@ -194,7 +194,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            if (!ForcePatterns && Random.value > TurnQuickOdds)
+            if (!ForcePatterns && YiRandom.Value > TurnQuickOdds)
             {
                 return;
             }
@@ -230,7 +230,7 @@ namespace NineSolsMemoryPractice
             Think($"rhythm {pattern} ends: {why}");
             pattern = Pattern.None;
             float gap = Mathf.Lerp(PatternGapFull, PatternGapLow, Pressure);
-            patternReadyAt = Time.time + Random.Range(gap, gap * 1.6f);
+            patternReadyAt = Time.time + YiRandom.Range(gap, gap * 1.6f);
         }
 
         /// <summary>Called by Sense on every new player state: a roll's landing is noted for the predictions.</summary>
@@ -522,7 +522,7 @@ namespace NineSolsMemoryPractice
                     delayFollow = true;
                     StartCharge(false);
                     // A charge held for a different time each round, past the full glow
-                    chargeRelease = ChargedAt + Random.Range(0.1f, 0.9f);
+                    chargeRelease = ChargedAt + YiRandom.Range(0.1f, 0.9f);
                     EndPattern("charging");
                     return;
                 }

@@ -42,7 +42,7 @@ namespace NineSolsMemoryPractice
             {
                 picks.Add("palm");
             }
-            string pick = forceBreak ?? picks[Random.Range(0, picks.Count)];
+            string pick = forceBreak ?? picks[YiRandom.Range(0, picks.Count)];
             Think($"break the charge at {dist:F0}: {pick}");
             Face(dx);
             switch (pick)
@@ -56,7 +56,7 @@ namespace NineSolsMemoryPractice
                 default:
                     if (dist < ComboRange + 10f)
                     {
-                        Combo(0.3f + Random.value * 0.7f);
+                        Combo(0.3f + YiRandom.Value * 0.7f);
                     }
                     else
                     {
@@ -69,7 +69,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Just out of the charge's reach: the charged attack, plain or with the big sword, when it gets there.</summary>
         private bool OutrangeCharge(float dist, float dx)
         {
-            if (dist < OutrangeFrom || Airborne || (!forceJades && Random.value >= OutrangeRate) || !ChargeFits(dist))
+            if (dist < OutrangeFrom || Airborne || (!forceJades && YiRandom.Value >= OutrangeRate) || !ChargeFits(dist))
             {
                 return false;
             }
@@ -82,7 +82,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Far from a held charge, with two chi: the sword wave, walking in first when the blade would fall short.</summary>
         private bool WaveAtCharge(float dist, float dx)
         {
-            if (chi < SwordWaveChi || Airborne || (!forceJades && Random.value >= WaveAtChargeRate))
+            if (chi < SwordWaveChi || Airborne || (!forceJades && YiRandom.Value >= WaveAtChargeRate))
             {
                 return false;
             }

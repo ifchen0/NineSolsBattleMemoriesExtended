@@ -355,7 +355,7 @@ namespace NineSolsMemoryPractice
             {
                 HubYi.Current.EndIntro();
             }
-            string theme = Themes[Random.Range(0, Themes.Length)];
+            string theme = Themes[YiRandom.Range(0, Themes.Length)];
             if (!PlayTheme(theme) && theme != Music)
             {
                 PlayTheme(Music);

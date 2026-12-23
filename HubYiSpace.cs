@@ -34,7 +34,7 @@ namespace NineSolsMemoryPractice
         {
             Think($"space {why} at {Mathf.Abs(dx):F0}");
             SetMode(Mode.Space);
-            spaceFor = Random.Range(0.6f, 1.8f);
+            spaceFor = YiRandom.Range(0.6f, 1.8f);
             stepDir = 0;
             playerWasNear = Mathf.Abs(dx) < SpaceAnswer;
             answerAt = -1f;
@@ -52,7 +52,7 @@ namespace NineSolsMemoryPractice
             bool near = dist < SpaceAnswer;
             if (near && !playerWasNear && answerAt < 0f)
             {
-                answerAt = Time.time + Random.Range(ReactMin, ReactMax);
+                answerAt = Time.time + YiRandom.Range(ReactMin, ReactMax);
             }
             playerWasNear = near;
             if (answerAt >= 0f && Time.time >= answerAt)
@@ -94,7 +94,7 @@ namespace NineSolsMemoryPractice
             }
             else if (dist < SpaceNear - 10f && !WallWithin(-toward, 60f))
             {
-                Step(-toward, Random.Range(StepMin, StepMax));
+                Step(-toward, YiRandom.Range(StepMin, StepMax));
             }
         }
 
@@ -107,12 +107,12 @@ namespace NineSolsMemoryPractice
         /// <summary>The player came into range: hit first, wait for the swing, or back off.</summary>
         private void AnswerStepIn(float dx)
         {
-            float r = Random.value;
+            float r = YiRandom.Value;
             if (r < 0.4f)
             {
                 Think("answer the step in: hit first");
                 Face(dx);
-                Combo(Random.value);
+                Combo(YiRandom.Value);
             }
             else if (r < 0.7f)
             {
@@ -122,7 +122,7 @@ namespace NineSolsMemoryPractice
             else
             {
                 Think("answer the step in: back off");
-                Step(dx > 0f ? -1 : 1, Random.Range(StepMin, StepMax));
+                Step(dx > 0f ? -1 : 1, YiRandom.Range(StepMin, StepMax));
             }
         }
 
@@ -130,7 +130,7 @@ namespace NineSolsMemoryPractice
         private void StepIn(float dx)
         {
             float dist = Mathf.Abs(dx);
-            float r = Random.value;
+            float r = YiRandom.Value;
             Face(dx);
             if (CanFoo && dist > 30f && dist < 80f && r < 0.3f)
             {
@@ -145,7 +145,7 @@ namespace NineSolsMemoryPractice
             else if (r < 0.75f)
             {
                 Think("step in: run in and slash");
-                StartApproach(Random.Range(60f, 80f), Then.Combo);
+                StartApproach(YiRandom.Range(60f, 80f), Then.Combo);
             }
             else if (r < 0.88f)
             {
@@ -162,8 +162,8 @@ namespace NineSolsMemoryPractice
         /// <summary>After a parry, sets when the counter comes: always after an accurate one, sometimes after a late one.</summary>
         private void PlanCounter(bool accurate)
         {
-            counterNext = accurate || Random.value < LateCounterRate;
-            counterAt = Random.Range(CounterAfterMin, CounterAfterMax) + (accurate ? 0f : 0.1f);
+            counterNext = accurate || YiRandom.Value < LateCounterRate;
+            counterAt = YiRandom.Range(CounterAfterMin, CounterAfterMax) + (accurate ? 0f : 0.1f);
         }
     }
 }

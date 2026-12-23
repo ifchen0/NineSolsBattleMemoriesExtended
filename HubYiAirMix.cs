@@ -180,11 +180,11 @@ namespace NineSolsMemoryPractice
             string pick = forceFollow;
             if (pick == null)
             {
-                if (Random.value >= rate)
+                if (YiRandom.Value >= rate)
                 {
                     return;
                 }
-                pick = picks[Random.Range(0, picks.Count)];
+                pick = picks[YiRandom.Range(0, picks.Count)];
             }
             else if (!picks.Contains(pick))
             {

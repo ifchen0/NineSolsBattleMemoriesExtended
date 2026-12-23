@@ -90,7 +90,7 @@ namespace NineSolsMemoryPractice
             counterPhase = CounterPhase.Parry;
             counterPhaseAt = 0f;
             counterReleaseAt = -1f;
-            counterHoldFor = Random.Range(0.5f, 1.2f);
+            counterHoldFor = YiRandom.Range(0.5f, 1.2f);
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
@@ -102,7 +102,7 @@ namespace NineSolsMemoryPractice
         {
             if (counterPhase == CounterPhase.Prepare && counterReleaseAt < 0f)
             {
-                counterReleaseAt = PhaseTime + Random.Range(0.02f, 0.1f);
+                counterReleaseAt = PhaseTime + YiRandom.Range(0.02f, 0.1f);
             }
         }
 

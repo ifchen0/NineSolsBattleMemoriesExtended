@@ -604,7 +604,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             PlanCounter(accurate);
-            KnockBack(120f, 0f, "ParryDeflect_" + Random.Range(0, 3));
+            KnockBack(120f, 0f, "ParryDeflect_" + YiRandom.Range(0, 3));
             // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
             if (!Airborne)
             {
@@ -777,7 +777,7 @@ namespace NineSolsMemoryPractice
         private void Decide(float dx)
         {
             float dist = Mathf.Abs(dx);
-            float r = Random.value;
+            float r = YiRandom.Value;
             Face(dx);
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
             if (IsOpen(ps) && Pursue(dx, ps.ToString()))
@@ -814,18 +814,18 @@ namespace NineSolsMemoryPractice
                 }
             }
             // Pinned against a wall: get out over the player
-            if (dist < 100f && WallWithin(dx > 0f ? -1 : 1, 80f) && Random.value < 0.5f)
+            if (dist < 100f && WallWithin(dx > 0f ? -1 : 1, 80f) && YiRandom.Value < 0.5f)
             {
                 Escape(dx, "the wall");
                 return;
             }
-            if (CanHeal && dist > 180f && Random.value < 0.5f)
+            if (CanHeal && dist > 180f && YiRandom.Value < 0.5f)
             {
                 StartHeal();
                 return;
             }
             // Low on health with a potion: make room to drink it
-            if (CanHeal && dist < 180f && Random.value < 0.35f * Caution)
+            if (CanHeal && dist < 180f && YiRandom.Value < 0.35f * Caution)
             {
                 Escape(dx, "to heal");
                 return;
@@ -834,12 +834,12 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            if (dist > 40f && dist < 100f && Random.value < 0.08f)
+            if (dist > 40f && dist < 100f && YiRandom.Value < 0.08f)
             {
                 StartCounter();
                 return;
             }
-            if (CanFoo && dist > 30f && dist < 80f && Random.value < 0.25f)
+            if (CanFoo && dist > 30f && dist < 80f && YiRandom.Value < 0.25f)
             {
                 StartFoo(false, PickFooLevel());
                 return;
@@ -849,7 +849,7 @@ namespace NineSolsMemoryPractice
                 // Far: back into the spacing band
                 if (r < 0.5f)
                 {
-                    StartApproach(Random.Range(SpaceNear + 10f, SpaceFar - 10f), Then.Decide);
+                    StartApproach(YiRandom.Range(SpaceNear + 10f, SpaceFar - 10f), Then.Decide);
                 }
                 else if (r < 0.7f)
                 {
@@ -885,7 +885,7 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.9f)
                 {
-                    bool air = Random.value < 0.4f;
+                    bool air = YiRandom.Value < 0.4f;
                     if (air || ChargeFits(dist))
                     {
                         StartCharge(air);
@@ -903,36 +903,36 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.45f)
             {
-                Combo(Random.value);
+                Combo(YiRandom.Value);
             }
             else if (r < 0.6f)
             {
                 // Too close: back out to the band, or, healthy, mostly keep pressing
-                if (Random.value < Mathf.Lerp(0.3f, 1f, Caution))
+                if (YiRandom.Value < Mathf.Lerp(0.3f, 1f, Caution))
                 {
                     StartSpace(dx, "too close");
                 }
                 else
                 {
-                    Combo(Random.value);
+                    Combo(YiRandom.Value);
                 }
             }
             else if (r < 0.7f)
             {
                 // Jump over the player
-                StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = Random.value < 0.5f ? 0.35f : -1f, FaceBack = true });
+                StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = YiRandom.Value < 0.5f ? 0.35f : -1f, FaceBack = true });
             }
             else if (r < 0.8f)
             {
-                Combo(Random.value);
+                Combo(YiRandom.Value);
             }
             else if (r < 0.9f)
             {
-                StartCharge(Random.value < 0.3f);
+                StartCharge(YiRandom.Value < 0.3f);
             }
             else
             {
-                Combo(Random.value);
+                Combo(YiRandom.Value);
             }
         }
 
@@ -1075,12 +1075,12 @@ namespace NineSolsMemoryPractice
             if (dist < DashAttackMin)
             {
                 // Too short for the roll's own length: the combo runs in instead
-                Combo(Random.value);
+                Combo(YiRandom.Value);
                 return;
             }
             StartMove("DashAttack", Mathf.Clamp((dist - SwingStand) / DashAttackDistance, MoveScaleMin, MoveScaleMax), 0.5f);
             // The dash attack is Attack1 out of a roll, so the combo can go on
-            float r = Random.value;
+            float r = YiRandom.Value;
             if (r < 0.5f)
             {
                 queue.Enqueue("Attack2");
@@ -1111,7 +1111,7 @@ namespace NineSolsMemoryPractice
             SetMode(Mode.ChargeUp);
             chargeAir = air;
             chargeStage = 0;
-            chargeRelease = ChargedAt + Random.Range(0.1f, 0.4f);
+            chargeRelease = ChargedAt + YiRandom.Range(0.1f, 0.4f);
             queue.Clear();
             playing = "Attack1";
             puppet.MoveScale = 0.55f;
@@ -1198,7 +1198,7 @@ namespace NineSolsMemoryPractice
                     {
                         // The roll ended short of the player: the attack goes forward
                         Think($"attack ahead out of the roll at {Mathf.Abs(ddx):F0}");
-                        Combo(0.3f + Random.value * 0.7f);
+                        Combo(0.3f + YiRandom.Value * 0.7f);
                         if (mode != Mode.Move)
                         {
                             return;
@@ -1210,7 +1210,7 @@ namespace NineSolsMemoryPractice
                         Face(ddx);
                         if (Mathf.Abs(ddx) < ComboRange + 15f)
                         {
-                            Combo(0.3f + Random.value * 0.7f);
+                            Combo(0.3f + YiRandom.Value * 0.7f);
                         }
                         else
                         {
@@ -1393,7 +1393,7 @@ namespace NineSolsMemoryPractice
                             }
                             else if (approachThen == Then.Combo)
                             {
-                                Combo(Random.value);
+                                Combo(YiRandom.Value);
                             }
                             else if (approachThen == Then.Wave)
                             {
@@ -1535,7 +1535,7 @@ namespace NineSolsMemoryPractice
                             {
                                 counterNext = false;
                                 Face(dx);
-                                Combo(Random.value);
+                                Combo(YiRandom.Value);
                             }
                             else if (InPattern || !EscapeAfterHurt(dx))
                             {

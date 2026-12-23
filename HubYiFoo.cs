@@ -92,7 +92,7 @@ namespace NineSolsMemoryPractice
         /// <summary>The level an AI palm means to release at: now and then none, else up to the chi there is.</summary>
         private int PickFooLevel()
         {
-            return Random.value < 0.15f ? 0 : Random.Range(1, (int)chi + 1);
+            return YiRandom.Value < 0.15f ? 0 : YiRandom.Range(1, (int)chi + 1);
         }
 
         /// <summary>Starts the palm; level = the charge to release a talisman that sticks at, 0 for none.</summary>

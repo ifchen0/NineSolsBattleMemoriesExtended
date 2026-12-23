@@ -171,12 +171,12 @@ namespace NineSolsMemoryPractice
                 {
                     CounterSeesAttack();
                 }
-                else if (r == Read.Swing && free && dist < GuessParryRange && Random.value < GuessParryRate)
+                else if (r == Read.Swing && free && dist < GuessParryRange && YiRandom.Value < GuessParryRate)
                 {
                     Think("read the swing");
                     StartParry(dx);
                 }
-                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Random.value < GuessPalmRate)
+                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && YiRandom.Value < GuessPalmRate)
                 {
                     Think("read the palm");
                     RollThrough(dx);
@@ -265,7 +265,7 @@ namespace NineSolsMemoryPractice
             }
             seen = r;
             seenState = ps;
-            seenAt = Time.time + Random.Range(ReactMin, ReactMax);
+            seenAt = Time.time + YiRandom.Range(ReactMin, ReactMax);
             seenUntil = seenAt + ReadKeep;
         }
 
@@ -359,7 +359,7 @@ namespace NineSolsMemoryPractice
         private void Answer(Read s, float dx)
         {
             float dist = Mathf.Abs(dx);
-            float r = Random.value;
+            float r = YiRandom.Value;
             switch (s)
             {
                 case Read.Swing:
@@ -519,7 +519,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Whether to retreat where the answer table gives retreating this share (at low health).</summary>
         private bool Retreats(float share)
         {
-            return Random.value < share * Mathf.Lerp(RetreatFloor, 1f, Caution);
+            return YiRandom.Value < share * Mathf.Lerp(RetreatFloor, 1f, Caution);
         }
 
         /// <summary>Gets away from the player: a roll back, or a jump back when it may.</summary>
@@ -533,7 +533,7 @@ namespace NineSolsMemoryPractice
                 StartParry(dx);
                 return;
             }
-            if (mayJump && Random.value < 0.5f)
+            if (mayJump && YiRandom.Value < 0.5f)
             {
                 Think($"jump back from {why}");
                 StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f });
@@ -560,7 +560,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            float r = Random.value;
+            float r = YiRandom.Value;
             float rollRate = s == Read.Arrow ? 0.35f : s == Read.AirPalm || s == Read.GroundPalm ? 0.7f : 0.45f;
             acted = true;
             if (r < rollRate)
@@ -593,7 +593,7 @@ namespace NineSolsMemoryPractice
             Think($"pursue {why} at {dist:F0}");
             if (dist < ComboRange + 10f)
             {
-                Combo(0.3f + Random.value * 0.7f);
+                Combo(0.3f + YiRandom.Value * 0.7f);
             }
             else if (dist < DashAttackReach + 30f)
             {
@@ -601,7 +601,7 @@ namespace NineSolsMemoryPractice
             }
             else if (dist < 200f)
             {
-                StartAir(Random.value < 0.5f ? JumpAttackPlan(dist) : KickPlan(dist));
+                StartAir(YiRandom.Value < 0.5f ? JumpAttackPlan(dist) : KickPlan(dist));
             }
             else
             {
@@ -615,7 +615,7 @@ namespace NineSolsMemoryPractice
         {
             hitStreak = 0;
             int back = dx > 0f ? -1 : 1;
-            float r = Random.value;
+            float r = YiRandom.Value;
             // Never over a player swinging close by: that jumps into the swing
             var p = Player.i;
             if (p != null && IsThreat(p.CurrentStateType) && Mathf.Abs(dx) < 110f)
@@ -648,7 +648,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
-            parryRoll = Random.value < AccurateRate;
+            parryRoll = YiRandom.Value < AccurateRate;
         }
 
         /// <summary>Counts a hit taken into the current combo.</summary>
@@ -666,7 +666,7 @@ namespace NineSolsMemoryPractice
         private bool EscapeAfterHurt(float dx)
         {
             float chance = (hitStreak >= 2 ? 0.75f : 0.2f) * Mathf.Lerp(RetreatFloor, 1f, Caution);
-            if (Mathf.Abs(dx) > 150f || Random.value >= chance)
+            if (Mathf.Abs(dx) > 150f || YiRandom.Value >= chance)
             {
                 return false;
             }
@@ -677,7 +677,7 @@ namespace NineSolsMemoryPractice
         /// <summary>A gap after the boss's own move: short and never the same twice.</summary>
         private static float Rhythm()
         {
-            return Random.Range(0.15f, 0.45f);
+            return YiRandom.Range(0.15f, 0.45f);
         }
 
         private bool WallWithin(int dir, float dist)
