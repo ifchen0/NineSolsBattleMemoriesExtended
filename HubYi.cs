@@ -1617,6 +1617,7 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
+            WatchHugeRenderers();
             StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();
