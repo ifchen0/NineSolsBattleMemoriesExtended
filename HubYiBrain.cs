@@ -402,15 +402,27 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeHold:
-                    if (dist < OutrangeFrom && (forceBreak != null || r < Mathf.Lerp(0.85f, 0.5f, Caution) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
+                    if (dist < OutrangeFrom && (forceBreak != null || r < Mathf.Lerp(0.85f, 0.95f, Pressure) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
                     {
                         BreakCharge(dist, dx);
                     }
-                    else if (dist < ChargeReach)
+                    else if (dist < ChargeReach && !OutrangeCharge(dist, dx))
                     {
-                        if (!OutrangeCharge(dist, dx))
+                        // The player walks while charging, so rolling back buys nothing: once at most, else
+                        // into the break band, or a short wait for the release
+                        if (dist < OutrangeFrom && !RetreatedRecently)
                         {
                             BackOff(dx, "the charge", false);
+                        }
+                        else if (YiRandom.Value < Mathf.Lerp(0.6f, 0.85f, Pressure))
+                        {
+                            Think($"step into the charge from {dist:F0}");
+                            Face(dx);
+                            StartApproach(BreakChargeAt, Then.Decide);
+                        }
+                        else
+                        {
+                            ToIdle(0.25f);
                         }
                     }
                     break;
@@ -500,31 +512,29 @@ namespace NineSolsMemoryPractice
             rollThenAttack = true;
         }
 
-        /// <summary>Share of the retreats left at full health: getting away is for when health runs low.</summary>
+        /// <summary>
+        /// Share of the answer table's retreats that are taken. It does not grow at low health: a boss running
+        /// away the whole second half was found tiresome in play, so low health makes him press instead.
+        /// </summary>
         private const float RetreatFloor = 0.2f;
 
-        /// <summary>
-        /// How much the boss minds its health, 0 to 1: none at 70 % health and above, all at 30 % and below;
-        /// half as much with no potion left, as getting away then buys nothing.
-        /// </summary>
-        private float Caution
-        {
-            get
-            {
-                float c = Mathf.Clamp01((0.7f - hp / MaxHp) / 0.4f);
-                return potions > 0 ? c : c * 0.5f;
-            }
-        }
+        /// <summary>No retreat this soon after the last one, so getting away never chains.</summary>
+        private const float RetreatGap = 2f;
 
-        /// <summary>Whether to retreat where the answer table gives retreating this share (at low health).</summary>
+        private float lastRetreatAt = -99f;
+
+        private bool RetreatedRecently => Time.time - lastRetreatAt < RetreatGap;
+
+        /// <summary>Whether to retreat where the answer table gives retreating this share.</summary>
         private bool Retreats(float share)
         {
-            return YiRandom.Value < share * Mathf.Lerp(RetreatFloor, 1f, Caution);
+            return !RetreatedRecently && YiRandom.Value < share * RetreatFloor;
         }
 
         /// <summary>Gets away from the player: a roll back, or a jump back when it may.</summary>
         private void BackOff(float dx, string why, bool mayJump)
         {
+            lastRetreatAt = Time.time;
             int back = dx > 0f ? -1 : 1;
             if (WallWithin(back, 80f))
             {
@@ -540,7 +550,7 @@ namespace NineSolsMemoryPractice
             }
             else
             {
-                Think($"roll back from {why}");
+                Think($"roll back from {why} at {Mathf.Abs(dx):F0} x={transform.position.x:F0}");
                 puppet.Facing = back;
                 StartMove("Dash", 1f, 0.15f, true);
             }
@@ -613,6 +623,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Breaks away from the player: back off, or over the player when a wall is behind.</summary>
         private void Escape(float dx, string why)
         {
+            lastRetreatAt = Time.time;
             hitStreak = 0;
             int back = dx > 0f ? -1 : 1;
             float r = YiRandom.Value;
@@ -665,8 +676,8 @@ namespace NineSolsMemoryPractice
         /// <summary>When a hurt ends: a long combo taken makes the boss break away, a short one sometimes.</summary>
         private bool EscapeAfterHurt(float dx)
         {
-            float chance = (hitStreak >= 2 ? 0.75f : 0.2f) * Mathf.Lerp(RetreatFloor, 1f, Caution);
-            if (Mathf.Abs(dx) > 150f || YiRandom.Value >= chance)
+            float chance = (hitStreak >= 2 ? 0.75f : 0.2f) * RetreatFloor;
+            if (Mathf.Abs(dx) > 150f || RetreatedRecently || YiRandom.Value >= chance)
             {
                 return false;
             }
@@ -674,10 +685,10 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        /// <summary>A gap after the boss's own move: short and never the same twice.</summary>
-        private static float Rhythm()
+        /// <summary>A gap after the boss's own move: short and never the same twice; shorter at low health.</summary>
+        private float Rhythm()
         {
-            return YiRandom.Range(0.15f, 0.45f);
+            return YiRandom.Range(0.15f, Mathf.Lerp(0.45f, 0.28f, Pressure));
         }
 
         private bool WallWithin(int dir, float dist)

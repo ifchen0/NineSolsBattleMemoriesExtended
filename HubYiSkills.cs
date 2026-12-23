@@ -206,6 +206,9 @@ namespace NineSolsMemoryPractice
 
         private bool CanHeal => potions > 0 && hp < MaxHp * 0.5f;
 
+        // One break away to drink per potion: a boss that keeps running to drink is no fight
+        private bool healEscapeUsed;
+
         private void StartHeal()
         {
             SetMode(Mode.Heal);
@@ -221,6 +224,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             potions--;
+            healEscapeUsed = false;
             float amount = HealAmount;
             // PlayerHealth.TakeHeal: the heal clears internal injury first
             internalInjury = Mathf.Max(0f, internalInjury - amount);

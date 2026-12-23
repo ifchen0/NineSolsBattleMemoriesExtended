@@ -72,7 +72,7 @@ namespace NineSolsMemoryPractice
             (Pattern.Press, 3f), (Pattern.Delay, 2f), (Pattern.RollPunish, 2f), (Pattern.Lure, 2f), (Pattern.OverTop, 2f), (Pattern.FooFinish, 2f),
         };
 
-        // From full health to half: the chance a decision becomes a pattern, the gap between patterns, and the
+        // From 80 % health to half: the chance a decision becomes a pattern, the gap between patterns, and the
         // chance a roll through the boss is met by a turn around
         private const float PatternOddsFull = 0.3f;
         private const float PatternOddsLow = 0.55f;
@@ -108,8 +108,11 @@ namespace NineSolsMemoryPractice
 
         private bool InPattern => pattern != Pattern.None;
 
-        /// <summary>0 at full health, 1 from half down: how far the health based behaviour has gone.</summary>
-        private float Pressure => Mathf.Clamp01((1f - hp / MaxHp) / 0.5f);
+        /// <summary>
+        /// 0 from 80 % health up, 1 from half down: how far the health based behaviour has gone. It starts early
+        /// so most players see it before the boss falls.
+        /// </summary>
+        private float Pressure => Mathf.Clamp01((0.8f - hp / MaxHp) / 0.3f);
 
         /// <summary>
         /// From Decide: now and then, from close enough, a pattern starts instead of a single move; which ones can

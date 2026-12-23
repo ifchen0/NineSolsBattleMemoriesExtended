@@ -824,9 +824,10 @@ namespace NineSolsMemoryPractice
                 StartHeal();
                 return;
             }
-            // Low on health with a potion: make room to drink it
-            if (CanHeal && dist < 180f && YiRandom.Value < 0.35f * Caution)
+            // Low on health with a potion: make room to drink it, once a potion
+            if (CanHeal && !healEscapeUsed && dist < 180f && !RetreatedRecently && YiRandom.Value < 0.3f)
             {
+                healEscapeUsed = true;
                 Escape(dx, "to heal");
                 return;
             }
@@ -839,7 +840,7 @@ namespace NineSolsMemoryPractice
                 StartCounter();
                 return;
             }
-            if (CanFoo && dist > 30f && dist < 80f && YiRandom.Value < 0.25f)
+            if (CanFoo && dist > 30f && dist < 80f && YiRandom.Value < Mathf.Lerp(0.25f, 0.4f, Pressure))
             {
                 StartFoo(false, PickFooLevel());
                 return;
@@ -866,9 +867,9 @@ namespace NineSolsMemoryPractice
             }
             else if (dist > ComboRange + 20f)
             {
-                // The spacing band and around it: mostly wait in it, sometimes step in at once; healthy, it waits
-                // less and steps in more
-                float wait = Mathf.Lerp(0.3f, 0.55f, Caution);
+                // The spacing band and around it: mostly wait in it, sometimes step in at once; at low health it
+                // waits less and steps in more
+                float wait = Mathf.Lerp(0.3f, 0.15f, Pressure);
                 if (r < wait)
                 {
                     StartSpace(dx, "mid range");
@@ -907,8 +908,8 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.6f)
             {
-                // Too close: back out to the band, or, healthy, mostly keep pressing
-                if (YiRandom.Value < Mathf.Lerp(0.3f, 1f, Caution))
+                // Too close: now and then back out to the band, mostly keep pressing (more so at low health)
+                if (YiRandom.Value < Mathf.Lerp(0.3f, 0.1f, Pressure))
                 {
                     StartSpace(dx, "too close");
                 }
@@ -1061,6 +1062,8 @@ namespace NineSolsMemoryPractice
 
         private void Combo(float r)
         {
+            // At low health the full three hit combo comes more often
+            r = Mathf.Lerp(r, 1f, 0.4f * Pressure);
             int hits = r < 0.2f ? 1 : r < 0.5f ? 2 : 3;
             queue.Clear();
             foreach (var s in new[] { "Attack1", "Attack2", "Attack3" }.Take(hits))
@@ -2286,6 +2289,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("charges"))
             {
                 yield return ChargeAnswerTest(boss, player, parry);
+            }
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "chargehold"))
+            {
+                yield return ChargeHoldTest(boss, player, parry);
             }
             if (Current == boss && Phase("parries"))
             {

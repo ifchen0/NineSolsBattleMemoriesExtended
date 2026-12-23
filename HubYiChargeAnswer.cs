@@ -29,6 +29,9 @@ namespace NineSolsMemoryPractice
         /// <summary>The charged attack only outranges a charge from past the player's charged reach (128) and the break band.</summary>
         private const float OutrangeFrom = 150f;
 
+        /// <summary>Where Yi stops when he walks in on a held charge, inside the break band.</summary>
+        private const float BreakChargeAt = 115f;
+
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
         private void BreakCharge(float dist, float dx)
         {
@@ -179,7 +182,7 @@ namespace NineSolsMemoryPractice
                 {
                     ("BreakSwing", 100f, "swing", true), ("BreakKick", 100f, "kick", true),
                     ("BreakPalm", 80f, "palm", true), ("OutrangePlain", 166f, null, false), ("OutrangeBig", 184f, null, true),
-                    ("BackOffFar", 176f, null, false),
+                    ("NoOutrangeFar", 176f, null, false),
                     ("WaveNear", 205f, null, true), ("WaveWalk", 290f, null, true), ("WaveNoChi", 215f, null, false),
                 };
                 foreach (var c in cases)
@@ -250,6 +253,51 @@ namespace NineSolsMemoryPractice
                 boss.hp = MaxHp;
                 player.health.GainFull();
             }
+        }
+
+        /// <summary>Debug: a charge held for seconds against a hurt boss with potions, logging where each answer leaves him.</summary>
+        private static IEnumerator ChargeHoldTest(HubYi boss, Player player, PlayerParryState parry)
+        {
+            Plugin.Log.LogInfo($"[HubYi] ===== test phase chargehold arena {YiArena.MinX:F0}..{YiArena.MaxX:F0}");
+            // A player walking in while charging is what made the boss roll back again and again
+            foreach (var (gap, walk) in new[] { (176f, 0f), (190f, 0f), (176f, 120f), (120f, 0f) })
+            {
+                standStill = true;
+                boss.ToIdle(999f);
+                yield return new WaitForSeconds(0.5f);
+                boss.hp = MaxHp * 0.35f;
+                boss.potions = Potions;
+                boss.chi = 0;
+                player.Facing = Facings.Right;
+                boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
+                yield return null;
+                fakeCharge = true;
+                standStill = false;
+                boss.idleFor = 0f;
+                Plugin.Log.LogInfo($"[HubYi] chargehold gap {gap:F0} walk {walk:F0} player x={player.transform.position.x:F0}");
+                float t0 = Time.time;
+                string last = null;
+                while (Current == boss && Time.time - t0 < 6f)
+                {
+                    if (boss.ModeName != last)
+                    {
+                        last = boss.ModeName;
+                        Plugin.Log.LogInfo($"[HubYi] chargehold {Time.time - t0:F2} {last} yi x={boss.transform.position.x:F0} player x={player.transform.position.x:F0}");
+                    }
+                    yield return null;
+                    if (walk > 0f && boss.mode != Mode.Hurt)
+                    {
+                        float ddx = boss.transform.position.x - player.transform.position.x;
+                        if (Mathf.Abs(ddx) > 60f)
+                        {
+                            player.transform.position += new Vector3(Mathf.Sign(ddx) * walk * Time.deltaTime, 0f, 0f);
+                        }
+                    }
+                }
+                fakeCharge = false;
+            }
+            standStill = false;
+            boss.hp = MaxHp;
         }
     }
 }
