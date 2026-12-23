@@ -143,6 +143,8 @@ namespace NineSolsMemoryPractice
             public bool FromBoss;
             /// <summary>Database entry (EncyclopediaItem name) whose picture the entry shows instead.</summary>
             public string PictureFrom;
+            /// <summary>The entry's title is its own name alone, not the room's with the name after it.</summary>
+            public bool OwnTitle;
         }
 
         private const string VariantPrefix = "SceneVariant_";
@@ -166,6 +168,7 @@ namespace NineSolsMemoryPractice
                 Scenes = new[] { YiArena.Scene },
                 FromBoss = true,
                 PictureFrom = "0_Yee",
+                OwnTitle = true,
             },
         };
 
@@ -325,7 +328,8 @@ namespace NineSolsMemoryPractice
                 else if (VariantPoints.TryGetValue(__instance, out var variant))
                 {
                     bool cjk = __result != null && __result.Any(c => c >= 0x2E80);
-                    __result = $"{__result} ({(cjk ? variant.LocalName : variant.Name)})";
+                    string name = cjk ? variant.LocalName : variant.Name;
+                    __result = variant.OwnTitle ? name : $"{__result} ({name})";
                 }
             }
         }
