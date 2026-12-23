@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -44,15 +44,18 @@ namespace NineSolsMemoryPractice
             var attack = player.GetComponentsInChildren<PlayerAttackState>(true).FirstOrDefault();
             try
             {
-                foreach (var (what, gap) in new[] { ("charged", 70f), ("third", 70f), ("third_far", 200f), ("third_far2", 260f) })
+                foreach (var (what, gap) in new[] { ("charged_plain", 70f), ("charged", 70f), ("third", 70f), ("third_far", 200f), ("third_far2", 260f) })
                 {
+                    // The plain charged attack: 爆劍玉 off for this one
+                    jades[0].equipped.CurrentValue = what != "charged_plain";
                     yield return Place(player, dummy, gap);
                     Fill(player);
                     watching = true;
                     t0 = Time.time;
                     var mon = dummy.StartCoroutine(Watch(dummy, what));
-                    if (what == "charged")
+                    if (what.StartsWith("charged"))
                     {
+                        dummy.StartCoroutine(Reach(player, what));
                         attack?.SetChargedAttack();
                         player.ChangeState(PlayerStateType.Attack, true);
                         Plugin.Log.LogInfo($"[JadeEnemy] {what}: charged attack, chi={player.chiContainer.Value}");
@@ -130,6 +133,42 @@ namespace NineSolsMemoryPractice
         {
             yield return new WaitForSeconds(at);
             AttackAnalyzer.Shot(name);
+        }
+
+        /// <summary>
+        /// How far ahead of the player each hit box of the charged attack reaches while it is on (both branches:
+        /// the plain one and 爆劍玉's), frame by frame for a second.
+        /// </summary>
+        private static IEnumerator Reach(Player player, string what)
+        {
+            var front = player.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "ChargedAttackFront");
+            if (front == null)
+            {
+                Plugin.Log.LogWarning("[JadeEnemy] no ChargedAttackFront");
+                yield break;
+            }
+            var cols = front.GetComponentsInChildren<BoxCollider2D>(true);
+            var max = new Dictionary<BoxCollider2D, float>();
+            float start = Time.time;
+            while (Time.time - start < 1.0f)
+            {
+                foreach (var c in cols)
+                {
+                    if (c.enabled && c.gameObject.activeInHierarchy)
+                    {
+                        float x = player.transform.position.x;
+                        float r = player.Facing == Facings.Right ? c.bounds.max.x - x : x - c.bounds.min.x;
+                        float back = player.Facing == Facings.Right ? c.bounds.min.x - x : x - c.bounds.max.x;
+                        if (!max.TryGetValue(c, out float m) || r > m + 0.5f)
+                        {
+                            Plugin.Log.LogInfo($"[JadeEnemy] {what} {Time.time - t0:F3} reach {c.name}: {back:F0} to {r:F0} (box {c.size} off {c.offset})");
+                            max[c] = r;
+                        }
+                    }
+                }
+                yield return null;
+            }
+            Plugin.Log.LogInfo($"[JadeEnemy] {what} max reach: " + string.Join(", ", cols.Select(c => $"{c.name}={(max.TryGetValue(c, out float m) ? m.ToString("F0") : "off")}")));
         }
 
         /// <summary>The dummy's health and posture as they change.</summary>

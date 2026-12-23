@@ -857,7 +857,15 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.9f)
                 {
-                    StartCharge(Random.value < 0.4f);
+                    bool air = Random.value < 0.4f;
+                    if (air || ChargeFits(dist))
+                    {
+                        StartCharge(air);
+                    }
+                    else
+                    {
+                        StepIn(dx);
+                    }
                 }
                 else
                 {
@@ -926,6 +934,17 @@ namespace NineSolsMemoryPractice
                     break;
                 case "Combo":
                     Combo(0.9f);
+                    break;
+                case "ChargeFar":
+                    // The mid range charged attack as Decide picks it
+                    if (ChargeFits(Mathf.Abs(dx)))
+                    {
+                        StartCharge(false);
+                    }
+                    else
+                    {
+                        Think($"no charge from {Mathf.Abs(dx):F0}");
+                    }
                     break;
                 case "Third":
                     // The third swing where the boss stands, without closing in first

@@ -27,6 +27,11 @@ namespace NineSolsMemoryPractice
         private const int SwordWaveChi = 2;
         private const float BigSwordRate = 0.7f;
         private const float SwordWaveRate = 0.5f;
+        // 爆劍玉: how far a ground charged attack reaches from where it is decided, its own lunge included
+        // (measured, test phase jades Reach*): plain 166, big sword 184; the player's body adds a little
+        private const float PlainChargeReach = 166f;
+        private const float BigChargeReach = 184f;
+        private const float ChargeReachMargin = 10f;
         // 劍氣玉: the player has got away after the second swing: how often the boss stays and sends the wave
         // after them instead of closing in, and up to how far (the blade flies about 0.25 s, some 230 from the
         // boss: a test at 249 fell short)
@@ -88,13 +93,38 @@ namespace NineSolsMemoryPractice
         /// <summary>A charged attack starts: with chi, now and then, it is the big sword.</summary>
         private void PickBigSword()
         {
-            bigSword = chi >= BigSwordChi && (forceJades || Random.value < BigSwordRate);
+            bool must = bigSwordForReach;
+            bigSwordForReach = false;
+            bigSword = chi >= BigSwordChi && (must || forceJades || Random.value < BigSwordRate);
             if (bigSword)
             {
                 chi -= BigSwordChi;
                 Think($"big sword (chi {chi:F0} left)");
             }
             SetBigSword(bigSword);
+        }
+
+        /// <summary>The ground charged attack decided now must be the big sword to reach.</summary>
+        private bool bigSwordForReach;
+
+        /// <summary>
+        /// A ground charged attack from this far gets to the player: within the plain one's reach always, within
+        /// the big sword's only with the chi for it, which it then spends on it.
+        /// </summary>
+        private bool ChargeFits(float dist)
+        {
+            bigSwordForReach = false;
+            if (dist <= PlainChargeReach + ChargeReachMargin)
+            {
+                return true;
+            }
+            if (dist <= BigChargeReach + ChargeReachMargin && chi >= BigSwordChi)
+            {
+                bigSwordForReach = true;
+                Think($"charge from {dist:F0}: the big sword reaches");
+                return true;
+            }
+            return false;
         }
 
         private void SetBigSword(bool on)
@@ -698,7 +728,7 @@ namespace NineSolsMemoryPractice
                 parry.AutoParry = false;
             }
             var shield = boss.puppet.Animator.transform.Find("Foo Endure Jade");
-            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "WaveFar", "WaveFlee", "Endure", "MultiCounter", "Revive" })
+            foreach (var what in new[] { "ReachPlain", "ReachBig", "ChargeFarChi", "ChargeFarNoChi", "BigSword", "AirBigSword", "Wave", "WaveFar", "WaveFlee", "Endure", "MultiCounter", "Revive" })
             {
                 if (Current != boss)
                 {
@@ -727,8 +757,25 @@ namespace NineSolsMemoryPractice
                 bool fled = false;
                 int swings = 0;
                 float nextSwing = 0f;
+                float reachFrom = boss.transform.position.x;
+                var reachMax = new Dictionary<string, float>();
                 switch (what)
                 {
+                    case "ReachPlain":
+                    case "ReachBig":
+                        // Out of the player's way: how far the charged attack reaches from where it is decided
+                        boss.chi = what == "ReachBig" ? boss.ChiMax : 0;
+                        boss.transform.position = new Vector3(player.transform.position.x + 300f, boss.groundY, boss.transform.position.z);
+                        reachFrom = boss.transform.position.x;
+                        boss.Demo("Charge");
+                        break;
+                    case "ChargeFarChi":
+                    case "ChargeFarNoChi":
+                        // Past the plain charged attack's reach, within the big sword's
+                        boss.chi = what == "ChargeFarChi" ? boss.ChiMax : 0;
+                        boss.transform.position = new Vector3(player.transform.position.x + 178f, boss.groundY, boss.transform.position.z);
+                        boss.Demo("ChargeFar");
+                        break;
                     case "BigSword":
                         boss.Demo("Charge");
                         break;
@@ -772,6 +819,22 @@ namespace NineSolsMemoryPractice
                         player.transform.position += new Vector3(away * 150f, 0f, 0f);
                         Plugin.Log.LogInfo($"[HubYi] jade test: player moved away to {player.transform.position.x - boss.transform.position.x:F0}");
                     }
+                    if (what.StartsWith("Reach"))
+                    {
+                        foreach (var d in new[] { boss.bigSwordDealer, boss.plainChargeDealer })
+                        {
+                            var c = d != null ? d.GetComponent<Collider2D>() : null;
+                            if (c != null && c.enabled && c.gameObject.activeInHierarchy)
+                            {
+                                float r = boss.puppet.Facing > 0 ? c.bounds.max.x - reachFrom : reachFrom - c.bounds.min.x;
+                                string key = d == boss.bigSwordDealer ? "big" : "plain";
+                                if (!reachMax.TryGetValue(key, out float rm) || r > rm)
+                                {
+                                    reachMax[key] = r;
+                                }
+                            }
+                        }
+                    }
                     if (shield != null && shield.gameObject.activeInHierarchy)
                     {
                         shieldSeen = true;
@@ -809,6 +872,10 @@ namespace NineSolsMemoryPractice
                         shot = true;
                         boss.StartCoroutine(ShotLater("hubyi_jade_revive", 0.3f));
                     }
+                }
+                if (what.StartsWith("Reach"))
+                {
+                    Plugin.Log.LogInfo($"[HubYi] jade test {what} reach from the decision point: " + string.Join(", ", reachMax.Select(kv => $"{kv.Key}={kv.Value:F0}")) + $", moved {Mathf.Abs(boss.transform.position.x - reachFrom):F0}");
                 }
                 Plugin.Log.LogInfo($"[HubYi] jade test {what} end: mode={boss.ModeName} hp={boss.hp:F0} internal={boss.internalInjury:F0} chi={boss.chi} shield={shieldSeen} revived={boss.reviveUsed}");
                 if (what == "Endure" || what == "MultiCounter")
