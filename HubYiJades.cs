@@ -27,6 +27,11 @@ namespace NineSolsMemoryPractice
         private const int SwordWaveChi = 2;
         private const float BigSwordRate = 0.7f;
         private const float SwordWaveRate = 0.5f;
+        // 劍氣玉: the player has got away after the second swing: how often the boss stays and sends the wave
+        // after them instead of closing in, and up to how far (the blade flies about 0.25 s, some 230 from the
+        // boss: a test at 249 fell short)
+        private const float WaveFleeRate = 0.6f;
+        private const float WaveFleeMax = 200f;
         // 神手玉: how often the boss counters again while the player keeps attacking, and from when in the deflect
         private const float MultiCounterRate = 0.7f;
         private const float MultiCounterFrom = 0.1f;
@@ -103,7 +108,9 @@ namespace NineSolsMemoryPractice
         /// <summary>The third swing of a combo: with two chi, now and then, the charged swing with the wave.</summary>
         private string ThirdSwing(string swing)
         {
-            if (swing != "Attack3" || chi < SwordWaveChi || (!forceJades && Random.value >= SwordWaveRate))
+            bool flee = waveAtFleeing;
+            waveAtFleeing = false;
+            if (swing != "Attack3" || chi < SwordWaveChi || (!flee && !forceJades && Random.value >= SwordWaveRate))
             {
                 return swing;
             }
@@ -235,6 +242,30 @@ namespace NineSolsMemoryPractice
             TestShotOnce(far > 80f ? "hubyi_jade_blade_fly_far" : "hubyi_jade_blade_fly", 0.12f);
             farBlade = far > 80f;
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade taken at {blade.transform.position} (muted {b.Muted}, hit sender={hitTarget != null}, fx={(fx != null ? fx.name : "-")})");
+        }
+
+        /// <summary>The third swing waiting sends the wave from here.</summary>
+        private bool waveAtFleeing;
+
+        /// <summary>
+        /// The player has got out of reach after the second swing: now and then, with the chi for it, the
+        /// third swing is the wave from where the boss stands, as a player would send it after a fleeing
+        /// enemy, instead of closing in first. The chi blade is weak; it only adds a little damage.
+        /// </summary>
+        private bool WaveAtFleeing(float gap)
+        {
+            if (queue.Count == 0 || queue.Peek() != "Attack3" || playing != "Attack2" || closeIns > 0
+                || chi < SwordWaveChi || gap > WaveFleeMax || Airborne)
+            {
+                return false;
+            }
+            if (!forceJades && Random.value >= WaveFleeRate)
+            {
+                return false;
+            }
+            waveAtFleeing = true;
+            Think($"wave after the player at {gap:F0}");
+            return true;
         }
 
         // ---- 無懼玉 ----
@@ -668,7 +699,7 @@ namespace NineSolsMemoryPractice
                 parry.AutoParry = false;
             }
             var shield = boss.puppet.Animator.transform.Find("Foo Endure Jade");
-            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "WaveFar", "Endure", "MultiCounter", "Revive" })
+            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "WaveFar", "WaveFlee", "Endure", "MultiCounter", "Revive" })
             {
                 if (Current != boss)
                 {
@@ -694,6 +725,7 @@ namespace NineSolsMemoryPractice
                 bool shot = false;
                 bool endureHit = false;
                 bool shieldSeen = false;
+                bool fled = false;
                 int swings = 0;
                 float nextSwing = 0f;
                 switch (what)
@@ -705,6 +737,10 @@ namespace NineSolsMemoryPractice
                         boss.Demo("AirCharge");
                         break;
                     case "Wave":
+                        boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
+                        boss.Demo("Combo");
+                        break;
+                    case "WaveFlee":
                         boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
                         boss.Demo("Combo");
                         break;
@@ -729,6 +765,14 @@ namespace NineSolsMemoryPractice
                 {
                     yield return null;
                     string m = boss.ModeName;
+                    // The player gets away during the second swing
+                    if (what == "WaveFlee" && !fled && m == "Attack2" && boss.modeTime > 0.25f)
+                    {
+                        fled = true;
+                        float away = player.transform.position.x < boss.transform.position.x ? -1f : 1f;
+                        player.transform.position += new Vector3(away * 150f, 0f, 0f);
+                        Plugin.Log.LogInfo($"[HubYi] jade test: player moved away to {player.transform.position.x - boss.transform.position.x:F0}");
+                    }
                     if (shield != null && shield.gameObject.activeInHierarchy)
                     {
                         shieldSeen = true;

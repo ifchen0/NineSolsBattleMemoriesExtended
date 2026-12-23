@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace NineSolsMemoryPractice
 {
@@ -306,6 +306,10 @@ namespace NineSolsMemoryPractice
             float gap = Mathf.Abs(target - x);
             Face(target - x);
             if (gap <= SwingReach || closeIns >= 3)
+            {
+                return false;
+            }
+            if (WaveAtFleeing(gap))
             {
                 return false;
             }
