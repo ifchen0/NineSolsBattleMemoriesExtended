@@ -90,6 +90,10 @@ namespace NineSolsMemoryPractice
             {
                 DamageProbe.Run();
             }
+            if (JadeProbe.Enabled)
+            {
+                JadeProbe.Run();
+            }
             if (AttackAnalyzer.Enabled)
             {
                 yield return AttackAnalyzer.Run();

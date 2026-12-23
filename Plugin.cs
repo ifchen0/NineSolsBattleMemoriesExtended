@@ -33,6 +33,8 @@ namespace NineSolsMemoryPractice
                 "During the auto test, make the player perform Yi's moves in the hub and log them frame by frame").Value;
             ArenaProbe.Enabled = Config.Bind("Debug", "ArenaProbe", false,
                 "During the auto test, survey each scene reached as a place to fight Hub Yi (BepInEx/arena)").Value;
+            JadeProbe.Enabled = Config.Bind("Debug", "JadeProbe", false,
+                "During the auto test, list every jade, what it changes and what reads it").Value;
             PlayerMoveMeter.Enabled = Config.Bind("Debug", "PlayerMoveMeter", false,
                 "During the auto test, make the player perform each attack in the hub and log when and where its hit boxes are live").Value;
             HubYi.Enabled = Config.Bind("YiBoss", "Enabled", true,
