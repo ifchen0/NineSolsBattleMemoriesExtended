@@ -398,7 +398,12 @@ namespace NineSolsMemoryPractice
                 return;
             }
             acted = true;
-            switch (plan.Act)
+            var act = plan.Act == AirAct.Attack ? AirChiAct() : plan.Act;
+            if (act != plan.Act)
+            {
+                Think($"air {act} for the slash (chi {chi:F0})");
+            }
+            switch (act)
             {
                 case AirAct.Attack:
                     Face(dx);

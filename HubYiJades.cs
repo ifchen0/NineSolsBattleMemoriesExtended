@@ -25,8 +25,8 @@ namespace NineSolsMemoryPractice
         // 爆劍玉 / 劍氣玉: chi spent, and how often the AI spends it when it can
         private const int BigSwordChi = 1;
         private const int SwordWaveChi = 2;
-        private const float BigSwordRate = 0.7f;
-        private const float SwordWaveRate = 0.5f;
+        private const float BigSwordRate = 1f;
+        private const float SwordWaveRate = 1f;
         // 爆劍玉: how far a ground charged attack reaches from where it is decided, its own lunge included
         // (measured, test phase jades Reach*): plain 166, big sword 184. No margin for the player's body: the
         // charges test hit from 166 and 184 and missed from 176 and 194
@@ -87,6 +87,68 @@ namespace NineSolsMemoryPractice
             {
                 t.gameObject.SetActive(on);
             }
+        }
+
+        // ---- Chi moves first ----
+
+        /// <summary>With chi, the share of decisions that go to a move spending it (the big sword, the wave combo, the palm).</summary>
+        private const float ChiMoveRate = 0.5f;
+
+        /// <summary>
+        /// With chi, a move that spends it, picked among those this gap allows: the palm (30-110), the big sword
+        /// charge (within its reach), the full combo with the sword wave (close, two chi). False when none fits.
+        /// </summary>
+        private bool ChiMove(float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            var picks = new System.Collections.Generic.List<string>();
+            if (CanFoo && dist > 30f && dist < PalmFrom)
+            {
+                picks.Add("palm");
+            }
+            if (chi >= BigSwordChi && dist > 60f && ChargeFits(dist))
+            {
+                picks.Add("bigsword");
+            }
+            if (chi >= SwordWaveChi && dist < ComboRange + 20f)
+            {
+                picks.Add("wave");
+            }
+            if (picks.Count == 0)
+            {
+                bigSwordForReach = false;
+                return false;
+            }
+            string pick = picks[YiRandom.Range(0, picks.Count)];
+            if (pick != "bigsword")
+            {
+                bigSwordForReach = false;
+            }
+            Think($"chi move at {dist:F0} (chi {chi:F0}): {pick}");
+            Face(dx);
+            switch (pick)
+            {
+                case "palm":
+                    StartFoo(false, PickFooLevel());
+                    break;
+                case "bigsword":
+                    StartCharge(false);
+                    break;
+                default:
+                    Combo(1f);
+                    break;
+            }
+            return true;
+        }
+
+        /// <summary>An air slash about to go, with chi: now and then the air palm or the air charged big sword instead.</summary>
+        private AirAct AirChiAct()
+        {
+            if (plan == null || plan.Name.StartsWith("JumpMeet") || chi < 1f || YiRandom.Value >= ChiMoveRate)
+            {
+                return AirAct.Attack;
+            }
+            return CanFoo && YiRandom.Value < 0.5f ? AirAct.Foo : AirAct.Charge;
         }
 
         // ---- 爆劍玉 ----

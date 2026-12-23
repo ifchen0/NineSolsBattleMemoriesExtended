@@ -59,6 +59,7 @@ namespace NineSolsMemoryPractice
 
         private static VirtualPad pad;
         private static InputDevice oldDevice;
+        private static bool oldSuspend;
 
         internal static bool Active => pad != null;
 
@@ -72,10 +73,14 @@ namespace NineSolsMemoryPractice
             // Taken before the pad is plugged in: the game may switch to a newly attached device by itself
             var input = Player.i.playerInput;
             oldDevice = input.gameplayActions.Device;
+            // InControl stops reading devices while the game window is not in front (the test runs while the
+            // user works in other windows): kept reading for the pad
+            oldSuspend = InputManager.SuspendInBackground;
+            InputManager.SuspendInBackground = false;
             pad = new VirtualPad();
             InputManager.AttachDevice(pad);
             input.SetDevice(pad);
-            Plugin.Log.LogInfo($"[FakePlayer] pad attached (was {(oldDevice != null ? oldDevice.Name : "none")})");
+            Plugin.Log.LogInfo($"[FakePlayer] pad attached (was {(oldDevice != null ? oldDevice.Name : "none")}, suspend in background was {oldSuspend}, focused={Application.isFocused})");
         }
 
         /// <summary>Lets go of everything and gives the player's actions back to the device they had.</summary>
@@ -92,6 +97,7 @@ namespace NineSolsMemoryPractice
                 Player.i.playerInput.SetDevice(oldDevice);
             }
             InputManager.DetachDevice(pad);
+            InputManager.SuspendInBackground = oldSuspend;
             pad = null;
             Plugin.Log.LogInfo("[FakePlayer] pad detached");
         }

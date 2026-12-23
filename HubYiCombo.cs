@@ -109,6 +109,15 @@ namespace NineSolsMemoryPractice
         private bool InPattern => pattern != Pattern.None;
 
         /// <summary>
+        /// Rolls only to get about (not to dodge or chase) are spaced out: a roll moving like this not this soon
+        /// after the last one, so it is never spammed.
+        /// </summary>
+        private const float MoveRollGap = 3f;
+        private float lastMoveRollAt = -99f;
+        private bool MoveRollReady => Time.time - lastMoveRollAt >= MoveRollGap;
+        private void MoveRolled() => lastMoveRollAt = Time.time;
+
+        /// <summary>
         /// 0 from 80 % health up, 1 from half down: how far the health based behaviour has gone. It starts early
         /// so most players see it before the boss falls.
         /// </summary>
@@ -343,6 +352,14 @@ namespace NineSolsMemoryPractice
                 }
                 return true;
             }
+            if (!MoveRollReady)
+            {
+                // A roll to get there not long ago: a run to the dash attack's range, then the check again
+                Think($"run in {gap:F0} for {queue.Peek()}");
+                StartApproach(DashAttackMax - 10f, Then.Queue);
+                return true;
+            }
+            MoveRolled();
             Think($"dash in {gap:F0} for {queue.Peek()}");
             var all = queue.ToArray();
             StartMove("Dash", DashScale(gap), 0.1f);
@@ -484,10 +501,18 @@ namespace NineSolsMemoryPractice
                 }
                 if (gap > PalmFrom && chargeTries < 1)
                 {
-                    // Out of the palm's reach: a dash first, the palm on the next turn
+                    // Out of the palm's reach: a dash (or a run, after a recent one) first, the palm on the next turn
                     chargeTries++;
                     beat--;
-                    StartMove("Dash", DashScale(gap), 0f);
+                    if (MoveRollReady)
+                    {
+                        MoveRolled();
+                        StartMove("Dash", DashScale(gap), 0f);
+                    }
+                    else
+                    {
+                        StartApproach(PalmFrom - 10f, Then.Queue);
+                    }
                     beatHitAt = -1f;
                     return;
                 }
@@ -505,7 +530,8 @@ namespace NineSolsMemoryPractice
             }
             if (clip == "Away")
             {
-                // A dash away from the player, turning back to it at the end
+                // A dash away from the player, turning back to it at the end; not counted as a roll to get about,
+                // so the chase after it can still dash in
                 puppet.Facing = target > transform.position.x ? -1 : 1;
                 StartMove("Dash", 1f, 0f, true);
                 return;

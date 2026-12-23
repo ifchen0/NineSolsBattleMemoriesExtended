@@ -232,6 +232,7 @@ namespace NineSolsMemoryPractice
                     break;
                 case "dash":
                     // The air roll at the top, on at the player
+                    MoveRolled();
                     p.Act = AirAct.Dash;
                     p.ActAt = ActAtApex;
                     break;
@@ -256,7 +257,11 @@ namespace NineSolsMemoryPractice
                     // No kick: a forward jump lands short of the player, out of the kick's 18; no palm: from that
                     // far the air palm went past the player
                     picks.Add("attack");
-                    picks.Add("dash");
+                    // The air roll moves only: spaced out like the other rolls that get about
+                    if (MoveRollReady)
+                    {
+                        picks.Add("dash");
+                    }
                     return picks;
                 case "JumpOver":
                     picks.Add("attack");

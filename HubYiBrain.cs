@@ -62,6 +62,7 @@ namespace NineSolsMemoryPractice
         private const float WallCheck = 140f;
 
         private Read seen;
+        private float seenUntilOverride = -1f;
         private float seenAt;
         private float seenUntil;
         private PlayerStateType seenState;
@@ -190,14 +191,16 @@ namespace NineSolsMemoryPractice
                 {
                     r = Read.DashIn;
                 }
+                // The palm going on into the detonation: ahead of the whiff read (the palm's own end)
+                if (r == Read.None && ps == PlayerStateType.FooExplode && TalismanOnMe && hp < MaxHp * DetonateHp)
+                {
+                    detonateFrom = Time.time;
+                    r = Read.Detonate;
+                }
                 // An attack that ended without touching the boss leaves the player in its recovery
                 if (r == Read.None && IsThreat(was) && playerAttackFrom >= 0f && lastHurtAt < playerAttackFrom)
                 {
                     r = Read.Whiff;
-                }
-                if (r == Read.None && ps == PlayerStateType.FooExplode && TalismanOnMe && hp < MaxHp * DetonateHp)
-                {
-                    r = Read.Detonate;
                 }
                 if (r != Read.None)
                 {
@@ -277,10 +280,12 @@ namespace NineSolsMemoryPractice
             seenState = ps;
             // A jump in is decided on at its take off, so the jump can be met on its way; a swing at the boss
             // jumping to meet it is parried in time
+            // A detonation is kept until its blast: a boss busy with a move still answers it once free
+            seenUntilOverride = r == Read.Detonate ? detonateFrom + DetonateBlastAt : -1f;
             seenAt = Time.time + (r == Read.JumpIn ? YiRandom.Range(JumpReactMin, JumpReactMax)
                 : MeetingInAir && (r == Read.AirSwing || r == Read.Swing) ? 0.03f
                 : YiRandom.Range(ReactMin, ReactMax));
-            seenUntil = seenAt + ReadKeep;
+            seenUntil = seenUntilOverride > 0f ? seenUntilOverride : seenAt + ReadKeep;
         }
 
         private bool StillOn(Read r, Player p)
@@ -314,7 +319,17 @@ namespace NineSolsMemoryPractice
                     {
                         Pursue(dx, s == Read.Whiff ? "whiff" : seenState.ToString());
                     }
+                    else if (mode == Mode.ChargeUp && chargeStage == 3 && !chargeAir && Mathf.Abs(dx) <= HeldChargeReach)
+                    {
+                        // A full charge held: let go at the opening
+                        Think($"let the charge go at the {(s == Read.Whiff ? "whiff" : seenState.ToString())}");
+                        chargeRelease = modeTime;
+                    }
                     return true;
+            }
+            if (ParryKeepingCharge(s, dx))
+            {
+                return true;
             }
             if (s == Read.JumpIn && KeepChargeAtJump(dx))
             {
@@ -565,7 +580,8 @@ namespace NineSolsMemoryPractice
                 StartParry(dx);
                 return;
             }
-            if (mayJump && YiRandom.Value < 0.5f)
+            // With the player's talisman on him, he stays on the ground, where he can roll from its blast
+            if (mayJump && !TalismanOnMe && YiRandom.Value < 0.5f)
             {
                 Think($"jump back from {why}");
                 StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f });
@@ -587,6 +603,13 @@ namespace NineSolsMemoryPractice
         /// <summary>A read in the air: roll away or parry; an arrow is parried more.</summary>
         private void AirReact(Read s, float dx)
         {
+            if (s == Read.Detonate)
+            {
+                // No roll in the air: the roll from the blast waits for the landing
+                Think("detonation seen in the air: roll once down");
+                blastRollAt = detonateFrom + DetonateBlastAt - BlastRollLead;
+                return;
+            }
             float reach = s == Read.Arrow ? 9999f : s == Read.AirPalm || s == Read.GroundPalm ? 180f : s == Read.ChargeRelease ? ChargeReach : 130f;
             if (Mathf.Abs(dx) > reach || s == Read.ChargeHold)
             {
@@ -659,7 +682,7 @@ namespace NineSolsMemoryPractice
             float r = YiRandom.Value;
             // Never over a player swinging close by: that jumps into the swing
             var p = Player.i;
-            if (p != null && IsThreat(p.CurrentStateType) && Mathf.Abs(dx) < 110f)
+            if (TalismanOnMe || (p != null && IsThreat(p.CurrentStateType) && Mathf.Abs(dx) < 110f))
             {
                 BackOff(dx, why, true);
                 return;

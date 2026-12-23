@@ -603,6 +603,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // A parry made keeping the charge: no recoil, the full charge is the counter
+            if (ResumeKeptCharge())
+            {
+                return;
+            }
             PlanCounter(accurate);
             KnockBack(120f, 0f, "ParryDeflect_" + YiRandom.Range(0, 3));
             // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
@@ -729,6 +734,11 @@ namespace NineSolsMemoryPractice
 
         private void SetMode(Mode m)
         {
+            // The charge kept through a parry is lost to anything but the parry and the charge itself (a hurt)
+            if (m != Mode.Parry && m != Mode.ChargeUp)
+            {
+                chargeKept = false;
+            }
             if (m != mode)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {ModeName} -> {(m == Mode.Attack ? "Attack" : m.ToString())}");
@@ -780,6 +790,16 @@ namespace NineSolsMemoryPractice
             float r = YiRandom.Value;
             Face(dx);
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
+            if (BlastRoll(dx))
+            {
+                return;
+            }
+            // A detonation seen but not yet acted on (the reaction time): nothing else is started meanwhile
+            if (seen == Read.Detonate)
+            {
+                ToIdle(Mathf.Max(0.02f, seenAt - Time.time));
+                return;
+            }
             if (IsOpen(ps) && Pursue(dx, ps.ToString()))
             {
                 return;
@@ -835,6 +855,10 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            if (chi >= 1f && YiRandom.Value < ChiMoveRate && ChiMove(dx))
+            {
+                return;
+            }
             if (dist > 40f && dist < 100f && YiRandom.Value < 0.08f)
             {
                 StartCounter();
@@ -847,8 +871,8 @@ namespace NineSolsMemoryPractice
             }
             if (dist > 220f)
             {
-                // Far: back into the spacing band
-                if (r < 0.5f)
+                // Far: back into the spacing band; a roll or an air roll to get there only now and then
+                if (r < 0.5f || (r >= 0.7f && !MoveRollReady))
                 {
                     StartApproach(YiRandom.Range(SpaceNear + 10f, SpaceFar - 10f), Then.Decide);
                 }
@@ -858,10 +882,12 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.85f)
                 {
+                    MoveRolled();
                     StartMove("Dash", 1f, 0.1f);
                 }
                 else
                 {
+                    MoveRolled();
                     StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex, After = 0.2f });
                 }
             }
@@ -1449,6 +1475,10 @@ namespace NineSolsMemoryPractice
                         {
                             // The player is up in the air close by: the swing waits for it to come down
                         }
+                        else if (!HeldChargeGoes(player, dx))
+                        {
+                            // Out of reach: the full charge is held for its moment
+                        }
                         else
                         {
                             ChargeFx(false, false);
@@ -1491,7 +1521,10 @@ namespace NineSolsMemoryPractice
                 case Mode.Parry:
                     if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
                     {
-                        ToIdle(0.1f);
+                        if (!ResumeKeptCharge())
+                        {
+                            ToIdle(0.1f);
+                        }
                     }
                     break;
                 case Mode.Hurt:
@@ -2088,57 +2121,15 @@ namespace NineSolsMemoryPractice
             {
                 yield return PadSmokeTest(boss, player);
             }
-            // A talisman on a low boss set off by the player: the boss breaks it or drinks first
+            // A talisman on a low boss set off by the player through the pad (palm, then the talisman button
+            // held): without 無懼玉 the boss breaks it, with it he rolls from the blast
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "heldcharge"))
+            {
+                yield return PadHeldChargeTest(boss, player, parry);
+            }
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
             {
-                Plugin.Log.LogInfo("[HubYi] ===== test phase detonate");
-                // With and without 無懼玉 (the test save wears it); its equip flag is put back afterwards
-                var endure = player.mainAbilities.EndureFooExplodeJade;
-                bool endureWas = endure.equipped.CurrentValue;
-                foreach (var (gap, potions, withEndure) in new[] { (80f, 3, false), (220f, 3, false), (80f, 0, false), (80f, 3, true), (80f, 0, true) })
-                {
-                    endure.equipped.CurrentValue = withEndure;
-                    Plugin.Log.LogInfo($"[HubYi] detonate 無懼玉 {endure.IsActivated}");
-                    standStill = true;
-                    boss.ToIdle(999f);
-                    yield return new WaitForSeconds(0.6f);
-                    boss.hp = MaxHp * 0.3f;
-                    boss.potions = potions;
-                    boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
-                    player.Facing = Facings.Right;
-                    player.chiContainer.GainFull();
-                    // Not in the auto style the talisman only goes off from the palm itself: when the palm ends
-                    // without the detonation (PlayerFooAttackState.ClearFooCheck) or the player is hurt, it is gone
-                    player.ChangeState(PlayerStateType.FooAttack);
-                    float tw = Time.time;
-                    while (!boss.TalismanOnMe && Time.time - tw < 2f)
-                    {
-                        yield return null;
-                    }
-                    boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
-                    standStill = false;
-                    float hp0 = boss.hp;
-                    player.ChangeState(PlayerStateType.FooExplode);
-                    Plugin.Log.LogInfo($"[HubYi] detonate case gap {gap:F0} potions {potions} stuck={boss.TalismanOnMe} player {player.CurrentStateType}");
-                    float t0 = Time.time;
-                    string last = null;
-                    while (Time.time - t0 < 2.5f && Current == boss)
-                    {
-                        string m = $"{boss.ModeName} / {player.CurrentStateType}";
-                        if (m != last)
-                        {
-                            last = m;
-                            Plugin.Log.LogInfo($"[HubYi] detonate {Time.time - t0:F2} yi {m} gap {boss.transform.position.x - player.transform.position.x:F0}");
-                        }
-                        yield return null;
-                    }
-                    Plugin.Log.LogInfo($"[HubYi] detonate case end: yi hp {hp0:F0} -> {boss.hp:F0}, potions {boss.potions}, still stuck={boss.TalismanOnMe}");
-                    boss.ExpirePlayerFoo();
-                    player.health.GainFull();
-                }
-                endure.equipped.CurrentValue = endureWas;
-                standStill = false;
-                boss.hp = MaxHp;
+                yield return PadDetonateTest(boss, player);
             }
             // The player's own moves, pressed as the user would, from where they start in a fight: how the boss
             // answers each, and whether it is hit
