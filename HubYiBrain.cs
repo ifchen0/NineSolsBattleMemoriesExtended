@@ -184,7 +184,7 @@ namespace NineSolsMemoryPractice
                     r = Read.None;
                 }
                 // The roll a roll punish pattern drives the player to is what it waits for, not a dash in
-                else if (r == Read.None && ps == PlayerStateType.Roll && facingBoss && dist < 220f && pattern != Pattern.RollPunish)
+                else if (r == Read.None && ps == PlayerStateType.Roll && facingBoss && dist < 220f && pattern != Pattern.RollPunish && pattern != Pattern.TurnQuick)
                 {
                     r = Read.DashIn;
                 }

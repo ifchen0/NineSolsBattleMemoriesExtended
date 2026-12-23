@@ -733,7 +733,7 @@ namespace NineSolsMemoryPractice
                 LeaveFoo();
             }
             // A move of the boss's own choosing (a parry, a jump away, ...) breaks a rhythm pattern
-            if (InPattern && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
+            if (InPattern && !patternLaunching && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
             {
                 EndPattern($"left for {m}");
             }
@@ -2036,8 +2036,13 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("rhythm"))
             {
                 Plugin.Log.LogInfo("[HubYi] ===== test phase rhythm");
+                foreach (var share in new[] { 1f, 0.7f, 0.4f })
+                {
+                    Plugin.Log.LogInfo($"[HubYi] patterns open at hp {share:P0}: {string.Join(", ", PatternWeights.Where(w => share <= UnlockedAt(w.p) + 0.001f).Select(w => w.p))}");
+                }
+                ForcePatterns = true;
                 Vector3 home = player.transform.position;
-                foreach (var (name, roll) in new[] { ("Press", ""), ("Press", ""), ("Delay", ""), ("Delay", ""), ("RollPunish", "Roll"), ("RollPunish", "RollLeft") })
+                foreach (var (name, roll) in new[] { ("Press", ""), ("Delay", ""), ("RollPunish", "Roll"), ("RollPunish", "RollLeft"), ("OverTop", ""), ("Lure", "Follow"), ("Lure", ""), ("TurnQuick", "Through"), ("FooFinish", "") })
                 {
                     if (Current != boss)
                     {
@@ -2056,15 +2061,24 @@ namespace NineSolsMemoryPractice
                     boss.hp = MaxHp;
                     player.transform.position = home;
                     player.Facing = Facings.Right;
-                    boss.transform.position = new Vector3(home.x + 100f, boss.groundY, boss.transform.position.z);
+                    boss.transform.position = new Vector3(home.x + (name == "TurnQuick" ? 60f : name == "OverTop" ? 150f : 100f), boss.groundY, boss.transform.position.z);
                     if (parry != null)
                     {
-                        // The roll test needs the palm to land
-                        parry.AutoParry = roll == "";
+                        // The roll tests need the palm to land
+                        parry.AutoParry = !roll.StartsWith("Roll") && roll != "Through";
                     }
                     yield return null;
                     Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll} start");
-                    boss.DemoPattern(name);
+                    if (name == "TurnQuick")
+                    {
+                        // Answered, not chosen: the player rolls through a boss standing by
+                        boss.patternReadyAt = 0f;
+                        boss.StartCoroutine(PlayerMoveMeter.Perform("Roll"));
+                    }
+                    else
+                    {
+                        boss.DemoPattern(name);
+                    }
                     float t0 = Time.time;
                     bool rolled = false;
                     string lastP = "", lastB = "";
@@ -2075,7 +2089,12 @@ namespace NineSolsMemoryPractice
                         {
                             player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
                         }
-                        if (roll != "" && !rolled && boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Release)
+                        if (roll == "Follow" && !rolled && boss.pattern == Pattern.Lure && boss.beat == 1 && boss.mode == Mode.Idle)
+                        {
+                            rolled = true;
+                            boss.StartCoroutine(PlayerMoveMeter.Perform("WalkRight"));
+                        }
+                        if (roll.StartsWith("Roll") && !rolled && boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Release)
                         {
                             rolled = true;
                             boss.StartCoroutine(PlayerMoveMeter.Perform(roll));
@@ -2096,6 +2115,7 @@ namespace NineSolsMemoryPractice
                     Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll}: player hp {hp0:F0} -> {player.health.currentValue:F0} in {Time.time - t0:F2}s");
                     player.health.GainFull();
                 }
+                ForcePatterns = false;
                 boss.ExpirePlayerFoo();
                 boss.hp = MaxHp;
             }

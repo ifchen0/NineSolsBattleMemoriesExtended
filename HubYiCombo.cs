@@ -12,10 +12,18 @@ namespace NineSolsMemoryPractice
     ///   as Eigong's delayed thrust breaks a beat the player has caught.
     /// - RollPunish (逼滾落點斬): a talisman stuck and blown up (nothing parries it) makes the player roll; the
     ///   strike goes where the roll lands, as Eigong's down attack is followed by the thrust on the roll's end.
+    /// - OverTop (越頂下壓): a jump kick down from above the player, then the combo where the player went, as
+    ///   Eigong's teleport to the top, down attack and thrust.
+    /// - Lure (後撤誘敵突進): a dash away, then the dash attack timed to meet a player who follows, as Eigong's
+    ///   jump back into the teleport dash (the chain seen most in the user's fight).
+    /// - TurnQuick (轉身快招): not chosen but answered: a roll through the boss is met on its landing, as Eigong's
+    ///   turn around into the quick talisman.
+    /// - FooFinish (符咒收尾): two swings, then the talisman palm, as Eigong's finishers.
+    /// Which patterns come, how often and how close together follow the boss's health (UnlockedAt, PatternOdds).
     /// </summary>
     internal partial class HubYi
     {
-        private enum Pattern { None, Press, Delay, RollPunish }
+        private enum Pattern { None, Press, Delay, RollPunish, OverTop, Lure, TurnQuick, FooFinish }
 
         // Hit to hit within a pattern
         private const float BeatEvery = 0.6f;
@@ -43,8 +51,40 @@ namespace NineSolsMemoryPractice
         // The player's roll (fight records: the Roll state lasts 0.22-0.28 s; MoveAnalyzer: dash 85-102)
         private const float PlayerRollTime = 0.25f;
         private const float PlayerRollDistance = 95f;
-        private const float PatternGapMin = 4f;
-        private const float PatternGapMax = 7f;
+        // Health thresholds (share of MaxHp) from which a pattern can come; its weight among those unlocked
+        private static float UnlockedAt(Pattern p)
+        {
+            switch (p)
+            {
+                case Pattern.RollPunish:
+                case Pattern.Lure:
+                    return 0.75f;
+                case Pattern.OverTop:
+                case Pattern.FooFinish:
+                    return 0.5f;
+                default:
+                    return 1f;
+            }
+        }
+
+        private static readonly (Pattern p, float weight)[] PatternWeights =
+        {
+            (Pattern.Press, 3f), (Pattern.Delay, 2f), (Pattern.RollPunish, 2f), (Pattern.Lure, 2f), (Pattern.OverTop, 2f), (Pattern.FooFinish, 2f),
+        };
+
+        // From full health to half: the chance a decision becomes a pattern, the gap between patterns, and the
+        // chance a roll through the boss is met by a turn around
+        private const float PatternOddsFull = 0.3f;
+        private const float PatternOddsLow = 0.55f;
+        private const float PatternGapFull = 5f;
+        private const float PatternGapLow = 2.5f;
+        private const float TurnQuickOdds = 0.6f;
+        // The palm reaches about this far (its dash and long hit box); further, a dash comes first
+        private const float PalmFrom = 110f;
+        // How long the lure waits for the player to follow
+        private const float LureWait = 0.9f;
+        // Test hook: every chance a pattern has is taken
+        internal static bool ForcePatterns;
         // A beat this late (the boss was kept busy) ends the pattern
         private const float BeatLate = 0.8f;
 
@@ -60,31 +100,107 @@ namespace NineSolsMemoryPractice
         // After the delayed charged attack, the two quick swings
         private bool delayFollow;
         private bool patternFooLanded;
+        // Set while a beat starts its move, so the move's mode does not end the pattern
+        private bool patternLaunching;
+        private float lureUntil = -1f;
         private float playerRollAt = -9f;
         private float playerRollLandX;
 
         private bool InPattern => pattern != Pattern.None;
 
-        /// <summary>From Decide: now and then, from close enough, a pattern starts instead of a single move.</summary>
+        /// <summary>0 at full health, 1 from half down: how far the health based behaviour has gone.</summary>
+        private float Pressure => Mathf.Clamp01((1f - hp / MaxHp) / 0.5f);
+
+        /// <summary>
+        /// From Decide: now and then, from close enough, a pattern starts instead of a single move; which ones can
+        /// come depends on the boss's health.
+        /// </summary>
         private bool TryStartPattern(float dx)
         {
             float dist = Mathf.Abs(dx);
-            if (Time.time < patternReadyAt || dist > 170f || Random.value > 0.4f)
+            float odds = ForcePatterns ? 1f : Mathf.Lerp(PatternOddsFull, PatternOddsLow, Pressure);
+            if (Time.time < patternReadyAt || dist > 200f || Random.value > odds)
             {
                 return false;
             }
-            float r = Random.value;
-            Pattern p;
-            if (CanFoo && dist < 110f && r < 0.25f)
+            float share = hp / MaxHp;
+            float total = 0f;
+            var open = new System.Collections.Generic.List<(Pattern p, float weight)>();
+            foreach (var (p, weight) in PatternWeights)
             {
-                p = Pattern.RollPunish;
+                if (share <= UnlockedAt(p) + 0.001f && PatternFits(p, dist))
+                {
+                    open.Add((p, weight));
+                    total += weight;
+                }
             }
-            else
+            if (open.Count == 0)
             {
-                p = Random.value < 0.6f ? Pattern.Press : Pattern.Delay;
+                return false;
             }
-            StartPattern(p);
+            float r = Random.value * total;
+            foreach (var (p, weight) in open)
+            {
+                r -= weight;
+                if (r <= 0f)
+                {
+                    StartPattern(p);
+                    return true;
+                }
+            }
+            StartPattern(open[open.Count - 1].p);
             return true;
+        }
+
+        /// <summary>Whether a pattern can start from this far, with what the boss has.</summary>
+        private bool PatternFits(Pattern p, float dist)
+        {
+            switch (p)
+            {
+                case Pattern.Press:
+                case Pattern.Delay:
+                    return dist <= 170f;
+                case Pattern.RollPunish:
+                    return CanFoo && dist < PalmFrom;
+                case Pattern.FooFinish:
+                    return CanFoo && dist <= 170f;
+                case Pattern.Lure:
+                    return dist <= 130f && !WallWithin(PlayerDx() > 0f ? -1 : 1, 120f);
+                case Pattern.OverTop:
+                    return dist >= 60f && dist <= 200f;
+                default:
+                    return false;
+            }
+        }
+
+        private float PlayerDx()
+        {
+            var p = Player.i;
+            return p != null ? p.transform.position.x - transform.position.x : puppet.Facing;
+        }
+
+        /// <summary>
+        /// A roll through the boss (seen as it starts): met on its landing with a turn around, if the boss is free.
+        /// </summary>
+        private void MaybeTurnQuick(Player p)
+        {
+            if (InPattern || !(mode == Mode.Idle || mode == Mode.Space || mode == Mode.Approach) || Time.time < patternReadyAt)
+            {
+                return;
+            }
+            float x = transform.position.x;
+            float px = p.transform.position.x;
+            if (Mathf.Sign(playerRollLandX - x) == Mathf.Sign(px - x) || Mathf.Abs(playerRollLandX - x) > 140f)
+            {
+                return;
+            }
+            if (!ForcePatterns && Random.value > TurnQuickOdds)
+            {
+                return;
+            }
+            // Its beat is driven from the stand
+            ToIdle(0f);
+            StartPattern(Pattern.TurnQuick);
         }
 
         private void StartPattern(Pattern p)
@@ -96,7 +212,8 @@ namespace NineSolsMemoryPractice
             chargeTries = 0;
             patternFooLanded = false;
             delayFollow = false;
-            Think($"rhythm {p} starts");
+            lureUntil = -1f;
+            Think($"rhythm {p} starts at hp {hp / MaxHp:P0}");
             var pl = Player.i;
             if (pl != null)
             {
@@ -112,7 +229,8 @@ namespace NineSolsMemoryPractice
             }
             Think($"rhythm {pattern} ends: {why}");
             pattern = Pattern.None;
-            patternReadyAt = Time.time + Random.Range(PatternGapMin, PatternGapMax);
+            float gap = Mathf.Lerp(PatternGapFull, PatternGapLow, Pressure);
+            patternReadyAt = Time.time + Random.Range(gap, gap * 1.6f);
         }
 
         /// <summary>Called by Sense on every new player state: a roll's landing is noted for the predictions.</summary>
@@ -125,6 +243,7 @@ namespace NineSolsMemoryPractice
             playerRollAt = Time.time;
             float dir = p.Facing == Facings.Right ? 1f : -1f;
             playerRollLandX = ClampToArena(p.transform.position.x + dir * PlayerRollDistance);
+            MaybeTurnQuick(p);
         }
 
         private static float ClampToArena(float x)
@@ -256,18 +375,36 @@ namespace NineSolsMemoryPractice
                 // First beat, or the first after a knock back: at once, with a breath after the knock back
                 beatHitAt = Time.time + lead + (beat > 0 ? 0.1f : 0f);
             }
+            bool goNow = false;
+            if (pattern == Pattern.Lure && beat == 1)
+            {
+                // Waits for the player to follow: the dash attack goes when it meets the player at its hit
+                if (lureUntil < 0f)
+                {
+                    lureUntil = Time.time + LureWait;
+                }
+                float toward = -Mathf.Sign(dx) * p.Velocity.x;
+                float meet = Mathf.Abs(PredictPlayerX(DashAttackLead) - x);
+                if (Time.time < lureUntil && !(toward > 60f && meet <= DashAttackMax) && Mathf.Abs(dx) > SwingReach)
+                {
+                    return;
+                }
+                Think($"rhythm Lure goes: player {(toward > 60f ? "follows" : "stays")} at {Mathf.Abs(dx):F0}");
+                beatHitAt = Time.time + lead;
+                goNow = true;
+            }
             if (Time.time > beatHitAt + BeatLate)
             {
                 EndPattern($"beat {beat} came {Time.time - beatHitAt:F2}s late");
                 ToIdle(Rhythm());
                 return;
             }
-            if (pattern == Pattern.RollPunish && beat == 1 && playerRollAt > patternFrom)
+            if (((pattern == Pattern.RollPunish && beat == 1 && playerRollAt > patternFrom) || (pattern == Pattern.TurnQuick && beat == 0)) && playerRollAt >= patternFrom - 0.01f)
             {
                 // The strike meets the roll's end, when its invincibility is over
                 beatHitAt = Mathf.Max(beatHitAt, playerRollAt + PlayerRollTime + 0.05f);
             }
-            if (Time.time < beatHitAt - lead)
+            if (!goNow && Time.time < beatHitAt - lead)
             {
                 return;
             }
@@ -281,7 +418,7 @@ namespace NineSolsMemoryPractice
             Think($"rhythm {pattern} beat {beat} {clip} target {target - x:F0} (player at {p.transform.position.x - x:F0}) lead {lead:F2}");
             LaunchBeat(clip, target);
             // The talisman takes as long as its charge: the strike after it is timed from its end
-            beatHitAt = clip == "Foo" ? -1f : Time.time + lead + BeatEvery;
+            beatHitAt = clip == "Foo" || clip == "Kick" || clip == "Away" ? -1f : Time.time + lead + BeatEvery;
         }
 
         /// <summary>The move of the coming beat, or null when the pattern is over.</summary>
@@ -299,6 +436,14 @@ namespace NineSolsMemoryPractice
                         return CanFoo ? "Foo" : null;
                     }
                     return beat == 1 && patternFooLanded ? "Attack1" : null;
+                case Pattern.OverTop:
+                    return beat == 0 ? "Kick" : beat == 1 ? "Attack1" : null;
+                case Pattern.Lure:
+                    return beat == 0 ? "Away" : beat == 1 ? "Attack1" : null;
+                case Pattern.TurnQuick:
+                    return beat == 0 ? "Attack1" : null;
+                case Pattern.FooFinish:
+                    return beat < 2 ? new[] { "Attack1", "Attack2" }[beat] : beat == 2 ? "Foo" : null;
             }
             return null;
         }
@@ -309,9 +454,53 @@ namespace NineSolsMemoryPractice
             float gap = Mathf.Abs(target - x);
             Face(target - x);
             beat++;
+            patternLaunching = true;
+            try
+            {
+                LaunchMove(clip, gap, target);
+            }
+            finally
+            {
+                patternLaunching = false;
+            }
+        }
+
+        private void LaunchMove(string clip, float gap, float target)
+        {
             if (clip == "Foo")
             {
+                if (!CanFoo)
+                {
+                    EndPattern("no chi for the palm");
+                    ToIdle(Rhythm());
+                    return;
+                }
+                if (gap > PalmFrom && chargeTries < 1)
+                {
+                    // Out of the palm's reach: a dash first, the palm on the next turn
+                    chargeTries++;
+                    beat--;
+                    StartMove("Dash", DashScale(gap), 0f);
+                    beatHitAt = -1f;
+                    return;
+                }
                 StartFoo(false, Mathf.Clamp((int)chi, 1, 3));
+                if (pattern == Pattern.FooFinish)
+                {
+                    EndPattern("palm out");
+                }
+                return;
+            }
+            if (clip == "Kick")
+            {
+                StartAir(KickPlan(gap));
+                return;
+            }
+            if (clip == "Away")
+            {
+                // A dash away from the player, turning back to it at the end
+                puppet.Facing = target > transform.position.x ? -1 : 1;
+                StartMove("Dash", 1f, 0f, true);
                 return;
             }
             if (clip == "Charge")
@@ -337,11 +526,15 @@ namespace NineSolsMemoryPractice
             bool last = BeatClipAfter() == null;
             queue.Clear();
             queue.Enqueue(clip);
-            if (pattern == Pattern.RollPunish)
+            if (pattern == Pattern.RollPunish || pattern == Pattern.OverTop)
             {
                 // The strike on the landing goes on into the whole combo
                 queue.Enqueue("Attack2");
                 queue.Enqueue("Attack3");
+            }
+            else if (pattern == Pattern.Lure || pattern == Pattern.TurnQuick)
+            {
+                queue.Enqueue("Attack2");
             }
             closeIns = 0;
             NextAttack();
@@ -365,7 +558,11 @@ namespace NineSolsMemoryPractice
             {
                 chi = Mathf.Max(chi, 2f);
             }
-            StartPattern(name == "Press" ? Pattern.Press : name == "Delay" ? Pattern.Delay : Pattern.RollPunish);
+            if (name == "FooFinish")
+            {
+                chi = Mathf.Max(chi, 2f);
+            }
+            StartPattern((Pattern)System.Enum.Parse(typeof(Pattern), name));
         }
 
         internal string PatternName => pattern.ToString();
