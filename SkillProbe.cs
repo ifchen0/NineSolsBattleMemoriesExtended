@@ -57,6 +57,133 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// The ability (jade) conditions on the player's sprite rig, who reads them, and what the boss's copy has
+        /// in their place: the copy strips the conditions.
+        /// </summary>
+        internal static void Jades(Transform yiRig)
+        {
+            var player = Player.i;
+            if (player == null)
+            {
+                return;
+            }
+            var rig = player.animator.transform;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var conds = rig.GetComponentsInChildren<AbstractConditionComp>(true);
+            foreach (var c in conds)
+            {
+                string ab = c is AbilityActivatedCondition ac && ac.ability.AbilityData != null ? ac.ability.AbilityData.name : "-";
+                Plugin.Log.LogInfo($"[Jade] condition {c.GetType().Name} at {Path(c.transform, rig)} ability={ab} result={c.FinalResult} inverted={c.FinalResultInverted}");
+            }
+            foreach (var mb in rig.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                for (var ty = mb.GetType(); ty != null && ty != typeof(MonoBehaviour); ty = ty.BaseType)
+                {
+                    foreach (var f in ty.GetFields(flags | System.Reflection.BindingFlags.DeclaredOnly))
+                    {
+                        object v = f.GetValue(mb);
+                        var hits = new System.Collections.Generic.List<string>();
+                        if (v is AbstractConditionComp one && conds.Contains(one))
+                        {
+                            hits.Add(Path(one.transform, rig));
+                        }
+                        else if (v is System.Collections.IEnumerable list && !(v is string) && !(v is Transform))
+                        {
+                            foreach (var item in list)
+                            {
+                                if (item is AbstractConditionComp ci && conds.Contains(ci))
+                                {
+                                    hits.Add(Path(ci.transform, rig));
+                                }
+                            }
+                        }
+                        if (hits.Count > 0)
+                        {
+                            string path = Path(mb.transform, rig);
+                            var twin = yiRig != null ? yiRig.Find(path) : null;
+                            string yi = twin == null ? "no twin" : $"yi active={twin.gameObject.activeSelf} has {mb.GetType().Name}={twin.GetComponent(mb.GetType()) != null}";
+                            Plugin.Log.LogInfo($"[Jade] {mb.GetType().Name}.{f.Name} at {path} (active={mb.gameObject.activeSelf}) reads {string.Join(", ", hits)} | {yi}");
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>The charged attack's two jade branches, on the player and on the boss's copy.</summary>
+        internal static void ChargeBranches(Transform yiRig)
+        {
+            var player = Player.i;
+            if (player == null)
+            {
+                return;
+            }
+            var rig = player.animator.transform;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var front = rig.Find("HitBoxManager/ChargedAttackFront");
+            if (front == null)
+            {
+                return;
+            }
+            foreach (var mb in front.GetComponentsInChildren<MonoBehaviour>(true).Where(m => m.GetType().Name.Contains("Condition") && !(m is AbstractConditionComp)))
+            {
+                var parts = new System.Collections.Generic.List<string>();
+                for (var ty = mb.GetType(); ty != null && ty != typeof(MonoBehaviour); ty = ty.BaseType)
+                {
+                    foreach (var f in ty.GetFields(flags | System.Reflection.BindingFlags.DeclaredOnly))
+                    {
+                        object v = f.GetValue(mb);
+                        string sv = v is Object o ? (o == null ? "null" : o.GetType().Name + ":" + o.name) : v is System.Collections.IEnumerable e && !(v is string) ? "[" + string.Join(",", e.Cast<object>().Select(x => x is Object xo ? (xo == null ? "null" : xo.GetType().Name + ":" + xo.name) : x?.ToString())) + "]" : v?.ToString() ?? "null";
+                        parts.Add($"{f.Name}={sv}");
+                    }
+                }
+                Plugin.Log.LogInfo($"[Jade] {mb.GetType().FullName} at {Path(mb.transform, rig)}: {string.Join(" ", parts)}");
+            }
+            foreach (var t in front.GetComponentsInChildren<Transform>(true))
+            {
+                string path = Path(t, rig);
+                var twin = yiRig != null ? yiRig.Find(path) : null;
+                Plugin.Log.LogInfo($"[Jade] tree {path} player active={t.gameObject.activeSelf} [{string.Join(",", t.GetComponents<Component>().Select(c => c == null ? "null" : c.GetType().Name))}] | yi {(twin == null ? "none" : $"active={twin.gameObject.activeSelf} [{string.Join(",", twin.GetComponents<Component>().Select(c => c == null ? "null" : c.GetType().Name))}]")}");
+            }
+        }
+
+        /// <summary>Every object under a root: active, components, and the fields of condition-like scripts.</summary>
+        internal static void DumpTree(Transform root, string tag)
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                var comps = t.GetComponents<Component>();
+                Plugin.Log.LogInfo($"[Jade] {tag} {Path(t, root)} active={t.gameObject.activeSelf}/{t.gameObject.activeInHierarchy} [{string.Join(",", comps.Select(c => c == null ? "null" : c.GetType().Name))}]");
+                foreach (var mb in t.GetComponents<MonoBehaviour>().Where(m => m != null && (m.GetType().Name.Contains("Condition") || m.GetType().Name.Contains("Ability") || m.GetType().Name.Contains("Jade") || m.GetType().Name.Contains("Energy"))))
+                {
+                    var parts = new System.Collections.Generic.List<string>();
+                    for (var ty = mb.GetType(); ty != null && ty != typeof(MonoBehaviour); ty = ty.BaseType)
+                    {
+                        foreach (var f in ty.GetFields(flags))
+                        {
+                            object v = f.GetValue(mb);
+                            string sv = v is Object o ? (o == null ? "null" : o.name) : v is System.Collections.IEnumerable e && !(v is string) ? "[" + string.Join(",", e.Cast<object>().Select(x => x is Object xo ? (xo == null ? "null" : xo.name) : x?.ToString())) + "]" : v?.ToString() ?? "null";
+                            parts.Add($"{f.Name}={sv}");
+                        }
+                    }
+                    string extra = mb is AbilityActivatedCondition ac && ac.ability.AbilityData != null ? $" ability={ac.ability.AbilityData.name}" : "";
+                    string res = mb is AbstractConditionComp cc ? $" result={cc.FinalResult}" : "";
+                    Plugin.Log.LogInfo($"[Jade] {tag}   {mb.GetType().Name}{extra}{res}: {string.Join(" ", parts)}");
+                }
+            }
+        }
+
+        private static string Path(Transform t, Transform root)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            for (; t != null && t != root; t = t.parent)
+            {
+                names.Insert(0, t.name);
+            }
+            return string.Join("/", names);
+        }
+
         /// <summary>What decides the hit sound of an enemy struck by the player's sword.</summary>
         internal static void HitSound()
         {
