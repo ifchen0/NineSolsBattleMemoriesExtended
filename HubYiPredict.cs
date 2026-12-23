@@ -251,7 +251,7 @@ namespace NineSolsMemoryPractice
                     th.FreeX = x + f * 125f;
                     break;
                 case PMove.Arrow:
-                    th.Wins.Add(Win(start + ArrowOn, start + ArrowOff, x, y, f, ArrowBox));
+                    th.Wins.Add(Win(start + ArrowOn, start + ArrowOff, x, y, f, ArrowBox, false, !ArrowParriable));
                     land = PlayerLanding(p, out landAt);
                     th.FreeAt = Mathf.Max(start + ArrowFree, landAt);
                     th.FreeX = p.IsOnGround ? x + f * ArrowPush : land.x;

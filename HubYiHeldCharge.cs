@@ -23,7 +23,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             bool parriable = s == Read.Swing || s == Read.AirSwing || s == Read.DashIn || s == Read.Other || s == Read.ChargeRelease;
-            if (!(parriable && Mathf.Abs(dx) < 130f) && s != Read.Arrow)
+            if (!(parriable && Mathf.Abs(dx) < 130f) && !(s == Read.Arrow && ArrowParriable))
             {
                 return false;
             }

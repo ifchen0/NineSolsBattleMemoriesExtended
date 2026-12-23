@@ -21,6 +21,36 @@ namespace NineSolsMemoryPractice
 
         private Transform arrowTarget;
 
+        /// <summary>
+        /// Whether the player's arrow is stopped by a parry: only the homing one (追蹤箭) is; the first two
+        /// (穿雲箭 and the exploding arrow) go through it, as in the game.
+        /// </summary>
+        private static bool ArrowParriable
+        {
+            get
+            {
+                var w = Player.i != null && Player.i.weaponDataCollection != null ? Player.i.weaponDataCollection.currentWeapon : null;
+                return w != null && w.name.Contains("追蹤");
+            }
+        }
+
+        /// <summary>A hit from one of the player's arrows (the arrow itself, or what it sets off).</summary>
+        private static bool IsPlayerArrow(EffectDealer d)
+        {
+            if (d.detailType == EffectDetailType.PlayerArrow)
+            {
+                return true;
+            }
+            for (var t = d.transform; t != null; t = t.parent)
+            {
+                if (t.name.IndexOf("Arrow", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return Player.i == null || !d.transform.IsChildOf(Player.i.transform);
+                }
+            }
+            return false;
+        }
+
         /// <summary>The middle of Yi's body, where the arrow flies to: the hurtbox's centre, kept while it is off.</summary>
         private Transform ArrowTarget
         {
@@ -52,6 +82,8 @@ namespace NineSolsMemoryPractice
             {
                 string tag = new string(w.name.Where(c => char.IsLetterOrDigit(c) && c < 128).ToArray());
                 cases.Add((w, tag + "_toward", 150f, false));
+                // Yi parrying as it comes: only the homing arrow is stopped
+                cases.Add((w, tag + "_parry", 150f, false));
                 if (w.name.Contains("追蹤"))
                 {
                     cases.Add((w, tag + "_away", 150f, true));
@@ -86,6 +118,11 @@ namespace NineSolsMemoryPractice
                     Plugin.Log.LogInfo($"[HubYi] arrow test {what} start: Yi {gap:F0} away, player facing {(away ? "away" : "him")}");
                     float hp0 = boss.hp;
                     player.ChangeState(PlayerStateType.ShootArrow, true);
+                    if (what.EndsWith("_parry"))
+                    {
+                        yield return new WaitForSeconds(0.2f);
+                        boss.StartParry(player.transform.position.x - boss.transform.position.x);
+                    }
                     boss.StartCoroutine(ShotLater($"hubyi_arrow_{what}", 0.6f));
                     yield return new WaitForSeconds(2.5f);
                     Plugin.Log.LogInfo($"[HubYi] arrow test {what} end: Yi hp {hp0:F0} -> {boss.hp:F0}");

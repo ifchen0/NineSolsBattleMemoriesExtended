@@ -72,7 +72,11 @@ namespace NineSolsMemoryPractice
                 ("OverAttack", "JumpOver", "attack", 60f), ("OverPalm", "JumpOver", "palm", 60f),
                 ("BackPalm", "JumpBack", "palm", 60f), ("MeetJump", null, null, 150f), ("MeetJumpNear", null, null, 100f),
                 ("MeetJumpFar", null, null, 220f), ("MeetJumpSwing", null, null, 150f), ("ChargeAtJump", "Charge", null, 150f),
+                ("GuardJump", "GuardJump", null, 40f),
             };
+            // Each case from where the player started: a case that carried the player to a wall left the next
+            // one's boss placed in the wall
+            var home = player.transform.position;
             try
             {
                 foreach (var c in cases)
@@ -96,6 +100,7 @@ namespace NineSolsMemoryPractice
                     player.health.GainFull();
                     boss.hp = MaxHp;
                     boss.chi = boss.ChiMax;
+                    player.transform.position = home;
                     player.Facing = Facings.Right;
                     boss.transform.position = new Vector3(player.transform.position.x + c.gap, boss.groundY, boss.transform.position.z);
                     yield return null;

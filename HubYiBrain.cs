@@ -400,7 +400,7 @@ namespace NineSolsMemoryPractice
                 case Read.Swing:
                 case Read.AirSwing:
                 case Read.Other:
-                    if (GuardPredicted(s, dx, (Guard.Parry, 0.5f), (Guard.RollThrough, 0.5f), (Guard.Jump, 0f)))
+                    if (GuardPredicted(s, dx, (Guard.Parry, 0.4f), (Guard.RollThrough, 0.4f), (Guard.Jump, 0.2f)))
                     {
                         break;
                     }
@@ -425,7 +425,7 @@ namespace NineSolsMemoryPractice
                     break;
                 case Read.DashIn:
                     // Coming in fast: the two pass each other and the boss hits the back
-                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.56f), (Guard.Parry, 0.44f), (Guard.Jump, 0f)))
+                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.46f), (Guard.Parry, 0.34f), (Guard.Jump, 0.2f)))
                     {
                         break;
                     }
@@ -496,11 +496,11 @@ namespace NineSolsMemoryPractice
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
                     }
-                    else if (!forceMeet && !Trades && PlayerCanPalm(Player.i))
+                    else if (!forceMeet && !Trades && PlayerPalmLikely(Player.i))
                     {
-                        // Low on health: a jump that can turn into the air palm is not met in the air (the
-                        // palm would be traded for the slash); rolled under instead
-                        Think($"roll under the jump in (palm possible, hp {hp / MaxHp:P0})");
+                        // Low on health: a jump from a player with full chi, likely to turn into the air palm, is
+                        // not met in the air (the palm would be traded for the slash); rolled under instead
+                        Think($"roll under the jump in (palm likely, hp {hp / MaxHp:P0})");
                         RollThrough(dx);
                     }
                     else if ((forceMeet || r < MeetJumpRate) && MeetJump(dx))
@@ -541,12 +541,15 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.Arrow:
-                    // Seen 0.1 s or so before it flies: too late to jump over, so a parry or a roll at it
-                    if (GuardPredicted(s, dx, (Guard.Parry, 0.5f), (Guard.RollThrough, 0.5f), (Guard.Jump, 0f)))
+                    // Seen 0.1 s or so before it flies: mostly a parry or a roll at it, a jump when the prediction has
+                    // it clear of the arrow; the first two arrows go through a parry, so only rolled or jumped
+                    if (ArrowParriable
+                        ? GuardPredicted(s, dx, (Guard.Parry, 0.43f), (Guard.RollThrough, 0.42f), (Guard.Jump, 0.15f))
+                        : GuardPredicted(s, dx, (Guard.RollThrough, 0.75f), (Guard.Jump, 0.25f)))
                     {
                         break;
                     }
-                    if (r < 0.5f)
+                    if (r < 0.5f && ArrowParriable)
                     {
                         Think("parry the arrow");
                         StartParry(dx);
@@ -658,8 +661,8 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float r = YiRandom.Value;
-            // The palm is never parried: rolled from, or left to pass
-            float rollRate = s == Read.Arrow ? 0.35f : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
+            // The palm is never parried, nor are the first two arrows: rolled from, or left to pass
+            float rollRate = s == Read.Arrow ? (ArrowParriable ? 0.35f : 0.85f) : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
             acted = true;
             if (r < rollRate)
             {

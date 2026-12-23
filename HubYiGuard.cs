@@ -42,6 +42,12 @@ namespace NineSolsMemoryPractice
             return p.chiContainer.Value >= need;
         }
 
+        /// <summary>A palm the player is likely to throw: one is possible and the chi is full (about to be spent).</summary>
+        private static bool PlayerPalmLikely(Player p)
+        {
+            return PlayerCanPalm(p) && p.chiContainer.Value >= p.chiContainer.MaxValueInt;
+        }
+
         // Tests: the boss answers only (starts nothing), and the guards from the prediction can be off (the
         // answer table's distance rules alone, as before)
         private static bool defendOnly;
@@ -232,6 +238,12 @@ namespace NineSolsMemoryPractice
             return th == null || GuardHit(Guard.Stay, th, dx) >= 0f;
         }
 
+        /// <summary>Straight up over a move, then the air slashes at the player once in reach on the way down.</summary>
+        private static AirPlan GuardJumpPlan()
+        {
+            return new AirPlan { Name = "JumpUp", Steer = Steer.None, Hold = 0.6f, Act = AirAct.Attack, ActAt = ActInRange, ActRange = 70f, ActMaxDy = 20f, ActFrom = 0.3f, After = 0.3f };
+        }
+
         /// <summary>Carries out a guard picked against a read.</summary>
         private void DoGuard(Guard g, float dx, string what)
         {
@@ -254,9 +266,10 @@ namespace NineSolsMemoryPractice
                     StartFoo(false, PickFooLevel());
                     break;
                 case Guard.Jump:
+                    // Up over the move, then the air slashes at the player once in reach on the way down
                     Think($"jump the {what}");
                     Face(dx);
-                    StartAir(new AirPlan { Name = "JumpUp", Steer = Steer.None, Hold = 0.6f, After = 0.15f });
+                    StartAir(GuardJumpPlan());
                     break;
             }
         }

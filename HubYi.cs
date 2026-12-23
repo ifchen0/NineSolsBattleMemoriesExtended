@@ -475,6 +475,13 @@ namespace NineSolsMemoryPractice
             float dmg = data.dealer.FinalValue;
             // The talisman palm is never parried (in the game only a dodge or a roll gets away from it)
             unblockable |= IsPlayerPalm(data.dealer);
+            // So are the first two arrows (穿雲箭, the exploding one); the homing one is parried
+            bool arrow = IsPlayerArrow(data.dealer);
+            if (arrow)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking}");
+            }
+            unblockable |= arrow && !ArrowParriable;
             if (!unblockable && InCounterWindow)
             {
                 Countered(data);
@@ -910,7 +917,7 @@ namespace NineSolsMemoryPractice
                     return;
                 }
                 r = 0.55f + (r - wait) / (1f - wait) * 0.45f;
-                if (r < 0.7f)
+                if (r < 0.65f)
                 {
                     StepIn(dx);
                 }
@@ -920,7 +927,7 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.9f)
                 {
-                    bool air = YiRandom.Value < 0.4f;
+                    bool air = YiRandom.Value < 0.5f;
                     if (air || ChargeFits(dist))
                     {
                         StartCharge(air);
@@ -959,11 +966,12 @@ namespace NineSolsMemoryPractice
             }
             else if (r < 0.8f)
             {
-                Combo(YiRandom.Value);
+                // Up and the air slashes at the player from close
+                StartAir(JumpAttackPlan(dist));
             }
             else if (r < 0.9f)
             {
-                StartCharge(YiRandom.Value < 0.3f);
+                StartCharge(YiRandom.Value < 0.5f);
             }
             else
             {
@@ -1031,6 +1039,9 @@ namespace NineSolsMemoryPractice
                 case "Heal":
                     hp = Mathf.Min(hp, MaxHp * 0.4f);
                     StartHeal();
+                    break;
+                case "GuardJump":
+                    StartAir(GuardJumpPlan());
                     break;
                 case "AirFoo":
                     chi = ChiMax;

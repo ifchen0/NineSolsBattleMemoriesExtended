@@ -96,7 +96,8 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// With chi, a move that spends it, picked among those this gap allows: the palm (30-110), the big sword
-        /// charge (within its reach), the full combo with the sword wave (close, two chi). False when none fits.
+        /// charge (within its reach) on the ground or from the air, the full combo with the sword wave (close, two
+        /// chi). False when none fits.
         /// </summary>
         private bool ChiMove(float dx)
         {
@@ -114,13 +115,18 @@ namespace NineSolsMemoryPractice
             {
                 picks.Add("wave");
             }
+            // The charged slash from the air (the air palm comes from the air slashes themselves: AirChiAct)
+            if (chi >= BigSwordChi && dist > 60f && ChargeFits(dist))
+            {
+                picks.Add("aircharge");
+            }
             if (picks.Count == 0)
             {
                 bigSwordForReach = false;
                 return false;
             }
             string pick = picks[YiRandom.Range(0, picks.Count)];
-            if (pick != "bigsword")
+            if (pick != "bigsword" && pick != "aircharge")
             {
                 bigSwordForReach = false;
             }
@@ -133,6 +139,9 @@ namespace NineSolsMemoryPractice
                     break;
                 case "bigsword":
                     StartCharge(false);
+                    break;
+                case "aircharge":
+                    StartCharge(true);
                     break;
                 default:
                     Combo(1f);

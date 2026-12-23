@@ -35,6 +35,8 @@ namespace NineSolsMemoryPractice
             internal float ActRange = 70f;
             /// <summary>For ActInRange: also within this height of the player (-1: any height).</summary>
             internal float ActMaxDy = -1f;
+            /// <summary>For ActInRange: not before this many seconds into the jump (up off the ground first).</summary>
+            internal float ActFrom;
             internal int Hits = 2;
             internal float After = 0.3f;
             internal bool FaceBack;
@@ -384,7 +386,7 @@ namespace NineSolsMemoryPractice
             float dx = player != null ? player.transform.position.x - transform.position.x : 99f;
             bool go = plan.ActAt >= 0f ? airTime >= plan.ActAt
                 : plan.ActAt == ActAtApex ? apexAt >= 0f
-                : Mathf.Abs(dx) <= plan.ActRange
+                : Mathf.Abs(dx) <= plan.ActRange && airTime >= plan.ActFrom
                     && (plan.ActMaxDy < 0f || player == null || Mathf.Abs(transform.position.y - player.transform.position.y) <= plan.ActMaxDy);
             // The kick's hit box covers the body itself (30 x 60 from the feet up), so it goes on the way down,
             // low enough to meet the player beside it
