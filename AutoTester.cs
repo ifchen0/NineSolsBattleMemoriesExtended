@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -570,6 +570,14 @@ namespace NineSolsMemoryPractice
             string named = string.Join(", ", monsters.Where(m => m.monsterStat != null && m.monsterStat.Title.Trim().Length > 0)
                 .GroupBy(m => $"{m.monsterStat.monsterLevel} {m.monsterStat.Title}").Select(g => $"{g.Key} x{g.Count()} @({g.First().transform.position.x:F0},{g.First().transform.position.y:F0})"));
             Plugin.Log.LogInfo($"[Named] {scene}: {named}");
+            foreach (var t in Object.FindObjectsOfType<Transform>(true).Where(t => t.gameObject.scene.name == scene && t.parent != null
+                && new[] { "草人", "稻草", "Dummy", "dummy", "Scarecrow", "Training", "木人", "靶" }.Any(k => t.name.Contains(k))
+                && !t.name.Contains("DummyPlayer") && !t.name.Contains("ToDummy") && !t.name.EndsWith("_Dummy")
+                && (t.parent.name.IndexOfAny(new[] { '草', '稻', '木', '靶' }) < 0 && !t.parent.name.Contains("Dummy"))))
+            {
+                Plugin.Log.LogInfo($"[Dummy] {scene}: {PathOf(t)} @({t.position.x:F0},{t.position.y:F0}) active={t.gameObject.activeInHierarchy} [{string.Join(", ", t.GetComponents<Component>().Where(c => c != null && !(c is Transform)).Select(c => c.GetType().Name))}]");
+            }
+            Plugin.Log.LogInfo($"[Monsters] {scene}: " + string.Join(", ", monsters.GroupBy(m => m.name).Select(g => $"{g.Key} x{g.Count()} @({g.First().transform.position.x:F0},{g.First().transform.position.y:F0})")));
             foreach (var door in Object.FindObjectsOfType<Collider2D>(true).Where(c => c.gameObject.scene.name == scene && c.name == "DoorCollider"))
             {
                 string path = door.name;
@@ -783,6 +791,10 @@ namespace NineSolsMemoryPractice
             LogSceneContent(scene, monsters);
             DoorProbe.Probe(scene);
             BossProbe.Probe(scene);
+            if (JadeOnEnemy.Enabled)
+            {
+                yield return JadeOnEnemy.Run(scene);
+            }
             if (ArenaProbe.Enabled)
             {
                 yield return ArenaProbe.Run(scene);

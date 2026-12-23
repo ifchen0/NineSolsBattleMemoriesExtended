@@ -1,4 +1,4 @@
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Logging;
 
 namespace NineSolsMemoryPractice
@@ -35,6 +35,8 @@ namespace NineSolsMemoryPractice
                 "During the auto test, survey each scene reached as a place to fight Hub Yi (BepInEx/arena)").Value;
             JadeProbe.Enabled = Config.Bind("Debug", "JadeProbe", false,
                 "During the auto test, list every jade, what it changes and what reads it").Value;
+            JadeOnEnemy.Enabled = Config.Bind("Debug", "JadeOnEnemy", false,
+                "Auto test: in the tutorial scene the real player swings at the dummy with 爆劍玉 and 劍氣玉, logging the effects").Value;
             PlayerMoveMeter.Enabled = Config.Bind("Debug", "PlayerMoveMeter", false,
                 "During the auto test, make the player perform each attack in the hub and log when and where its hit boxes are live").Value;
             HubYi.Enabled = Config.Bind("YiBoss", "Enabled", true,
