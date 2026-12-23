@@ -1319,7 +1319,10 @@ namespace NineSolsMemoryPractice
                 }
             }
             float dx = player.transform.position.x - transform.position.x;
-            Sense(player, dx);
+            if (!standStill)
+            {
+                Sense(player, dx);
+            }
             if (mode == Mode.Dead)
             {
                 return;
@@ -1339,7 +1342,7 @@ namespace NineSolsMemoryPractice
                         {
                             PatternTick(dx);
                         }
-                        else if (modeTime >= idleFor)
+                        else if (modeTime >= idleFor && !standStill)
                         {
                             Decide(dx);
                         }

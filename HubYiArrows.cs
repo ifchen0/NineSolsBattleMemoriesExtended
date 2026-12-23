@@ -39,25 +39,31 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
-        /// Auto test phase "arrows": the player's homing arrow shot at Yi standing still, facing him and facing
-        /// away, with Yi in and out of the sensor's reach; the log tells where the arrow went and what it hit.
+        /// Auto test phase "arrows": each of the player's arrows shot at Yi; the homing one also facing away and
+        /// from out of the sensor's reach. The log tells where the arrow went and what it hit.
         /// </summary>
         private static IEnumerator ArrowTest(HubYi boss, Player player)
         {
             Plugin.Log.LogInfo("[HubYi] ===== test phase arrows");
             var weapons = player.weaponDataCollection;
             var saved = weapons.current;
-            var homing = weapons.currentAcquiredList.FirstOrDefault(w => w != null && w.name.Contains("追蹤"));
-            if (homing == null)
+            var cases = new System.Collections.Generic.List<(PlayerAbilityData, string, float, bool)>();
+            foreach (var w in weapons.currentAcquiredList.Where(w => w != null))
             {
-                Plugin.Log.LogWarning("[HubYi] arrow test: no homing arrow");
-                yield break;
+                string tag = new string(w.name.Where(c => char.IsLetterOrDigit(c) && c < 128).ToArray());
+                cases.Add((w, tag + "_toward", 150f, false));
+                if (w.name.Contains("追蹤"))
+                {
+                    cases.Add((w, tag + "_away", 150f, true));
+                    cases.Add((w, tag + "_far", 400f, false));
+                }
             }
-            weapons.SetCurrent(homing);
+            standStill = true;
             try
             {
-                foreach (var (what, gap, away) in new[] { ("toward", 150f, false), ("away", 150f, true), ("far", 400f, false) })
+                foreach (var (weapon, what, gap, away) in cases)
                 {
+                    weapons.SetCurrent(weapon);
                     if (Current != boss)
                     {
                         break;
@@ -87,6 +93,7 @@ namespace NineSolsMemoryPractice
             }
             finally
             {
+                standStill = false;
                 if (saved != null)
                 {
                     weapons.SetCurrent(saved);
@@ -94,6 +101,9 @@ namespace NineSolsMemoryPractice
                 boss.hp = MaxHp;
             }
         }
+
+        /// <summary>Test runs: the boss neither reads the player nor picks moves, so a shot lands as it is aimed.</summary>
+        private static bool standStill;
 
         [HarmonyPatch(typeof(PlayerArrowProjectileFollower), "Update")]
         private static class ArrowFollowPatch
