@@ -36,14 +36,17 @@ namespace NineSolsMemoryPractice
             PlayerMoveMeter.Enabled = Config.Bind("Debug", "PlayerMoveMeter", false,
                 "During the auto test, make the player perform each attack in the hub and log when and where its hit boxes are live").Value;
             HubYi.Enabled = Config.Bind("YiBoss", "Enabled", true,
-                "The Yi boss: the boss challenge \"羿\" on the Battle Memories map, and the spawn key in the hub").Value;
+                "The Yi boss: the boss challenge \"羿\" on the Battle Memories map").Value;
             HubYi.TestOnly = Config.Bind("Debug", "HubYiTestOnly", "",
                 "Comma list of Hub Yi auto test phases to run (moves, wall, talisman, answers, idle, parry, attack, kill); empty runs all").Value;
-            HubYi.SpawnKey = Config.Bind("YiBoss", "SpawnKey", UnityEngine.KeyCode.F9,
-                "Key that spawns Yi right where you stand in the Battle Memories hub, for a quick fight (F8 is the game's bug report)").Value;
+            HubYi.SpawnKey = Config.Bind("Debug", "HubYiKey", UnityEngine.KeyCode.None,
+                "Key that spawns the Yi boss where you stand in the Battle Memories hub, e.g. F9 (F8 is the game's bug report); None turns it off").Value;
             if (HubYi.Enabled)
             {
-                gameObject.AddComponent<HubYi.Spawner>();
+                if (HubYi.SpawnKey != UnityEngine.KeyCode.None)
+                {
+                    gameObject.AddComponent<HubYi.Spawner>();
+                }
                 gameObject.AddComponent<YiArena>();
             }
             FightRecorder.Enabled = Config.Bind("Debug", "FightRecord", false,
