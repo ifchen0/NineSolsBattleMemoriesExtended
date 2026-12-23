@@ -1302,7 +1302,8 @@ namespace NineSolsMemoryPractice
             curve = c;
             move = name;
             moveXScale = xScale;
-            moveAfter = after;
+            // At ease he rests after his dash attack too
+            moveAfter = name == "DashAttack" ? after + EaseRecover * Ease : after;
             turnBack = faceBack;
             moveOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
             rollThenAttack = false;
@@ -1468,7 +1469,8 @@ namespace NineSolsMemoryPractice
             if (queue.Count == 0)
             {
                 closeIns = 0;
-                ToIdle(Rhythm());
+                // At ease he rests after his combo: the player's window to hit back
+                ToIdle(Rhythm() + EaseRecover * Ease);
                 return;
             }
             // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in

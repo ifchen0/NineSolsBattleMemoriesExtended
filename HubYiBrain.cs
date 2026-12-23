@@ -282,9 +282,10 @@ namespace NineSolsMemoryPractice
             // jumping to meet it is parried in time
             // A detonation is kept until its blast: a boss busy with a move still answers it once free
             seenUntilOverride = r == Read.Detonate ? detonateFrom + DetonateBlastAt : -1f;
-            seenAt = Time.time + (r == Read.JumpIn ? YiRandom.Range(JumpReactMin, JumpReactMax)
+            // At ease he is slower to react (not to a swing he is already jumping to meet)
+            seenAt = Time.time + (r == Read.JumpIn ? YiRandom.Range(JumpReactMin, JumpReactMax) + EaseReact * Ease
                 : MeetingInAir && (r == Read.AirSwing || r == Read.Swing) ? 0.03f
-                : YiRandom.Range(ReactMin, ReactMax));
+                : YiRandom.Range(ReactMin, ReactMax) + EaseReact * Ease);
             seenUntil = seenUntilOverride > 0f ? seenUntilOverride : seenAt + ReadKeep;
         }
 
@@ -337,6 +338,10 @@ namespace NineSolsMemoryPractice
             }
             if (free)
             {
+                if (EaseSkips(EaseSkipGuard, $"lets the {s} come"))
+                {
+                    return true;
+                }
                 if (mode == Mode.ChargeUp)
                 {
                     ChargeFx(false, false);
@@ -351,7 +356,10 @@ namespace NineSolsMemoryPractice
                 {
                     return false;
                 }
-                AirReact(s, dx);
+                if (!EaseSkips(EaseSkipGuard, $"lets the {s} come in the air"))
+                {
+                    AirReact(s, dx);
+                }
                 return true;
             }
             if (mode == Mode.Hurt)
@@ -691,7 +699,7 @@ namespace NineSolsMemoryPractice
         private bool Pursue(float dx, string why)
         {
             float dist = Mathf.Abs(dx);
-            if (dist > PursueRange)
+            if (dist > PursueRange || EaseSkips(EaseSkipPursue, $"does not chase the {why}"))
             {
                 return false;
             }
