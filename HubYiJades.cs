@@ -28,10 +28,11 @@ namespace NineSolsMemoryPractice
         private const float BigSwordRate = 0.7f;
         private const float SwordWaveRate = 0.5f;
         // 爆劍玉: how far a ground charged attack reaches from where it is decided, its own lunge included
-        // (measured, test phase jades Reach*): plain 166, big sword 184; the player's body adds a little
+        // (measured, test phase jades Reach*): plain 166, big sword 184. No margin for the player's body: the
+        // charges test hit from 166 and 184 and missed from 176 and 194
         private const float PlainChargeReach = 166f;
         private const float BigChargeReach = 184f;
-        private const float ChargeReachMargin = 10f;
+        private const float ChargeReachMargin = 0f;
         // 劍氣玉: the player has got away after the second swing: how often the boss stays and sends the wave
         // after them instead of closing in, and up to how far (the blade flies about 0.25 s, some 230 from the
         // boss: a test at 249 fell short)
