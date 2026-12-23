@@ -789,6 +789,12 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             float r = YiRandom.Value;
             Face(dx);
+            // Test: the boss only answers the player's moves (and punishes), it starts nothing of its own
+            if (defendOnly)
+            {
+                ToIdle(0.1f);
+                return;
+            }
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
             if (BlastRoll(dx))
             {
@@ -1220,6 +1226,15 @@ namespace NineSolsMemoryPractice
             {
                 rollThenAttack = false;
                 var pl = Player.i;
+                // The player's next move would hit first (a chain's next swing, turned round): parried instead
+                var next = guardOff ? null : ThreatNow();
+                float nextHit = next != null && pl != null ? GuardHit(Guard.Stay, next, pl.transform.position.x - transform.position.x) : -1f;
+                if (pl != null && nextHit >= 0f && nextHit - Time.time < 0.3f)
+                {
+                    Think($"{next.Move} would hit in {nextHit - Time.time:F2}s: parry out of the roll");
+                    StartParry(pl.transform.position.x - transform.position.x);
+                    return;
+                }
                 if (pl != null)
                 {
                     float ddx = pl.transform.position.x - transform.position.x;
@@ -1376,6 +1391,10 @@ namespace NineSolsMemoryPractice
                 }
             }
             float dx = player.transform.position.x - transform.position.x;
+            // The player's moves are predicted as they start, even while the boss is held still (the tests)
+            var watchedNow = player.CurrentStateType;
+            WatchMoves(player, watchedNow, watchedNow != watchedState);
+            watchedState = watchedNow;
             if (!standStill && !Held)
             {
                 Sense(player, dx);
@@ -2126,6 +2145,16 @@ namespace NineSolsMemoryPractice
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "heldcharge"))
             {
                 yield return PadHeldChargeTest(boss, player, parry);
+            }
+            // The predictions of the player's moves against what hits the boss standing still
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("predict")))
+            {
+                yield return PredictTest(boss, player, false);
+            }
+            // The same moves at a boss that answers them, with its guards from the prediction and without
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("react")))
+            {
+                yield return PredictTest(boss, player, true);
             }
             // Every player combo through the pad, measured (docs/player-combos.md); "combos=Ja|G+" picks by id start
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("combos")))

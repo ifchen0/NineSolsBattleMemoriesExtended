@@ -174,12 +174,12 @@ namespace NineSolsMemoryPractice
                 {
                     CounterSeesAttack();
                 }
-                else if (r == Read.Swing && free && dist < GuessParryRange && YiRandom.Value < GuessParryRate)
+                else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && YiRandom.Value < GuessParryRate)
                 {
                     Think("read the swing");
                     StartParry(dx);
                 }
-                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && YiRandom.Value < GuessPalmRate)
+                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Reaches(dx) && YiRandom.Value < GuessPalmRate)
                 {
                     Think("read the palm");
                     RollThrough(dx);
@@ -400,6 +400,10 @@ namespace NineSolsMemoryPractice
                 case Read.Swing:
                 case Read.AirSwing:
                 case Read.Other:
+                    if (GuardPredicted(s, dx, (Guard.Parry, 0.5f), (Guard.RollThrough, 0.5f), (Guard.Jump, 0f)))
+                    {
+                        break;
+                    }
                     if (dist > 110f)
                     {
                         return;
@@ -421,6 +425,10 @@ namespace NineSolsMemoryPractice
                     break;
                 case Read.DashIn:
                     // Coming in fast: the two pass each other and the boss hits the back
+                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.56f), (Guard.Parry, 0.44f), (Guard.Jump, 0f)))
+                    {
+                        break;
+                    }
                     if (Retreats(0.2f))
                     {
                         BackOff(dx, "the dash in", false);
@@ -462,6 +470,10 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeRelease:
+                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.6f), (Guard.Jump, 0.4f), (Guard.Parry, 0f)))
+                    {
+                        break;
+                    }
                     if (dist > ChargeReach)
                     {
                         return;
@@ -504,6 +516,10 @@ namespace NineSolsMemoryPractice
                 case Read.GroundPalm:
                 case Read.AirPalm:
                     // The palm dashes in: rolled through, its back is open
+                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.6f), (Guard.RollBack, 0.4f), (Guard.Jump, 0f)))
+                    {
+                        break;
+                    }
                     if (dist < 200f)
                     {
                         if (r < 0.6f && dist < 160f)
@@ -519,6 +535,10 @@ namespace NineSolsMemoryPractice
                     break;
                 case Read.Arrow:
                     // Seen 0.1 s or so before it flies: too late to jump over, so a parry or a roll at it
+                    if (GuardPredicted(s, dx, (Guard.Parry, 0.5f), (Guard.RollThrough, 0.5f), (Guard.Jump, 0f)))
+                    {
+                        break;
+                    }
                     if (r < 0.5f)
                     {
                         Think("parry the arrow");

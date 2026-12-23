@@ -1,0 +1,226 @@
+using System;
+using System.Linq;
+using UnityEngine;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// The boss's defence against a predicted move (HubYiPredict): each defence is a path of its body from
+    /// now, checked against the move's hit boxes. Out of the move's reach the boss does not defend at all; in
+    /// reach it takes the answer table's choice when that one is safe, else a safe one, else the one that is
+    /// hit last.
+    /// </summary>
+    internal partial class HubYi
+    {
+        private enum Guard { Stay, Parry, RollThrough, RollBack, Jump }
+
+        // Tests: the boss answers only (starts nothing), and the guards from the prediction can be off (the
+        // answer table's distance rules alone, as before)
+        private static bool defendOnly;
+        private static bool guardOff;
+
+        // The recorded roll (YiMoveData "Dash"): its DashRoll part, and with it the invincibility, from 0.017
+        // to 0.284 s, and 0.05 s after (PlayerRollState)
+        private const float RollInvFrom = 0.017f, RollInvTo = 0.334f;
+
+        // The body taken this much wider each side when a guard is checked (a roll that ends just behind a
+        // swing's back edge was taken as safe and hit)
+        private const float GuardMargin = 8f;
+
+        /// <summary>
+        /// The prediction behind a read: the latest move, when it started at most this long ago and some of its
+        /// hits are still to come.
+        /// </summary>
+        private Threat ThreatNow(float maxAge = 0.6f)
+        {
+            var th = threat;
+            if (th == null || Time.time - th.Start > maxAge || th.LastHitAt < Time.time)
+            {
+                return null;
+            }
+            return th;
+        }
+
+        /// <summary>When a defence started now is first hit by the move (-1: never).</summary>
+        private float GuardHit(Guard g, Threat th, float dx)
+        {
+            float now = Time.time, x = transform.position.x, y = groundY;
+            int toward = dx > 0f ? 1 : -1;
+            switch (g)
+            {
+                case Guard.Stay:
+                    return FirstHit(th, t => new Vector2(x, y), -1f, -1f, -1f, -1f, true, GuardMargin);
+                case Guard.Parry:
+                    return FirstHit(th, t => new Vector2(x, y), -1f, -1f, now, now + ParryBlockTime, true, GuardMargin);
+                case Guard.RollThrough:
+                case Guard.RollBack:
+                    {
+                        var c = GetCurve("Dash");
+                        if (c == null)
+                        {
+                            return 0f;
+                        }
+                        // As RollThrough and BackOff scale it
+                        float scale = g == Guard.RollThrough ? Mathf.Clamp((Mathf.Abs(dx) + 45f) / 81f, MoveScaleMin, MoveScaleMax) : 1f;
+                        int dir = g == Guard.RollThrough ? toward : -toward;
+                        return FirstHit(th, t => new Vector2(ClampToArena(x + dir * scale * CurveX(c, t - now)), y), now + RollInvFrom, now + RollInvTo, -1f, -1f, true, GuardMargin);
+                    }
+                case Guard.Jump:
+                    {
+                        var st = Air;
+                        if (st == null)
+                        {
+                            return 0f;
+                        }
+                        return FirstHit(th, t => new Vector2(x, y + JumpHeightAt(st, t - now)), -1f, -1f, -1f, -1f, true, GuardMargin);
+                    }
+            }
+            return 0f;
+        }
+
+        private static float CurveX(Curve c, float t)
+        {
+            if (t <= 0f)
+            {
+                return 0f;
+            }
+            for (int i = 1; i < c.T.Length; i++)
+            {
+                if (c.T[i] >= t)
+                {
+                    float k = (t - c.T[i - 1]) / Mathf.Max(0.0001f, c.T[i] - c.T[i - 1]);
+                    return Mathf.Lerp(c.X[i - 1], c.X[i], k);
+                }
+            }
+            return c.X[c.X.Length - 1];
+        }
+
+        /// <summary>
+        /// The defence against the predicted move: the table's choice (picked by weight) when safe, else the
+        /// safe one with most weight, else the one hit last. Stay is never a choice here: Out of reach is checked
+        /// first by the caller.
+        /// </summary>
+        private Guard PickGuard(Threat th, float dx, params (Guard g, float w)[] table)
+        {
+            float total = 0f;
+            foreach (var e in table)
+            {
+                total += e.w;
+            }
+            float r = YiRandom.Value * total;
+            Guard want = table[0].g;
+            foreach (var e in table)
+            {
+                if (r < e.w)
+                {
+                    want = e.g;
+                    break;
+                }
+                r -= e.w;
+            }
+            var hits = new float[table.Length];
+            for (int i = 0; i < table.Length; i++)
+            {
+                hits[i] = GuardHit(table[i].g, th, dx);
+            }
+            string report = string.Join(" ", Array.ConvertAll(table, e => e.g.ToString()).Zip(hits, (n, h) => $"{n}:{(h < 0f ? "safe" : $"hit+{h - Time.time:F2}")}"));
+            int wantIdx = Array.FindIndex(table, e => e.g == want);
+            Guard pick;
+            if (hits[wantIdx] < 0f)
+            {
+                pick = want;
+            }
+            else
+            {
+                int best = -1;
+                for (int i = 0; i < table.Length; i++)
+                {
+                    if (hits[i] < 0f && (best < 0 || table[i].w > table[best].w))
+                    {
+                        best = i;
+                    }
+                }
+                if (best < 0)
+                {
+                    for (int i = 0; i < table.Length; i++)
+                    {
+                        if (best < 0 || hits[i] > hits[best])
+                        {
+                            best = i;
+                        }
+                    }
+                }
+                pick = table[best].g;
+            }
+            Think($"guard vs {th.Move}: {report} -> {pick}{(pick != want ? $" (not {want})" : "")}");
+            return pick;
+        }
+
+        /// <summary>Whether the predicted move misses the boss standing where it is (the move's own end included).</summary>
+        private bool OutOfReach(Threat th, float dx)
+        {
+            if (GuardHit(Guard.Stay, th, dx) >= 0f)
+            {
+                return false;
+            }
+            Think($"{th.Move} out of reach at {Mathf.Abs(dx):F0}: no guard");
+            return true;
+        }
+
+        /// <summary>
+        /// Answers a read from its prediction: nothing when the move misses where the boss stands, else the
+        /// answer table's retreat share (when the roll back is safe), else the guard picked from the table.
+        /// False when there is no prediction behind the read (the table's own rules answer then).
+        /// </summary>
+        private bool GuardPredicted(Read s, float dx, params (Guard g, float w)[] table)
+        {
+            var th = guardOff ? null : ThreatNow();
+            if (th == null)
+            {
+                return false;
+            }
+            if (OutOfReach(th, dx))
+            {
+                return true;
+            }
+            if (Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
+            {
+                BackOff(dx, $"the {s}", s == Read.Swing || s == Read.AirSwing || s == Read.Other || s == Read.GroundPalm || s == Read.AirPalm);
+                return true;
+            }
+            DoGuard(PickGuard(th, dx, table), dx, s.ToString());
+            return true;
+        }
+
+        /// <summary>Whether the move just started reaches the boss where it stands (true with no prediction).</summary>
+        private bool Reaches(float dx)
+        {
+            var th = guardOff ? null : ThreatNow(0.1f);
+            return th == null || GuardHit(Guard.Stay, th, dx) >= 0f;
+        }
+
+        /// <summary>Carries out a guard picked against a read.</summary>
+        private void DoGuard(Guard g, float dx, string what)
+        {
+            switch (g)
+            {
+                case Guard.Parry:
+                    Think($"parry the {what}");
+                    StartParry(dx);
+                    break;
+                case Guard.RollThrough:
+                    Think($"roll through the {what}");
+                    RollThrough(dx);
+                    break;
+                case Guard.RollBack:
+                    BackOff(dx, $"the {what}", false);
+                    break;
+                case Guard.Jump:
+                    Think($"jump the {what}");
+                    Face(dx);
+                    StartAir(new AirPlan { Name = "JumpUp", Steer = Steer.None, Hold = 0.6f, After = 0.15f });
+                    break;
+            }
+        }
+    }
+}

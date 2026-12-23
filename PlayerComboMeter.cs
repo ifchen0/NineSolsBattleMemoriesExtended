@@ -252,6 +252,134 @@ namespace NineSolsMemoryPractice
             var sampler = boss.StartCoroutine(Sample());
             FakePlayer.Stick(c.Dir);
             // The start: a jump and the moment of it the action goes at
+            yield return ComboStart(player, c);
+            actAt = Time.time - t0;
+            float h = root.position.y - p0.y;
+            yield return ComboAct(player, c, () => swingsOver);
+            // Until the player stands able to act again and its hit boxes are over (the flight of a shot too)
+            float tEnd = Time.time;
+            while (Time.time - tEnd < 3f)
+            {
+                bool idle = player.CurrentStateType == PlayerStateType.Normal && player.IsOnGround && !player.IsCharging;
+                if (idle && freeAt < 0f)
+                {
+                    freeAt = Time.time - t0;
+                }
+                else if (!idle)
+                {
+                    freeAt = -1f;
+                }
+                if (freeAt >= 0f && open.Count == 0 && Time.time - t0 - freeAt > 0.1f)
+                {
+                    break;
+                }
+                yield return null;
+            }
+            FakePlayer.Stick(0f);
+            done = true;
+            yield return null;
+            boss.StopCoroutine(sampler);
+            foreach (var s in open.Values)
+            {
+                s.Off = Time.time - t0;
+            }
+            Plugin.Log.LogInfo($"[Combo] ===== {c.Id} act@{actAt:F2} h={h:F0} states: {string.Join(" ", states)}");
+            foreach (var s in spans)
+            {
+                Plugin.Log.LogInfo($"[Combo] {c.Id} HIT {s.Name} {s.On:F2}-{s.Off:F2} in {s.State} x=[{s.MinX:F0},{s.MaxX:F0}] y=[{s.MinY:F0},{s.MaxY:F0}]");
+            }
+            Plugin.Log.LogInfo($"[Combo] {c.Id} end: land={(landAt >= 0f ? $"{landAt:F2}@{landX:F0}" : everAir ? "?" : "-")} free={freeAt:F2} dodge={(dodgeOn >= 0f ? $"{dodgeOn:F2}-{dodgeOff:F2}" : "-")}"
+                + $" at=({root.position.x - p0.x:F0},{root.position.y - p0.y:F0}) state={player.CurrentStateType}");
+        }
+
+        /// <summary>
+        /// Test phase "predict": the boss stands still at each distance while the player performs a move at it;
+        /// the log holds the prediction made at the move's start ("predict ... stand still: hit at") and the hit
+        /// that came ("HURT by"), to be compared case by case ("predict case").
+        /// </summary>
+        private static IEnumerator PredictTest(HubYi boss, Player player, bool react)
+        {
+            string phase = react ? "react" : "predict";
+            Plugin.Log.LogInfo($"[HubYi] ===== test phase {phase}");
+            string item = TestOnly.Split(',').Select(x => x.Trim()).First(x => x.StartsWith(phase));
+            var only = item.Contains("=") ? item.Substring(item.IndexOf('=') + 1).Split('|') : new string[0];
+            var moves = new[] { "G0A1", "G0A3", "G0RA", "G0Cb", "G0Fp", "G0B", "Hr+A1", "Ja+A1", "Jf+A1", "Da+A1", "Ja+Fp", "Ja+K" };
+            var gaps = new[] { 30f, 60f, 90f, 120f, 160f, 200f, 260f };
+            FakePlayer.Attach();
+            var start = player.transform.position;
+            standStill = !react;
+            defendOnly = react;
+            var parry = player.FindState(PlayerStateType.Parry) as PlayerParryState;
+            bool oldAuto = parry != null && parry.AutoParry;
+            if (parry != null)
+            {
+                parry.AutoParry = false;
+            }
+            try
+            {
+                foreach (var (id, guardOn) in moves.Where(m => only.Length == 0 || only.Any(o => m.StartsWith(o))).SelectMany(m => react ? new[] { (m, true), (m, false) } : new[] { (m, true) }))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(id, @"^(G|[HJD][raf])([+0-])(.+)$");
+                    var c = new ComboSpec { Start = m.Groups[1].Value, Dir = m.Groups[2].Value == "+" ? 1 : m.Groups[2].Value == "-" ? -1 : 0, Act = m.Groups[3].Value };
+                    foreach (float gap in gaps)
+                    {
+                        if (Current != boss)
+                        {
+                            yield break;
+                        }
+                        FakePlayer.Stick(0f);
+                        foreach (B b in Enum.GetValues(typeof(B)))
+                        {
+                            FakePlayer.Set(b, false);
+                        }
+                        yield return ComboSettle(player, 3f);
+                        boss.ExpirePlayerFoo();
+                        boss.EndPattern("test");
+                        boss.ToIdle(react ? 0.1f : 999f);
+                        guardOff = !guardOn;
+                        boss.hp = MaxHp;
+                        player.transform.position = start;
+                        player.Facing = Facings.Right;
+                        player.health.GainFull();
+                        player.ammo.GainFull();
+                        player.chiContainer.GainFull();
+                        boss.transform.position = new Vector3(start.x + gap, boss.groundY, boss.transform.position.z);
+                        boss.Face(-1f);
+                        yield return new WaitForSeconds(0.4f);
+                        Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} predict case {id} gap={gap:F0}{(react ? $" guard={(guardOn ? "on" : "off")}" : "")}");
+                        FakePlayer.Stick(c.Dir);
+                        yield return ComboStart(player, c);
+                        // A chain's next swing goes once the last one has hit (about 0.27 s apart)
+                        float actFrom = Time.time;
+                        yield return ComboAct(player, c, () => (int)((Time.time - actFrom) / 0.27f));
+                        float t0 = Time.time;
+                        while (Time.time - t0 < 2.5f && (player.CurrentStateType != PlayerStateType.Normal || !player.IsOnGround || player.IsCharging))
+                        {
+                            yield return null;
+                        }
+                        FakePlayer.Stick(0f);
+                        yield return new WaitForSeconds(0.3f);
+                    }
+                }
+            }
+            finally
+            {
+                FakePlayer.Stick(0f);
+                FakePlayer.Detach();
+                standStill = false;
+                defendOnly = false;
+                guardOff = false;
+                if (parry != null)
+                {
+                    parry.AutoParry = oldAuto;
+                }
+                Plugin.Log.LogInfo($"[HubYi] {phase} test done");
+            }
+        }
+
+        /// <summary>The combo's start: on the ground nothing, else the jump up to the moment the action goes.</summary>
+        private static IEnumerator ComboStart(Player player, ComboSpec c)
+        {
             if (c.Start != "G")
             {
                 bool hop = c.Start[0] == 'H';
@@ -306,43 +434,6 @@ namespace NineSolsMemoryPractice
                     FakePlayer.Set(B.Jump, false);
                 }
             }
-            actAt = Time.time - t0;
-            float h = root.position.y - p0.y;
-            yield return ComboAct(player, c, () => swingsOver);
-            // Until the player stands able to act again and its hit boxes are over (the flight of a shot too)
-            float tEnd = Time.time;
-            while (Time.time - tEnd < 3f)
-            {
-                bool idle = player.CurrentStateType == PlayerStateType.Normal && player.IsOnGround && !player.IsCharging;
-                if (idle && freeAt < 0f)
-                {
-                    freeAt = Time.time - t0;
-                }
-                else if (!idle)
-                {
-                    freeAt = -1f;
-                }
-                if (freeAt >= 0f && open.Count == 0 && Time.time - t0 - freeAt > 0.1f)
-                {
-                    break;
-                }
-                yield return null;
-            }
-            FakePlayer.Stick(0f);
-            done = true;
-            yield return null;
-            boss.StopCoroutine(sampler);
-            foreach (var s in open.Values)
-            {
-                s.Off = Time.time - t0;
-            }
-            Plugin.Log.LogInfo($"[Combo] ===== {c.Id} act@{actAt:F2} h={h:F0} states: {string.Join(" ", states)}");
-            foreach (var s in spans)
-            {
-                Plugin.Log.LogInfo($"[Combo] {c.Id} HIT {s.Name} {s.On:F2}-{s.Off:F2} in {s.State} x=[{s.MinX:F0},{s.MaxX:F0}] y=[{s.MinY:F0},{s.MaxY:F0}]");
-            }
-            Plugin.Log.LogInfo($"[Combo] {c.Id} end: land={(landAt >= 0f ? $"{landAt:F2}@{landX:F0}" : everAir ? "?" : "-")} free={freeAt:F2} dodge={(dodgeOn >= 0f ? $"{dodgeOn:F2}-{dodgeOff:F2}" : "-")}"
-                + $" at=({root.position.x - p0.x:F0},{root.position.y - p0.y:F0}) state={player.CurrentStateType}");
         }
 
         /// <summary>The action's presses, from the moment it goes.</summary>
@@ -404,6 +495,18 @@ namespace NineSolsMemoryPractice
                 case "R":
                     yield return FakePlayer.Press(B.Dodge);
                     break;
+                case "RA":
+                    {
+                        // A roll, and a slash as soon as it ends
+                        yield return FakePlayer.Press(B.Dodge);
+                        float t0 = Time.time;
+                        while (Time.time - t0 < 0.5f && player.CurrentStateType == PlayerStateType.Roll)
+                        {
+                            yield return null;
+                        }
+                        yield return FakePlayer.Press(B.Attack);
+                        break;
+                    }
                 case "P":
                     yield return FakePlayer.Press(B.Parry);
                     break;
