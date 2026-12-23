@@ -8,14 +8,20 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// Hub Yi's arena: Eigong's boss room entered through its own Battle Memories entry (SceneEntryButtons
     /// variant "Yi"). There the room's cutscenes do not play, Eigong is taken out, Yi spawns across from the
-    /// player with Eigong's third phase music, the room's push-away walls bound Yi, and beating Yi returns
-    /// to the hub. A death goes through the game's own respawn, which keeps the variant.
+    /// player with Eigong's third phase music or the village battle's (at random), the room's push-away walls
+    /// bound Yi, and beating Yi returns to the hub. A death goes through the game's own respawn, which keeps the variant.
     /// </summary>
     internal sealed class YiArena : MonoBehaviour
     {
         internal const string Scene = "A11_S0_Boss_YiGung";
         internal const string VariantName = "Yi";
         internal const string Music = "BGM_Boss_A11_P3";
+
+        /// <summary>
+        /// Themes the fight picks from at random: Yi's own (Eigong's third phase) and the village battle.
+        /// Other bosses' themes are left out, as they belong to those bosses.
+        /// </summary>
+        internal static readonly string[] Themes = { Music, "BGM_EventBattle_A0_S7VillageInside" };
         private const float SpawnDelay = 0.5f;
         private const float SpawnDistance = 300f;
         private const float ReturnDelay = 3f;
@@ -349,16 +355,35 @@ namespace NineSolsMemoryPractice
             {
                 HubYi.Current.EndIntro();
             }
+            string theme = Themes[Random.Range(0, Themes.Length)];
+            if (!PlayTheme(theme) && theme != Music)
+            {
+                PlayTheme(Music);
+            }
+        }
+
+        /// <summary>Plays a theme as the fight's music; false when Wwise did not start it.</summary>
+        private static bool PlayTheme(string theme)
+        {
             try
             {
-                SingletonBehaviour<ApplicationCore>.Instance.soundManager.ambienceManager.PlayAmbience(
-                    AmbienceManager.AmbienceType.BGM, Music, AmbienceManager.BGMLayerState.EventStat, 0f, 1f);
-                Plugin.Log.LogInfo($"[YiArena] music {Music}");
+                uint id = PostTheme(theme);
+                Plugin.Log.LogInfo($"[YiArena] music {theme} id={id}");
+                return id != 0;
             }
             catch (System.Exception e)
             {
-                Plugin.Log.LogWarning($"[YiArena] music: {e.Message}");
+                Plugin.Log.LogWarning($"[YiArena] music {theme}: {e.Message}");
+                return false;
             }
+        }
+
+        private static uint PostTheme(string theme)
+        {
+            var ambience = SingletonBehaviour<ApplicationCore>.Instance.soundManager.ambienceManager;
+            ambience.PlayAmbience(AmbienceManager.AmbienceType.BGM, theme, AmbienceManager.BGMLayerState.EventStat, 0f, 1f);
+            var tracks = Traverse.Create(ambience).Field("_ambDic").GetValue<System.Collections.Generic.Dictionary<AmbienceManager.AmbienceType, AmbienceTrack>>();
+            return Traverse.Create(tracks[AmbienceManager.AmbienceType.BGM]).Field("_playID").GetValue<uint>();
         }
 
         /// <summary>
