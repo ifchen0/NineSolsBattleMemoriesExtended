@@ -416,7 +416,7 @@ namespace NineSolsMemoryPractice
                     if (CanFoo)
                     {
                         Face(dx);
-                        StartFoo(true);
+                        StartFoo(true, PickFooLevel());
                     }
                     break;
             }

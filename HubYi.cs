@@ -692,7 +692,6 @@ namespace NineSolsMemoryPractice
                 LeaveFoo();
             }
             // A talisman still out goes with the boss
-            explodeAt = -1f;
             RemoveTalisman(true);
             SetMode(Mode.Dead);
             ExpirePlayerFoo();
@@ -723,6 +722,11 @@ namespace NineSolsMemoryPractice
             if (m != mode)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {ModeName} -> {(m == Mode.Attack ? "Attack" : m.ToString())}");
+            }
+            if (mode == Mode.Foo && m != Mode.Foo)
+            {
+                // However the talisman is left, it is let go of (LeaveFoo does nothing the second time)
+                LeaveFoo();
             }
             mode = m;
             modeTime = 0f;
@@ -804,7 +808,7 @@ namespace NineSolsMemoryPractice
             }
             if (CanFoo && dist > 30f && dist < 80f && Random.value < 0.25f)
             {
-                StartFoo(false);
+                StartFoo(false, PickFooLevel());
                 return;
             }
             if (dist > 220f)
@@ -909,7 +913,7 @@ namespace NineSolsMemoryPractice
                     break;
                 case "Foo":
                     chi = ChiMax;
-                    StartFoo(false);
+                    StartFoo(false, 3);
                     break;
                 case "Kick":
                     StartAir(KickPlan(Mathf.Abs(dx)));
@@ -1254,7 +1258,6 @@ namespace NineSolsMemoryPractice
                     playerFooBody.enabled = open;
                 }
             }
-            TickFoo();
             float dx = player.transform.position.x - transform.position.x;
             Sense(player, dx);
             if (mode == Mode.Dead)
@@ -1808,7 +1811,7 @@ namespace NineSolsMemoryPractice
                     yield return null;
                 }
                 boss.idleFor = 999f;
-                // A talisman out explodes 1.75 s after its palm, before the next demo
+                // A talisman out is charged and goes off, or drops, before the next demo
                 while (Current == boss && boss.FooPending)
                 {
                     yield return null;

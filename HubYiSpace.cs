@@ -135,7 +135,7 @@ namespace NineSolsMemoryPractice
             if (CanFoo && dist > 30f && dist < 80f && r < 0.3f)
             {
                 Think("step in: talisman");
-                StartFoo(false);
+                StartFoo(false, PickFooLevel());
             }
             else if (dist < DashAttackReach + 30f && r < 0.45f)
             {
