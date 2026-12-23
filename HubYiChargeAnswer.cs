@@ -122,6 +122,44 @@ namespace NineSolsMemoryPractice
         private static bool fakeCharge;
 
         /// <summary>
+        /// Auto test phase "idle": Yi standing, first with nothing to do, then with the player holding a charge
+        /// out of reach and no chi for the wave; every 0.05 s the Idle clip's time and speed, Yi's and the
+        /// player's, to see whether the clip keeps starting over.
+        /// </summary>
+        private static IEnumerator IdleClipTest(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase idle");
+            foreach (var (what, charge) in new[] { ("still", false), ("farCharge", true) })
+            {
+                standStill = true;
+                boss.ToIdle(999f);
+                yield return new WaitForSeconds(0.5f);
+                boss.chi = 0;
+                boss.transform.position = new Vector3(player.transform.position.x + 260f, boss.groundY, boss.transform.position.z);
+                fakeCharge = charge;
+                standStill = !charge;
+                boss.idleFor = charge ? 0f : 999f;
+                Plugin.Log.LogInfo($"[HubYi] idle test {what} start");
+                float t0 = Time.time;
+                float next = 0f;
+                while (Time.time - t0 < 2f && Current == boss)
+                {
+                    if (Time.time >= next)
+                    {
+                        next = Time.time + 0.05f;
+                        var yi = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
+                        var pl = player.animator.GetCurrentAnimatorStateInfo(0);
+                        Plugin.Log.LogInfo($"[HubYi] idle test {what} {Time.time - t0:F2} Yi idle={yi.IsName("Idle")} t={yi.normalizedTime:F3} len={yi.length:F2} speed={yi.speed:F2}x{yi.speedMultiplier:F2} anim={boss.puppet.Animator.speed:F2} mode={boss.ModeName}"
+                            + $" | player idle={pl.IsName("Idle")} t={pl.normalizedTime:F3} len={pl.length:F2} speed={pl.speed:F2}x{pl.speedMultiplier:F2} anim={player.animator.speed:F2}");
+                    }
+                    yield return null;
+                }
+                fakeCharge = false;
+            }
+            standStill = false;
+        }
+
+        /// <summary>
         /// Auto test phase "charges": the boss sees the player hold a charge from each distance and answers it:
         /// each break move from close, the charged attack from out of the charge's reach, the wave from far (and
         /// from further, after a walk in), and no wave without the chi. The log tells what it did and what hit.

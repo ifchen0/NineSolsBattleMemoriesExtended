@@ -737,7 +737,12 @@ namespace NineSolsMemoryPractice
             SetMode(Mode.Idle);
             idleFor = wait;
             puppet.MoveScale = anim == "Idle" ? 0f : 1f;
-            puppet.Play(anim);
+            // A short wait that runs into another one keeps the looping Idle going: started again from its first
+            // frame every 0.2 s, the clothes only ever swing through the clip's opening third
+            if (anim != "Idle" || !puppet.IsPlaying(anim))
+            {
+                puppet.Play(anim);
+            }
         }
 
         private void Face(float dx)
@@ -2248,6 +2253,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("arrows"))
             {
                 yield return ArrowTest(boss, player);
+            }
+            if (Current == boss && TestOnly.Contains("idle"))
+            {
+                yield return IdleClipTest(boss, player);
             }
             if (Current == boss && Phase("air"))
             {

@@ -196,6 +196,12 @@ namespace NineSolsMemoryPractice
             Animator.Play(hash, 0, 0f);
         }
 
+        /// <summary>The state is playing now, with no cross fade into another one under way.</summary>
+        internal bool IsPlaying(string state)
+        {
+            return !Animator.IsInTransition(0) && Animator.GetCurrentAnimatorStateInfo(0).IsName(state);
+        }
+
         /// <summary>The state playing now has run to its end.</summary>
         internal bool StateDone(string state)
         {
