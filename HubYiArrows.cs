@@ -35,6 +35,19 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>A hit from one of the player's arrows (the arrow itself, or what it sets off).</summary>
+        /// <summary>A hit of 穿雲箭 (its shot's object is named for it).</summary>
+        private static bool IsPiercingArrow(EffectDealer d)
+        {
+            for (var t = d.transform; t != null; t = t.parent)
+            {
+                if (t.name.Contains("穿雲"))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static bool IsPlayerArrow(EffectDealer d)
         {
             if (d.detailType == EffectDetailType.PlayerArrow)

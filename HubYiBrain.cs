@@ -356,6 +356,11 @@ namespace NineSolsMemoryPractice
             }
             if (mode == Mode.Hurt)
             {
+                // Knocked down: the getting up is his only way out
+                if (lie != Lie.None)
+                {
+                    return false;
+                }
                 if (counterNext)
                 {
                     // Bounced back by its own parry: the counter coming next goes first

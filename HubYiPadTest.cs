@@ -190,6 +190,61 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>Test phase "knockdown": Yi knocked down near the player and far from it; the clips it goes through.</summary>
+        private static IEnumerator KnockDownTest(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase knockdown");
+            var ctl = boss.puppet.Animator.runtimeAnimatorController;
+            foreach (var c in ctl.animationClips)
+            {
+                if (c.name.Contains("HurtLarge") || c.name.Contains("LieDown") || c.name.Contains("GetUp") || c.name.Contains("FallToGround"))
+                {
+                    Plugin.Log.LogInfo($"[HubYi] clip {c.name} {c.length:F2}s loop={c.isLooping} events: " + string.Join(", ", System.Linq.Enumerable.Select(c.events, e => $"{e.time:F2} {e.functionName}({e.intParameter},{e.stringParameter},{(e.objectReferenceParameter != null ? e.objectReferenceParameter.name : "")})")));
+                }
+            }
+            try
+            {
+                int n = 0;
+                foreach (float gap in new[] { 90f, 90f, 90f, 400f, 400f, 400f })
+                {
+                    standStill = true;
+                    boss.ToIdle(999f);
+                    yield return new WaitForSeconds(0.8f);
+                    player.health.GainFull();
+                    int face = player.Facing == Facings.Right ? 1 : -1;
+                    boss.transform.position = new Vector3(player.transform.position.x + face * gap, boss.groundY, boss.transform.position.z);
+                    boss.Face(-face);
+                    yield return null;
+                    standStill = false;
+                    Plugin.Log.LogInfo($"[HubYi] knockdown case gap={gap}");
+                    boss.HurtLarge();
+                    float t0 = Time.time;
+                    string last = "";
+                    n++;
+                    while (Time.time - t0 < 4f && (boss.mode == Mode.Hurt || Time.time - t0 < 0.1f))
+                    {
+                        var info = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
+                        string now = $"{boss.ModeName} lie={boss.lie} clip={boss.hurtAnim} playing={boss.puppet.IsPlaying(boss.hurtAnim)} air={boss.Airborne}";
+                        if (now != last)
+                        {
+                            Plugin.Log.LogInfo($"[HubYi] knockdown {Time.time - t0:F2} {now} t={info.normalizedTime:F2} y={boss.transform.position.y - boss.groundY:F0}");
+                            last = now;
+                        }
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] knockdown case end {Time.time - t0:F2}s in {boss.ModeName}");
+                    if (n == 1)
+                    {
+                        yield return new WaitForSeconds(0.1f);
+                    }
+                }
+            }
+            finally
+            {
+                standStill = false;
+            }
+        }
+
         /// <summary>Test phase "heldcharge": Yi holds a full charge, the player swings at him through the pad.</summary>
         private static IEnumerator PadHeldChargeTest(HubYi boss, Player player, PlayerParryState parry)
         {

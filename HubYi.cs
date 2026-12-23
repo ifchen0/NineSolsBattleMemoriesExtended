@@ -537,7 +537,112 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // The talisman's blast and 穿雲箭 throw him down, as they do the player
+            if (undodgeable || IsPiercingArrow(data.dealer))
+            {
+                HurtLarge();
+                return;
+            }
             Hurt(data.dealer);
+        }
+
+        /// <summary>Where Yi is in a knock down (Player HurtType.HurtLarge, then PlayerLieDownState).</summary>
+        private enum Lie { None, Flip, Down, Up }
+
+        private Lie lie;
+        private bool lieChosen;
+
+        /// <summary>
+        /// Player.OnTakeDamage with HurtType.HurtLarge: knocked back 320 and lifted 100 in HurtLargeBackflip,
+        /// then down (PlayerLieDownState). From the ground he gets up, or rolls out once he can move.
+        /// </summary>
+        private void HurtLarge()
+        {
+            counterNext = false;
+            EndPattern("knocked down");
+            KnockBack(320f, 100f, "HurtLargeBackflip");
+            lie = Lie.Flip;
+            lieChosen = false;
+            Think("knocked down");
+        }
+
+        /// <summary>
+        /// The clips' events: HurtLargeBackflip goes to PlayerLieDownState at 0.58 s (ShowEffect); in LieDown he
+        /// can move from 0.17 s (CanMove), and gets up by himself at its end (1 s, Done).
+        /// </summary>
+        private const float LieFrom = 0.58f;
+        private const float LieCanMove = 0.17f;
+
+        /// <summary>The knock down in the hurt mode; true while it holds him.</summary>
+        private bool UpdateLie(float dx)
+        {
+            if (lie == Lie.None || Airborne)
+            {
+                return lie != Lie.None;
+            }
+            switch (lie)
+            {
+                case Lie.Flip:
+                    if (modeTime - hurtAnimAt >= LieFrom)
+                    {
+                        // PlayerLieDownState.OnStateEnter: stopped where he lies
+                        hurtVel = 0f;
+                        lie = Lie.Down;
+                        hurtAnim = "LieDown";
+                        hurtAnimAt = modeTime;
+                        puppet.Play(hurtAnim);
+                        if (TestShots)
+                        {
+                            StartCoroutine(ShotLater("hubyi_liedown", 0.1f));
+                        }
+                    }
+                    return true;
+                case Lie.Down:
+                    if (!lieChosen && modeTime - hurtAnimAt >= LieCanMove)
+                    {
+                        // As the player would: a roll out from a player close by, up at once from one far
+                        lieChosen = true;
+                        float dist = Mathf.Abs(dx);
+                        float r = YiRandom.Value;
+                        if (dist < 140f ? r < 0.6f : r < 0.15f)
+                        {
+                            lie = Lie.None;
+                            int back = dx > 0f ? -1 : 1;
+                            puppet.Facing = WallWithin(back, 110f) ? -back : back;
+                            Think($"roll out of the knock down at {dist:F0}");
+                            StartMove("Dash", 1f, 0.15f, true);
+                            return true;
+                        }
+                        if (dist < 140f || r < 0.7f)
+                        {
+                            GetUp(dist);
+                            return true;
+                        }
+                        Think($"stay down at {dist:F0}");
+                    }
+                    if (lieChosen && ClipOver(hurtAnim))
+                    {
+                        GetUp(Mathf.Abs(dx));
+                    }
+                    return true;
+                case Lie.Up:
+                    if (ClipOver(hurtAnim))
+                    {
+                        lie = Lie.None;
+                        ToIdle(0.1f);
+                    }
+                    return true;
+            }
+            return false;
+        }
+
+        private void GetUp(float dist)
+        {
+            Think($"get up at {dist:F0}");
+            lie = Lie.Up;
+            hurtAnim = "GetUp";
+            hurtAnimAt = modeTime;
+            puppet.Play(hurtAnim);
         }
 
         /// <summary>
@@ -579,6 +684,7 @@ namespace NineSolsMemoryPractice
             ChargeFx(false, false);
             ClearAttack();
             hurtAnim = anim;
+            lie = Lie.None;
             SetMode(Mode.Hurt);
             hurtAnimAt = 0f;
             puppet.MoveScale = 1f;
@@ -1596,13 +1702,21 @@ namespace NineSolsMemoryPractice
                             {
                                 pos.y = groundY;
                                 hurtVelY = 0f;
-                                // PlayerHurtState lands the in-air hurt in HurtNotMove
-                                hurtAnim = hurtAnim == "HurtInAirKnockBack" ? "HurtNotMove" : "FallToGround";
-                                hurtAnimAt = modeTime;
-                                puppet.Play(hurtAnim);
+                                // PlayerHurtState lands the in-air hurt in HurtNotMove; a knock down goes on
+                                // in its own clip
+                                if (lie == Lie.None)
+                                {
+                                    hurtAnim = hurtAnim == "HurtInAirKnockBack" ? "HurtNotMove" : "FallToGround";
+                                    hurtAnimAt = modeTime;
+                                    puppet.Play(hurtAnim);
+                                }
                             }
                         }
                         transform.position = pos;
+                        if (UpdateLie(dx))
+                        {
+                            break;
+                        }
                         if (!Airborne && (ClipOver(hurtAnim) || modeTime > 3f) && Mathf.Abs(hurtVel) < 20f)
                         {
                             if (counterNext)
@@ -2189,6 +2303,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
             {
                 yield return PadDetonateTest(boss, player);
+            }
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "knockdown"))
+            {
+                yield return KnockDownTest(boss, player);
             }
             // Yi's own detonation on a player rolling: it lands
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "yiblast"))
