@@ -135,6 +135,61 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// Test phase "yiblast": Yi's palm sticks on the player, held still, and he detonates it at level 1; the
+        /// player stands, or rolls so its invincibility covers the blast. The blast lands either way.
+        /// </summary>
+        private static IEnumerator PadYiBlastTest(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase yiblast");
+            FakePlayer.Attach();
+            var watch = boss.StartCoroutine(WatchPlayer(player));
+            try
+            {
+                foreach (bool roll in new[] { false, true, true })
+                {
+                    standStill = true;
+                    boss.ToIdle(999f);
+                    yield return new WaitForSeconds(0.8f);
+                    player.health.GainFull();
+                    boss.chi = 3f;
+                    int face = player.Facing == Facings.Right ? 1 : -1;
+                    boss.transform.position = new Vector3(player.transform.position.x + face * 70f, boss.groundY, boss.transform.position.z);
+                    boss.Face(-face);
+                    yield return null;
+                    float hp0 = player.health.currentValue;
+                    Plugin.Log.LogInfo($"[HubYi] yiblast case roll={roll}");
+                    boss.StartFoo(false, 1);
+                    float t0 = Time.time;
+                    while (!(boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Charge) && Time.time - t0 < 1.5f)
+                    {
+                        yield return null;
+                    }
+                    if (boss.mode != Mode.Foo)
+                    {
+                        Plugin.Log.LogInfo($"[HubYi] yiblast case: no charge ({boss.ModeName})");
+                        continue;
+                    }
+                    if (roll)
+                    {
+                        // The first level commits 0.25 s into the charge and the blast follows 0.067 s later:
+                        // the roll pressed 0.15 s in is in its invincibility then
+                        yield return new WaitForSeconds(0.15f);
+                        Plugin.Log.LogInfo($"[HubYi] yiblast player rolls at charge {Time.time - t0:F2}");
+                        yield return FakePlayer.Press(B.Dodge);
+                    }
+                    yield return new WaitForSeconds(1.2f);
+                    Plugin.Log.LogInfo($"[HubYi] yiblast case end: roll={roll} player hp {hp0:F0} -> {player.health.currentValue:F0} ({(player.health.currentValue < hp0 - 1f ? "BLASTED" : "clear")})");
+                }
+            }
+            finally
+            {
+                boss.StopCoroutine(watch);
+                FakePlayer.Detach();
+                standStill = false;
+            }
+        }
+
         /// <summary>Test phase "heldcharge": Yi holds a full charge, the player swings at him through the pad.</summary>
         private static IEnumerator PadHeldChargeTest(HubYi boss, Player player, PlayerParryState parry)
         {

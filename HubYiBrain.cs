@@ -642,9 +642,8 @@ namespace NineSolsMemoryPractice
         {
             if (s == Read.Detonate)
             {
-                // No roll in the air: the roll from the blast waits for the landing
-                Think("detonation seen in the air: roll once down");
-                blastRollAt = detonateFrom + DetonateBlastAt - BlastRollLead;
+                // Out of reach of a hit that would break it in time: the blast is taken
+                Think("detonation seen in the air: taken");
                 return;
             }
             float reach = s == Read.Arrow ? 9999f : s == Read.AirPalm || s == Read.GroundPalm ? 180f : s == Read.ChargeRelease ? ChargeReach : 130f;

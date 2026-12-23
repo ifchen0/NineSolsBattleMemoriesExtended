@@ -1,4 +1,6 @@
-﻿using System.Linq;
+﻿using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
@@ -387,12 +389,58 @@ namespace NineSolsMemoryPractice
             MakeDealer(go, box, dmg, false);
             go.SetActive(true);
             Destroy(go, 0.15f);
+            StartCoroutine(OpenRollingPlayer(0.15f));
             if (TestShots)
             {
                 StartCoroutine(ShotLater("hubyi_foo_explode", 0.1f));
             }
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} talisman explodes lv{level} dmg={dmg:F0} chi left={chi:F0}");
             RemoveTalisman(false);
+        }
+
+        private static readonly AccessTools.FieldRef<Health, EffectReceiver[]> HealthReceivers =
+            AccessTools.FieldRefAccess<Health, EffectReceiver[]>("receivers");
+
+        /// <summary>
+        /// The detonation is not rolled away from (only breaking the move that sets it off stops it): while the
+        /// blast is out, a player in its roll (PlayerRollState switches the receivers off) has them switched back
+        /// on, and off again after if still in the roll. A swing of Yi's landing in that 0.15 s lands too.
+        /// </summary>
+        private IEnumerator OpenRollingPlayer(float time)
+        {
+            var p = Player.i;
+            var all = p != null && p.health != null ? HealthReceivers(p.health) : null;
+            if (all == null)
+            {
+                yield break;
+            }
+            var opened = new List<EffectReceiver>();
+            for (float until = Time.time + time; Time.time < until; )
+            {
+                if (p.IsDodgeAttack)
+                {
+                    foreach (var r in all)
+                    {
+                        if (r != null && r.CanDisable && !r.enabled)
+                        {
+                            r.enabled = true;
+                            opened.Add(r);
+                            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} the blast opens the rolling player ({r.name})");
+                        }
+                    }
+                }
+                yield return null;
+            }
+            if (p.IsDodgeAttack)
+            {
+                foreach (var r in opened)
+                {
+                    if (r != null)
+                    {
+                        r.enabled = false;
+                    }
+                }
+            }
         }
 
         private void EndFoo()

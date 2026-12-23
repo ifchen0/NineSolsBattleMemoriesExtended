@@ -75,7 +75,8 @@ namespace NineSolsMemoryPractice
             playerFoo.events.explodeEvent.AddListener(d =>
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player talisman exploded lv{d._level}");
-                TakeHit(new EffectHitData(d._dealer, d._receiver), true);
+                // A roll keeps a talisman from sticking, never from going off
+                TakeHit(new EffectHitData(d._dealer, d._receiver), true, true);
             });
             go.SetActive(true);
             parts.Add(go);
@@ -100,12 +101,8 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private const float DetonateBlastAt = 0.75f;
 
-        /// <summary>The roll starts this long before the blast, so its invincibility (DashRoll, about 0.26 s) is on it.</summary>
-        private const float BlastRollLead = 0.13f;
-
-        /// <summary>When the player entered the detonation, and when Yi's roll from its blast is due (-1: none).</summary>
+        /// <summary>When the player entered the detonation.</summary>
         private float detonateFrom = -9f;
-        private float blastRollAt = -1f;
 
         /// <summary>A talisman of the player's is stuck on the boss.</summary>
         /// <summary>The player's talisman palm (its ground or air box, HitBoxManager/FooInit or Foo).</summary>
@@ -118,11 +115,10 @@ namespace NineSolsMemoryPractice
         private bool TalismanOnMe => playerFoo != null && playerFoo.bindingFoo != null;
 
         /// <summary>
-        /// The player sets off the talisman on a low boss. A hit on the player cancels it (PlayerHurtState clears
-        /// the talismans), except with 無懼玉, which takes hits during the detonation as internal injury
-        /// (PlayerHealth.ReceiveDamage). So without 無懼玉 and close enough to land a hit first, the hit; else a
-        /// roll timed for its invincibility to be on at the blast. No drink: it takes 0.83 s, longer than the
-        /// detonation.
+        /// The player sets off the talisman on a low boss. Nothing gets away from the blast, not even a roll: only
+        /// a hit on the player before it cancels it (PlayerHurtState clears the talismans), and not with 無懼玉,
+        /// which takes hits during the detonation as internal injury (PlayerHealth.ReceiveDamage). So without
+        /// 無懼玉 and close enough to land a hit first, the hit; else the blast is taken.
         /// </summary>
         private void AnswerDetonate(float dx)
         {
@@ -146,42 +142,7 @@ namespace NineSolsMemoryPractice
                 }
                 return;
             }
-            ScheduleBlastRoll(dist, endures);
-        }
-
-        private void ScheduleBlastRoll(float dist, bool endures)
-        {
-            blastRollAt = detonateFrom + DetonateBlastAt - BlastRollLead;
-            float wait = Mathf.Max(0f, blastRollAt - Time.time);
-            Think($"wait {wait:F2}s to roll from the blast{(endures ? " (無懼玉)" : "")} at {dist:F0}");
-            ToIdle(wait);
-        }
-
-        /// <summary>From Decide: the roll from the blast when it is due; dropped if the player left the detonation.</summary>
-        private bool BlastRoll(float dx)
-        {
-            if (blastRollAt < 0f)
-            {
-                return false;
-            }
-            var p = Player.i;
-            if (p != null && p.CurrentStateType == PlayerStateType.FooExplode && Time.time < blastRollAt)
-            {
-                // Not yet: waits for it
-                ToIdle(blastRollAt - Time.time);
-                return true;
-            }
-            blastRollAt = -1f;
-            if (p == null || p.CurrentStateType != PlayerStateType.FooExplode || !TalismanOnMe)
-            {
-                return false;
-            }
-            // Away from the player, or through it with a wall behind; no attack after, so the roll stays a roll
-            int back = dx > 0f ? -1 : 1;
-            puppet.Facing = WallWithin(back, 110f) ? -back : back;
-            Think("roll from the blast");
-            StartMove("Dash", 1f, 0.15f, true);
-            return true;
+            Think($"the detonation cannot be broken{(endures ? " (無懼玉)" : "")} at {dist:F0} ({left:F2}s left)");
         }
 
         /// <summary>A talisman of the player's still on the boss comes off with it.</summary>

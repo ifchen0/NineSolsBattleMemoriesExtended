@@ -454,15 +454,18 @@ namespace NineSolsMemoryPractice
             TakeHit(data, false);
         }
 
-        /// <summary>A hit from the player; an unblockable one (a talisman explosion) goes past parries.</summary>
-        private void TakeHit(EffectHitData data, bool unblockable)
+        /// <summary>
+        /// A hit from the player; an unblockable one (a talisman palm or explosion) goes past parries, an
+        /// undodgeable one (the talisman's detonation: only breaking the move that sets it off stops it) past rolls.
+        /// </summary>
+        private void TakeHit(EffectHitData data, bool unblockable, bool undodgeable = false)
         {
             if (mode == Mode.Dead || data == null || data.dealer == null)
             {
                 return;
             }
             // PlayerRollState turns the receivers off for the whole roll and 0.05 s after it
-            if (Time.time < dodgeUntil)
+            if (!undodgeable && Time.time < dodgeUntil)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} DODGED {data.dealer.name} in {ModeName}");
                 return;
@@ -805,10 +808,6 @@ namespace NineSolsMemoryPractice
                 return;
             }
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
-            if (BlastRoll(dx))
-            {
-                return;
-            }
             // A detonation seen but not yet acted on (the reaction time): nothing else is started meanwhile
             if (seen == Read.Detonate)
             {
@@ -2154,8 +2153,6 @@ namespace NineSolsMemoryPractice
             {
                 yield return PadSmokeTest(boss, player);
             }
-            // A talisman on a low boss set off by the player through the pad (palm, then the talisman button
-            // held): without 無懼玉 the boss breaks it, with it he rolls from the blast
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "heldcharge"))
             {
                 yield return PadHeldChargeTest(boss, player, parry);
@@ -2175,9 +2172,16 @@ namespace NineSolsMemoryPractice
             {
                 yield return PlayerComboTest(boss, player);
             }
+            // A talisman on a low boss set off by the player through the pad (palm, then the talisman button
+            // held): without 無懼玉 the boss breaks it, with it he takes the blast
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
             {
                 yield return PadDetonateTest(boss, player);
+            }
+            // Yi's own detonation on a player rolling: it lands
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "yiblast"))
+            {
+                yield return PadYiBlastTest(boss, player);
             }
             // The player's own moves, pressed as the user would, from where they start in a fight: how the boss
             // answers each, and whether it is hit
