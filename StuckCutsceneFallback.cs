@@ -75,7 +75,8 @@ namespace NineSolsMemoryPractice
         {
             private static void Postfix(SimpleCutsceneManager __instance)
             {
-                if (!TeleportTabUnlock.InMemoryMode)
+                // The Yi arena skips the room's cutscenes: nothing to watch
+                if (!TeleportTabUnlock.InMemoryMode || YiArena.Active)
                 {
                     return;
                 }

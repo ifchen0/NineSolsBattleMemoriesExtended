@@ -31,6 +31,12 @@ Story states
 - An extra icon labelled "Escape", next to the save point of the lab where Yi wakes up from Eigong's memory, starts the escape right after the wake-up scene. A death during the escape respawns there too.
 - The HUD stays visible during the escape. The original game hides it there.
 
+Yi boss
+- A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the mod, in Eigong's arena with the music of Eigong's third phase. It uses the player's own moves: sword combos, charged slashes, dashes, jumps and air attacks, parries, the talisman palm, the kick and potions. Beating it returns you to the hub.
+- The lower its health, the more rhythm combos it mixes in.
+- In the hub, F9 spawns it right where you stand for a quick fight.
+- Both can be turned off with `YiBoss.Enabled` in the config file; the key is `YiBoss.SpawnKey`.
+
 Yi's state
 - Every run starts from the game's built-in Battle Memories data, and nothing is saved, so no area is left changed by an earlier run.
 - Your jades, talisman style and arrows are kept between runs.
@@ -90,6 +96,12 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 - 跳過新崑崙運算場入口的驚嚇演出，直接從花入口開始。
 - 羿從易公回憶中醒來的研究所存檔點旁邊，多一個「逃出研究所」圖示，從甦醒劇情之後直接開始逃出。逃出途中死掉也會在那裡重生。
 - 逃出研究所途中 HUD 會保持顯示（原版遊戲在那段會隱藏 HUD）。
+
+羿 boss 戰
+- 地圖上多一個 boss 挑戰「羿」：在易公的 boss 房，配上易公第三階段的音樂，和 mod 操控的另一個羿對戰。對手使用和玩家相同的招式：劍招連段、蓄力斬、衝刺、跳躍與空中攻擊、格擋、貼符、踢擊和喝藥。打贏後回到起點。
+- 對手的血量越低，會混入越多節奏型連招。
+- 在起點（hub）按 F9，可以直接在身邊叫出對手對戰。
+- 可在設定檔用 `YiBoss.Enabled` 關閉，按鍵用 `YiBoss.SpawnKey` 修改。
 
 羿的狀態
 - 每次都從遊戲內建的交戰回憶資料開始，也不會存檔，所以不會留下前一次遊玩造成的變化。

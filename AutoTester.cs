@@ -86,6 +86,26 @@ namespace NineSolsMemoryPractice
                 yield return new WaitForSecondsRealtime(0.5f);
             }
             yield return new WaitForSecondsRealtime(2f);
+            if (DamageProbe.Enabled)
+            {
+                DamageProbe.Run();
+            }
+            if (AttackAnalyzer.Enabled)
+            {
+                yield return AttackAnalyzer.Run();
+            }
+            if (MoveAnalyzer.Enabled)
+            {
+                yield return MoveAnalyzer.Run();
+            }
+            if (PlayerMoveMeter.Enabled)
+            {
+                yield return PlayerMoveMeter.Run();
+            }
+            if (HubYi.Enabled)
+            {
+                yield return HubYi.RunTest(this);
+            }
 
             LogItems();
             if (Mode == "map")
@@ -758,6 +778,18 @@ namespace NineSolsMemoryPractice
             steps += $" monsters={monsters.Count(m => !m.IsDead())}/{monsters.Count}";
             LogSceneContent(scene, monsters);
             DoorProbe.Probe(scene);
+            BossProbe.Probe(scene);
+            if (ArenaProbe.Enabled)
+            {
+                yield return ArenaProbe.Run(scene);
+            }
+            if (YiArena.Active)
+            {
+                // The Yi arena ends in the hub by itself: its own check, then nothing else of the scene
+                yield return YiArena.Test();
+                Record(label, $"YIARENA {YiArena.TestResult}{steps}");
+                yield break;
+            }
             if (ProbeAt != null)
             {
                 // Probe again from a given spot, so what is culled from the arrival spot is on
@@ -779,7 +811,17 @@ namespace NineSolsMemoryPractice
             }
             if (Filter.Length > 0)
             {
-                yield return ShootBosses(scene, monsters);
+                var fightBoss = FightTrace.Enabled
+                    ? monsters.FirstOrDefault(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.Boss && !m.IsDead())
+                    : null;
+                if (fightBoss != null)
+                {
+                    yield return FightTrace.Run(fightBoss, this);
+                }
+                else
+                {
+                    yield return ShootBosses(scene, monsters);
+                }
             }
             if (actionFor >= StableActionSeconds)
             {

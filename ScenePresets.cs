@@ -49,6 +49,9 @@ namespace NineSolsMemoryPractice
         private static readonly List<SavedValue> Saved = new List<SavedValue>();
         private static string _activeKey;
         private static VariantSpawn _activeVariant;
+
+        /// <summary>Key of the preset or variant in force ("Scene (Name)" for a variant), null when none.</summary>
+        internal static string ActiveKey => _activeKey;
         private static bool _mapTeleport;
 
         [HarmonyPatch(typeof(GameCore), nameof(GameCore.TeleportToSavePoint))]

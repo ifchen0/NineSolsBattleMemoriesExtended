@@ -25,6 +25,33 @@ namespace NineSolsMemoryPractice
         {
             Log = Logger;
             Instance = this;
+            AttackAnalyzer.Enabled = Config.Bind("Debug", "AttackAnalyze", false,
+                "During the auto test, make the player attack in the hub and log what the attacks switch on").Value;
+            DamageProbe.Enabled = Config.Bind("Debug", "DamageProbe", false,
+                "During the auto test, list the damage parts loaded in the hub").Value;
+            MoveAnalyzer.Enabled = Config.Bind("Debug", "MoveAnalyze", false,
+                "During the auto test, make the player perform Yi's moves in the hub and log them frame by frame").Value;
+            ArenaProbe.Enabled = Config.Bind("Debug", "ArenaProbe", false,
+                "During the auto test, survey each scene reached as a place to fight Hub Yi (BepInEx/arena)").Value;
+            PlayerMoveMeter.Enabled = Config.Bind("Debug", "PlayerMoveMeter", false,
+                "During the auto test, make the player perform each attack in the hub and log when and where its hit boxes are live").Value;
+            HubYi.Enabled = Config.Bind("YiBoss", "Enabled", true,
+                "The Yi boss: the boss challenge \"羿\" on the Battle Memories map, and the spawn key in the hub").Value;
+            HubYi.TestOnly = Config.Bind("Debug", "HubYiTestOnly", "",
+                "Comma list of Hub Yi auto test phases to run (moves, wall, talisman, answers, idle, parry, attack, kill); empty runs all").Value;
+            HubYi.SpawnKey = Config.Bind("YiBoss", "SpawnKey", UnityEngine.KeyCode.F9,
+                "Key that spawns Yi right where you stand in the Battle Memories hub, for a quick fight (F8 is the game's bug report)").Value;
+            if (HubYi.Enabled)
+            {
+                gameObject.AddComponent<HubYi.Spawner>();
+                gameObject.AddComponent<YiArena>();
+            }
+            FightRecorder.Enabled = Config.Bind("Debug", "FightRecord", false,
+                "Record your own boss fights (distance, states, hits) to BepInEx/fightrec, one file per fight").Value;
+            if (FightRecorder.Enabled)
+            {
+                gameObject.AddComponent<FightRecorder>();
+            }
             SkipLogos.Enabled = Config.Bind("Debug", "SkipLogos", false,
                 "Go straight to the title screen at game start, without the logo screens").Value;
             new HarmonyLib.Harmony(PluginGuid).PatchAll(typeof(Plugin).Assembly);
@@ -76,6 +103,12 @@ namespace NineSolsMemoryPractice
                 {
                     AutoTester.ProbeAt = new UnityEngine.Vector3(px, py, 0f);
                 }
+                BossProbe.Enabled = Config.Bind("Debug", "BossProbe", false, "Log player and boss animator clips and states at each test entry").Value;
+                FightTrace.Enabled = Config.Bind("Debug", "FightTrace", false,
+                    "With an AutoTestFilter, stay in the boss fight and log boss states, hits and parries").Value;
+                FightTrace.Seconds = Config.Bind("Debug", "FightSeconds", 60f, "How long FightTrace records (real seconds)").Value;
+                FightTrace.AutoParry = Config.Bind("Debug", "FightAutoParry", false,
+                    "During FightTrace, use the game's developer auto parry (every parriable hit is parried)").Value;
                 DoorProbe.Enabled = Config.Bind("Debug", "DoorProbe", false,
                     "During the auto test, log each scene's shut doors with their flag and the objects that refer to them").Value;
                 gameObject.AddComponent<AutoTester>();

@@ -1,0 +1,2160 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Events;
+using Random = UnityEngine.Random;
+
+namespace NineSolsMemoryPractice
+{
+    /// <summary>
+    /// Prototype: a Yi boss spawned in the Battle Memories hub, built from scratch on a YiPuppet. The game's own
+    /// damage parts are added to the puppet: damage dealers on the hit box objects the attack clips switch on (so
+    /// hits land on the clips' own frames), a parriable attack effect owned by this boss (so the player's parry
+    /// works as against a monster), and an effect receiver on the body for the player's sword.
+    /// </summary>
+    internal partial class HubYi : MonoBehaviour, IEffectOwner, IParriableOwner
+    {
+        internal static bool Enabled;
+        internal static KeyCode SpawnKey = KeyCode.F9;
+        internal static HubYi Current;
+        internal const string HubScene = "VR_Challenge_Hub";
+
+        private const float MaxHp = 1500f;
+        // Measured on the real player by MoveAnalyzer: run speed, and the charge timeline of a held attack
+        // (Attack1, glow from 0.5 s, fully charged from 1.5 s)
+        private const float RunSpeed = 145f;
+        private const float ChargeGlowAt = 0.5f;
+        private const float ChargedAt = 1.5f;
+        private const float ComboRange = 60f;
+        private const float DashAttackReach = 100f;
+        // The player's accurate parry window (PlayerParryState.spamDatas[0]) and how long a parry blocks
+        private const float AccurateWindow = 2f / 15f;
+        private const float ParryBlockTime = 0.35f;
+        private const float Gravity = 900f;
+        private const float MaxFall = 420f;
+        // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
+        private const float ParriedKnock = 200f;
+
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Space, Dead }
+
+        /// <summary>What an approach does when it reaches its goal.</summary>
+        private enum Then { Decide, Combo, DashAttack, Queue }
+
+        /// <summary>A recorded move: per frame the time, offset from the start (facing right) and state hash.</summary>
+        private class Curve
+        {
+            internal float[] T, X, Y;
+            internal int[] H;
+            internal float Length => T[T.Length - 1];
+        }
+
+        private static Dictionary<string, Curve> curves;
+        private static readonly int AirChargeHash = Animator.StringToHash("AirChargeAttack");
+        private static readonly int ParryAirHash = Animator.StringToHash("ParryAir");
+
+        private YiPuppet puppet;
+
+        /// <summary>The copied slide back sound, played by code on the player (PlayerParryState.playerSlideSFX).</summary>
+        private SoundPlayer slideSfx;
+
+        private EffectReceivedPlayerRouter hurtRouter;
+        private EffectReceivedPlayerRouter accurateRouter;
+        private EffectReceivedPlayerRouter lateRouter;
+
+        /// <summary>Plays a sound from the boss's own emitter.</summary>
+        private void PlaySfx(string name)
+        {
+            if (puppet.Emitter != null)
+            {
+                SingletonBehaviour<ApplicationCore>.Instance.soundManager.PlaySound(name, puppet.Emitter.gameObject);
+            }
+        }
+        private Animator chargeFx;
+        private readonly List<GameObject> parts = new List<GameObject>();
+        private ParriableAttackEffect parriable;
+        private Mode mode = Mode.Idle;
+        private float modeTime;
+        private float idleFor = 1f;
+        private readonly Queue<string> queue = new Queue<string>();
+        private string playing = "";
+        private float hp = MaxHp;
+        private UIBossHP hpUi;
+        private float shownHp = MaxHp;
+        private float hurtVel;
+        private float hurtVelY;
+        private string hurtAnim = "HurtNotMove";
+        private float hurtAnimAt;
+        private float groundY;
+        private float internalInjury;
+        private float approachGoal = ComboRange;
+        private Then approachThen;
+        private string move = "";
+        private Curve curve;
+        private float moveXScale = 1f;
+        private Vector3 moveOrigin;
+        private int moveIdx;
+        private int moveHash;
+        private float moveAfter = 0.3f;
+        private bool turnBack;
+        private float parryStart = -10f;
+        private bool counterNext;
+        private bool chargeAir;
+        private float chargeRelease;
+        private int chargeStage;
+        private PlayerStateType lastPlayerState;
+
+        public AllianceType allianceType => AllianceType.Enemy;
+        public ParriableAttackEffect GetParriable => parriable;
+        public MonsterBase BindMonster => null;
+
+        internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode == Mode.Air ? "Air:" + AirName : mode.ToString();
+        internal float Hp => hp;
+        internal bool IsDead => mode == Mode.Dead;
+        internal UIBossHP HpUi => hpUi;
+
+        /// <summary>Auto test: ends the fight at once.</summary>
+        internal void TestKill()
+        {
+            if (mode != Mode.Dead)
+            {
+                hp = 0f;
+                Die();
+            }
+        }
+
+        /// <summary>Spawns the boss at a world position, replacing the one already there.</summary>
+        internal static HubYi Spawn(Vector3 position)
+        {
+            if (Current != null)
+            {
+                Destroy(Current.gameObject);
+                Current = null;
+            }
+            var puppet = YiPuppet.Create(position);
+            if (puppet == null)
+            {
+                return null;
+            }
+            puppet.gameObject.name = "HubYi";
+            var boss = puppet.gameObject.AddComponent<HubYi>();
+            boss.Build(puppet);
+            Current = boss;
+            return boss;
+        }
+
+        private void Build(YiPuppet p)
+        {
+            puppet = p;
+            var rig = puppet.Animator.transform;
+            puppet.MoveScale = 0f;
+            slideSfx = rig.GetComponentsInChildren<SoundPlayer>(true).FirstOrDefault(sp => sp.SoundName == "Player_SFX_Slideback" && !sp.playOnEnable);
+            // Copies of the player's hit effect routers: the hurt blood and sound, and the parry sparks and sounds
+            hurtRouter = puppet.CopyRouter(Player.i.GetComponentsInChildren<EffectReceivedPlayerRouter>(true)
+                .FirstOrDefault(r => r.transform.parent != null && r.transform.parent.name == "DamageReceiver"));
+            if (hurtRouter != null)
+            {
+                // Keep the blood but not the player's own hurt voice: a table that only plays the empty sound
+                var silent = ScriptableObject.CreateInstance<SoundTable>();
+                silent.addtionSound = new[] { SingletonBehaviour<ApplicationCore>.Instance.soundManager.EmptySoundSO.SoundName };
+                silent.onlyAddtionSound = true;
+                hurtRouter.soundTable = silent;
+            }
+            var parryState = Player.i.FindState(PlayerStateType.Parry) as PlayerParryState;
+            if (parryState != null)
+            {
+                accurateRouter = puppet.CopyRouter(parryState.AccurateParryEffectPlayer);
+                lateRouter = puppet.CopyRouter(parryState.NonAccurateParryEffectPlayer);
+            }
+            Plugin.Log.LogInfo($"[HubYi] effect routers: hurt={hurtRouter != null} accurate={accurateRouter != null} late={lateRouter != null}");
+
+            var parryGo = new GameObject("YiParriable");
+            parryGo.SetActive(false);
+            parryGo.transform.SetParent(transform, false);
+            parriable = parryGo.AddComponent<ParriableAttackEffect>();
+            InitEvents(parriable);
+            AccessTools.Field(typeof(ParriableAttackEffect), "_parriableOwner").SetValue(parriable, this);
+            parryGo.SetActive(true);
+            parts.Add(parryGo);
+
+            AddDealer(rig, "HitBoxManager/AttackFront", 40f);
+            AddDealer(rig, "HitBoxManager/Third Attack", 55f);
+            AddDealer(rig, "HitBoxManager/ChargedAttackFront/Posture Decrease", 80f);
+            AddHurtbox(rig, "Health(Don'tKey)");
+            BuildPlayerFoo(rig, "Health(Don'tKey)");
+            BuildFoo(rig);
+            BuildSkills(rig);
+
+            var player = Player.i;
+            if (player != null && player.chargeAttackParticleAnim != null)
+            {
+                string path = RelPath(player.chargeAttackParticleAnim.transform, player.animator.transform);
+                chargeFx = path == null ? null : rig.Find(path)?.GetComponent<Animator>();
+                Plugin.Log.LogInfo($"[HubYi] charge effect animator {path ?? "(not under the sprite rig)"} found={chargeFx != null}");
+            }
+            var sprite = rig.Find("PlayerSprite");
+            // The body is one drawn sprite per frame: only its yellow robe is recoloured
+            if (sprite != null && sprite.GetComponent<SpriteRenderer>() != null)
+            {
+                // The copy shares the player's material instance, which the player's hurt flash tints: give the
+                // boss its own
+                var sr = sprite.GetComponent<SpriteRenderer>();
+                if (sr.sharedMaterial != null)
+                {
+                    sr.material = new Material(sr.sharedMaterial) { name = sr.sharedMaterial.name + " (Yi)" };
+                }
+                sprite.gameObject.AddComponent<YiRecolor>();
+            }
+            groundY = transform.position.y;
+            ShowHpBar();
+            Plugin.Log.LogInfo($"[HubYi] spawned at {transform.position} hp={hp}");
+            ToIdle(1.0f);
+        }
+
+        /// <summary>
+        /// A damage dealer that follows a hit box object of the rig: the attack clips switch that object on and
+        /// off, so the dealer is live exactly on the clip's hit frames. Its collider copies the hit box's shape.
+        /// </summary>
+        private GameObject AddDealer(Transform rig, string path, float damage)
+        {
+            var node = rig.Find(path);
+            if (node == null)
+            {
+                Plugin.Log.LogWarning($"[HubYi] no hit box {path}");
+                return null;
+            }
+            var go = new GameObject("YiDamage");
+            go.SetActive(false);
+            go.layer = LayerMask.NameToLayer("EffectDealer");
+            go.transform.SetParent(node, false);
+            var col = CopyShape(node.GetComponent<Collider2D>(), go);
+            TrackShape(node.GetComponent<Collider2D>(), col);
+            MakeDealer(go, col, damage, true);
+            go.SetActive(true);
+            parts.Add(go);
+            Plugin.Log.LogInfo($"[HubYi] dealer on {path}: {Shape(col)} dmg={damage}");
+            return go;
+        }
+
+        /// <summary>
+        /// Makes an inactive object an enemy attack on the player: a damage dealer, parriable through the boss or
+        /// not parriable at all (no parry binding, as DamageReceiver.IsHitDamageNotParried reads it).
+        /// </summary>
+        private void MakeDealer(GameObject go, Collider2D col, float damage, bool canParry)
+        {
+            AddBody(go);
+            var ed = go.AddComponent<EffectDealer>();
+            ed.type = EffectType.EnemyAttack;
+            ed.groupTag = "";
+            var dd = go.AddComponent<DamageDealer>();
+            dd.damageAmount = damage;
+            dd.type = DamageType.MonsterAttack;
+            dd.parriable = canParry;
+            dd.bindingParry = canParry ? parriable : null;
+            dd.effectDealer = ed;
+            var td = go.AddComponent<TriggerDetector>();
+            InitEvents(ed);
+            InitEvents(dd);
+            InitEvents(td);
+            AccessTools.Field(typeof(EffectDealer), "_myCollider").SetValue(ed, col);
+            // ICustomEffectDealer is internal to the game: build the array from the field's own type
+            var customField = AccessTools.Field(typeof(EffectDealer), "customDealers");
+            var custom = Array.CreateInstance(customField.FieldType.GetElementType(), 1);
+            custom.SetValue(dd, 0);
+            customField.SetValue(ed, custom);
+            AccessTools.Field(typeof(EffectDealer), "valueProvider").SetValue(ed, dd);
+            AccessTools.Field(typeof(EffectDealer), "fxTimingOverrider").SetValue(ed, dd);
+            if (canParry)
+            {
+                AccessTools.Field(typeof(DamageDealer), "_parriableOwner").SetValue(dd, this);
+            }
+            AccessTools.Field(typeof(TriggerDetector), "myCollider").SetValue(td, col);
+            AccessTools.Field(typeof(AbstractEmitter), "effectDealers").SetValue(td, new[] { ed });
+        }
+
+        private Collider2D hurtCol;
+
+        /// <summary>The body's receiver for the player's sword (posture decrease effects).</summary>
+        private void AddHurtbox(Transform rig, string path)
+        {
+            var node = rig.Find(path);
+            if (node == null)
+            {
+                Plugin.Log.LogWarning($"[HubYi] no body collider {path}");
+                return;
+            }
+            var go = new GameObject("YiHurtbox");
+            go.SetActive(false);
+            go.layer = LayerMask.NameToLayer("EffectReceiver");
+            go.transform.SetParent(node, false);
+            var col = CopyShape(node.GetComponent<Collider2D>(), go);
+            TrackShape(node.GetComponent<Collider2D>(), col);
+            AddBody(go);
+            var er = go.AddComponent<EffectReceiver>();
+            er.effectType = EffectType.PostureDecreaseEffect;
+            er.groupTag = "";
+            er.facingRule = FacingDetectionRule.IgnoreFacing;
+            er.Owner = this;
+            InitEvents(er);
+            AccessTools.Field(typeof(EffectReceiver), "myCollider2D").SetValue(er, col);
+            er.OnHitEnterEvent.AddListener(OnSwordHit);
+            hurtCol = col;
+            go.SetActive(true);
+            parts.Add(go);
+            Plugin.Log.LogInfo($"[HubYi] hurtbox on {path}: {Shape(col)}");
+        }
+
+        private static Collider2D CopyShape(Collider2D src, GameObject go)
+        {
+            if (src is PolygonCollider2D poly)
+            {
+                var c = go.AddComponent<PolygonCollider2D>();
+                c.offset = poly.offset;
+                c.pathCount = poly.pathCount;
+                for (int i = 0; i < poly.pathCount; i++)
+                {
+                    c.SetPath(i, poly.GetPath(i));
+                }
+                c.isTrigger = true;
+                return c;
+            }
+            if (src is CircleCollider2D circle)
+            {
+                var cc = go.AddComponent<CircleCollider2D>();
+                cc.radius = circle.radius;
+                cc.offset = circle.offset;
+                cc.isTrigger = true;
+                return cc;
+            }
+            var box = go.AddComponent<BoxCollider2D>();
+            if (src is BoxCollider2D b)
+            {
+                box.size = b.size;
+                box.offset = b.offset;
+            }
+            else
+            {
+                box.size = new Vector2(30f, 60f);
+                box.offset = new Vector2(0f, 30f);
+            }
+            box.isTrigger = true;
+            return box;
+        }
+
+        /// <summary>The rig's hit boxes whose shape the boss's copies follow.</summary>
+        private readonly List<KeyValuePair<Collider2D, Collider2D>> shapes = new List<KeyValuePair<Collider2D, Collider2D>>();
+
+        private void TrackShape(Collider2D src, Collider2D copy)
+        {
+            if (src != null && copy != null)
+            {
+                shapes.Add(new KeyValuePair<Collider2D, Collider2D>(src, copy));
+            }
+        }
+
+        /// <summary>
+        /// The clips animate the hit boxes' shape (the palm's box moves out from the body as it widens), and the
+        /// copies were cut from the shape at build time: they follow the original every frame.
+        /// </summary>
+        private void SyncShapes()
+        {
+            foreach (var kv in shapes)
+            {
+                var src = kv.Key;
+                var copy = kv.Value;
+                if (src == null || copy == null)
+                {
+                    continue;
+                }
+                if (src is BoxCollider2D sb && copy is BoxCollider2D cb)
+                {
+                    if (cb.size != sb.size)
+                    {
+                        cb.size = sb.size;
+                    }
+                    if (cb.offset != sb.offset)
+                    {
+                        cb.offset = sb.offset;
+                    }
+                }
+                else if (src is CircleCollider2D sc && copy is CircleCollider2D cc)
+                {
+                    if (cc.radius != sc.radius)
+                    {
+                        cc.radius = sc.radius;
+                    }
+                    if (cc.offset != sc.offset)
+                    {
+                        cc.offset = sc.offset;
+                    }
+                }
+                else if (copy.offset != src.offset)
+                {
+                    copy.offset = src.offset;
+                }
+            }
+        }
+
+        private static void AddBody(GameObject go)
+        {
+            var rb = go.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.useFullKinematicContacts = true;
+            rb.simulated = true;
+        }
+
+        /// <summary>Components made by AddComponent can have null UnityEvent fields; the game expects them set.</summary>
+        private static void InitEvents(Component c)
+        {
+            for (var t = c.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+            {
+                foreach (var f in t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (typeof(UnityEventBase).IsAssignableFrom(f.FieldType) && !f.IsInitOnly && f.GetValue(c) == null && !f.FieldType.IsAbstract)
+                    {
+                        f.SetValue(c, Activator.CreateInstance(f.FieldType));
+                    }
+                }
+            }
+        }
+
+        private void OnSwordHit(EffectHitData data)
+        {
+            TakeHit(data, false);
+        }
+
+        /// <summary>A hit from the player; an unblockable one (a talisman explosion) goes past parries.</summary>
+        private void TakeHit(EffectHitData data, bool unblockable)
+        {
+            if (mode == Mode.Dead || data == null || data.dealer == null)
+            {
+                return;
+            }
+            // PlayerRollState turns the receivers off for the whole roll and 0.05 s after it
+            if (Time.time < dodgeUntil)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} DODGED {data.dealer.name} in {ModeName}");
+                return;
+            }
+            float dmg = data.dealer.FinalValue;
+            if (!unblockable && InCounterWindow)
+            {
+                Countered(data);
+                return;
+            }
+            if (!unblockable && IsBlocking)
+            {
+                Deflect(dmg, data);
+                return;
+            }
+            hp = Mathf.Max(0f, hp - dmg);
+            CountHit();
+            // A real hit loses the internal injury for good, as PlayerHealth.ReceiveDamage does
+            internalInjury = 0f;
+            if (hpUi != null)
+            {
+                hpUi.animator.Play("Hurt", 0, 0f);
+            }
+            PlayRouter(hurtRouter, data);
+            HitSound(data.dealer);
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} in {ModeName}");
+            if (hp <= 0f)
+            {
+                Die();
+                return;
+            }
+            Hurt(data.dealer);
+        }
+
+        /// <summary>
+        /// As Player.OnTakeDamage and PlayerHurtState: any hit interrupts, knocks back (120, or 200 for heavy
+        /// attacks) and plays the hurt clip that fits the knock back speed; the speed then slides down with the
+        /// player's ground friction, and the hurt ends when its clip is done and the slide has nearly stopped.
+        /// </summary>
+        private void Hurt(EffectDealer dealer)
+        {
+            float knock = (dealer.type & EffectType.HeavyAttack) != 0 ? 200f : 120f;
+            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
+            string anim = knock >= stat.playerKnockBackLarge ? "HurtLargeBackflip" : knock >= stat.playerKnockBackMedium ? "HurtOnGroundKnockBack" : "HurtNotMove";
+            // Hit in the air: the in-air hurt clip while falling, then the landing
+            counterNext = false;
+            EndPattern("hit");
+            // Player.OnTakeDamage: a hit in the air lifts at least 100, so the in-air hurt clip pops up first
+            KnockBack(knock, Airborne ? 100f : 0f, Airborne ? "HurtInAirKnockBack" : anim);
+        }
+
+        private bool Airborne => transform.position.y > groundY + 1f;
+
+        /// <summary>Stops what the boss is doing and slides it away from the player with a clip.</summary>
+        private void KnockBack(float knock, float up, string anim)
+        {
+            var player = Player.i;
+            float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
+            if (mode == Mode.Foo)
+            {
+                LeaveFoo();
+            }
+            hurtVel = dir * knock;
+            hurtVelY = up;
+            segment = null;
+            airAction = null;
+            moveHash = 0;
+            queue.Clear();
+            delayFollow = false;
+            ChargeFx(false, false);
+            ClearAttack();
+            hurtAnim = anim;
+            SetMode(Mode.Hurt);
+            hurtAnimAt = 0f;
+            puppet.MoveScale = 1f;
+            puppet.Play(hurtAnim);
+        }
+
+        /// <summary>
+        /// The clip has run to its end, or the controller has already moved on from it (some clips, like the
+        /// landing, go on to Idle by themselves). Checked from a few frames after the clip was played.
+        /// </summary>
+        private bool ClipOver(string state)
+        {
+            if (modeTime - hurtAnimAt < 0.1f)
+            {
+                return false;
+            }
+            var info = puppet.Animator.GetCurrentAnimatorStateInfo(0);
+            return !info.IsName(state) || info.normalizedTime >= 1f;
+        }
+
+        /// <summary>Within a parry's blocking time, on the ground or in the air.</summary>
+        private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || (mode == Mode.Counter && counterPhase == CounterPhase.Parry) || ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash));
+
+        /// <summary>
+        /// The player's sword meets the boss's parry, as PlayerParryState.Parried: within the accurate window
+        /// nothing is lost, otherwise the damage times the chip ratio is taken as internal injury. On the ground
+        /// the boss slides back with a deflect clip; an accurate parry is followed by a counter.
+        /// </summary>
+        private void Deflect(float dmg, EffectHitData data)
+        {
+            bool accurate = parryRoll ?? Time.time - parryStart <= AccurateWindow;
+            // The parry spark and sound, from the boss's copies of the player's parry effect players
+            PlayRouter(accurate ? accurateRouter : lateRouter, data);
+            if (!accurate)
+            {
+                float chip = dmg * ChipRatio();
+                float lost = Mathf.Min(chip, hp - 1f);
+                hp -= lost;
+                internalInjury += lost;
+            }
+            GainChi();
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
+            if (mode == Mode.Move || mode == Mode.Air)
+            {
+                return;
+            }
+            PlanCounter(accurate);
+            KnockBack(120f, 0f, "ParryDeflect_" + Random.Range(0, 3));
+            // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
+            if (!Airborne)
+            {
+                slideSfx?.Play();
+            }
+        }
+
+        /// <summary>
+        /// The struck sound of a humanoid enemy: SoundTable.FindSound joins the receiver's tag, the table's tag and
+        /// the sword's tag (NormalHit, FullHit, ...), as for the soldiers.
+        /// </summary>
+        private void HitSound(EffectDealer dealer)
+        {
+            string kind = dealer.SoundMaterialTag != null && !string.IsNullOrEmpty(dealer.SoundMaterialTag.SoundTagName) ? dealer.SoundMaterialTag.SoundTagName : "NormalHit";
+            if (puppet.Emitter == null)
+            {
+                return;
+            }
+            var sm = SingletonBehaviour<ApplicationCore>.Instance.soundManager;
+            if (sm.PlaySound("Enemy_SFX_Soldier_Hurt_" + kind, puppet.Emitter.gameObject) == 0)
+            {
+                sm.PlaySound("Enemy_SFX_Soldier_Hurt_NormalHit", puppet.Emitter.gameObject);
+            }
+        }
+
+        /// <summary>Plays one of the player's hit effect routers for a hit on the boss.</summary>
+        private static void PlayRouter(EffectReceivedPlayerRouter router, EffectHitData data)
+        {
+            if (router == null)
+            {
+                return;
+            }
+            if (!router.isActiveAndEnabled)
+            {
+                Plugin.Log.LogWarning($"[HubYi] effect router {router.name} is off");
+                return;
+            }
+            router.ReceivingEffect(data);
+        }
+
+        private static float ChipRatio()
+        {
+            var parry = Player.i != null ? Player.i.FindState(PlayerStateType.Parry) as PlayerParryState : null;
+            return parry != null && parry.ChipDamageRatio != null ? parry.ChipDamageRatio.Value : 0.5f;
+        }
+
+        /// <summary>Hit boxes and slash effects of an interrupted attack go off, as Player.ClearAttackFxs does.</summary>
+        private void ClearAttack()
+        {
+            var rig = puppet.Animator.transform;
+            foreach (var path in new[] { "HitBoxManager/AttackFront", "HitBoxManager/[Warning]AttackFront", "HitBoxManager/Third Attack", "HitBoxManager/ChargedAttackFront", "HitBoxManager/JumpSpinKick" })
+            {
+                var t = rig.Find(path);
+                if (t != null)
+                {
+                    t.gameObject.SetActive(false);
+                }
+            }
+            var fx = rig.Find("Effect_Attack");
+            if (fx != null)
+            {
+                foreach (var f in fx.GetComponentsInChildren<FxPlayer>(true))
+                {
+                    f.ReturnAllEffect();
+                }
+            }
+        }
+
+        /// <summary>
+        /// An accurate parry by the player knocks the attacking boss away as a blocked player attack is
+        /// (PushAwayEffect: knock back 200, not for a charged attack).
+        /// </summary>
+        public void ParriedByPlayer(ParryResultData parryResult)
+        {
+            bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
+            if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp && mode != Mode.Foo))
+            {
+                return;
+            }
+            bool air = Airborne;
+            KnockBack(ParriedKnock, air ? ParriedKnock * 0.3f : 0f, air ? "ParriedKnockbackInAir" : "ParriedKnockback");
+            if (InPattern)
+            {
+                // A rhythm pattern goes on: its next beat closes the knock back as soon as the boss can move
+                beatHitAt = -1f;
+            }
+        }
+
+        private void Die()
+        {
+            if (mode == Mode.Foo)
+            {
+                LeaveFoo();
+            }
+            // A talisman still out goes with the boss
+            RemoveTalisman(true);
+            SetMode(Mode.Dead);
+            ExpirePlayerFoo();
+            queue.Clear();
+            ChargeFx(false, false);
+            ClearAttack();
+            puppet.MoveScale = 1f;
+            transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
+            puppet.Play("Die");
+            foreach (var go in parts)
+            {
+                if (go != null)
+                {
+                    go.SetActive(false);
+                }
+            }
+            if (hpUi != null)
+            {
+                hpUi.PlayHideHPAnimation();
+                StartCoroutine(ReturnHpBar(hpUi, 1.5f));
+                hpUi = null;
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} defeated");
+        }
+
+        private void SetMode(Mode m)
+        {
+            if (m != mode)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {ModeName} -> {(m == Mode.Attack ? "Attack" : m.ToString())}");
+            }
+            if (mode == Mode.Foo && m != Mode.Foo)
+            {
+                // However the talisman is left, it is let go of (LeaveFoo does nothing the second time)
+                LeaveFoo();
+            }
+            // A move of the boss's own choosing (a parry, a jump away, ...) breaks a rhythm pattern
+            if (InPattern && !patternLaunching && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
+            {
+                EndPattern($"left for {m}");
+            }
+            mode = m;
+            modeTime = 0f;
+            // Running carries over only between the approach and the spacing; a jump took its speed already
+            if (m != Mode.Approach && m != Mode.Space)
+            {
+                StopRun();
+            }
+        }
+
+        private void ToIdle(float wait, string anim = "Idle")
+        {
+            SetMode(Mode.Idle);
+            idleFor = wait;
+            puppet.MoveScale = anim == "Idle" ? 0f : 1f;
+            puppet.Play(anim);
+        }
+
+        private void Face(float dx)
+        {
+            if (Mathf.Abs(dx) > 1f)
+            {
+                puppet.Facing = dx > 0f ? 1 : -1;
+            }
+        }
+
+        /// <summary>Picks the next action from the distance to the player.</summary>
+        private void Decide(float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            float r = Random.value;
+            Face(dx);
+            var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
+            if (IsOpen(ps) && Pursue(dx, ps.ToString()))
+            {
+                return;
+            }
+            // Never starts a move into an attack it has already seen: answers it instead
+            if (UnderAttack(ps, dist))
+            {
+                Answer(ReadOf(Player.i, ps, ps), dx);
+                if (mode != Mode.Idle)
+                {
+                    return;
+                }
+            }
+            // A charge glowing: kept out of its reach, or broken from close by; just outside it, waited out
+            if (Player.i != null && ChargeShows(Player.i))
+            {
+                if (dist < ChargeReach)
+                {
+                    Answer(Read.ChargeHold, dx);
+                    if (mode != Mode.Idle)
+                    {
+                        return;
+                    }
+                }
+                else if (dist < ChargeReach + 120f)
+                {
+                    ToIdle(0.2f);
+                    return;
+                }
+            }
+            // Pinned against a wall: get out over the player
+            if (dist < 100f && WallWithin(dx > 0f ? -1 : 1, 80f) && Random.value < 0.5f)
+            {
+                Escape(dx, "the wall");
+                return;
+            }
+            if (CanHeal && dist > 180f && Random.value < 0.5f)
+            {
+                StartHeal();
+                return;
+            }
+            // Low on health with a potion: make room to drink it
+            if (CanHeal && dist < 180f && Random.value < 0.35f * Caution)
+            {
+                Escape(dx, "to heal");
+                return;
+            }
+            if (TryStartPattern(dx))
+            {
+                return;
+            }
+            if (dist > 40f && dist < 100f && Random.value < 0.08f)
+            {
+                StartCounter();
+                return;
+            }
+            if (CanFoo && dist > 30f && dist < 80f && Random.value < 0.25f)
+            {
+                StartFoo(false, PickFooLevel());
+                return;
+            }
+            if (dist > 220f)
+            {
+                // Far: back into the spacing band
+                if (r < 0.5f)
+                {
+                    StartApproach(Random.Range(SpaceNear + 10f, SpaceFar - 10f), Then.Decide);
+                }
+                else if (r < 0.7f)
+                {
+                    StartAir(JumpForwardPlan(dist));
+                }
+                else if (r < 0.85f)
+                {
+                    StartMove("Dash", 1f, 0.1f);
+                }
+                else
+                {
+                    StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex, After = 0.2f });
+                }
+            }
+            else if (dist > ComboRange + 20f)
+            {
+                // The spacing band and around it: mostly wait in it, sometimes step in at once; healthy, it waits
+                // less and steps in more
+                float wait = Mathf.Lerp(0.3f, 0.55f, Caution);
+                if (r < wait)
+                {
+                    StartSpace(dx, "mid range");
+                    return;
+                }
+                r = 0.55f + (r - wait) / (1f - wait) * 0.45f;
+                if (r < 0.7f)
+                {
+                    StepIn(dx);
+                }
+                else if (r < 0.8f)
+                {
+                    StartAir(dist > 100f && dist < 170f ? KickPlan(dist) : JumpAttackPlan(dist));
+                }
+                else if (r < 0.9f)
+                {
+                    StartCharge(Random.value < 0.4f);
+                }
+                else
+                {
+                    // The air combo carried at the player, as the player's forward jump slashes reach 126 to 234
+                    StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
+                }
+            }
+            else if (r < 0.45f)
+            {
+                Combo(Random.value);
+            }
+            else if (r < 0.6f)
+            {
+                // Too close: back out to the band, or, healthy, mostly keep pressing
+                if (Random.value < Mathf.Lerp(0.3f, 1f, Caution))
+                {
+                    StartSpace(dx, "too close");
+                }
+                else
+                {
+                    Combo(Random.value);
+                }
+            }
+            else if (r < 0.7f)
+            {
+                // Jump over the player
+                StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = Random.value < 0.5f ? 0.35f : -1f, FaceBack = true });
+            }
+            else if (r < 0.8f)
+            {
+                Combo(Random.value);
+            }
+            else if (r < 0.9f)
+            {
+                StartCharge(Random.value < 0.3f);
+            }
+            else
+            {
+                Combo(Random.value);
+            }
+        }
+
+        /// <summary>Test hook: starts one action by name, facing the player.</summary>
+        internal void Demo(string what)
+        {
+            var p = Player.i;
+            float dx = p != null ? p.transform.position.x - transform.position.x : puppet.Facing;
+            Face(dx);
+            switch (what)
+            {
+                case "Run":
+                    StartApproach(ComboRange, Then.Decide);
+                    break;
+                case "Charge":
+                    StartCharge(false);
+                    break;
+                case "AirCharge":
+                    StartCharge(true);
+                    break;
+                case "Parry":
+                    SetMode(Mode.Parry);
+                    puppet.MoveScale = 0f;
+                    puppet.Play("Parry_1");
+                    parryStart = Time.time;
+                    parryRoll = null;
+                    break;
+                case "Combo":
+                    Combo(0.9f);
+                    break;
+                case "Foo":
+                    chi = ChiMax;
+                    StartFoo(false, 3);
+                    break;
+                case "Kick":
+                    StartAir(KickPlan(Mathf.Abs(dx)));
+                    break;
+                case "Counter":
+                    StartCounter();
+                    break;
+                case "Heal":
+                    hp = Mathf.Min(hp, MaxHp * 0.4f);
+                    StartHeal();
+                    break;
+                case "AirFoo":
+                    chi = ChiMax;
+                    StartAir(new AirPlan { Name = "AirFoo", Steer = Steer.Toward, Act = AirAct.Foo, ActAt = 0.3f });
+                    break;
+                // The recorded input scripts of MoveAnalyzer, to compare the jump model with the real player
+                case "V:JumpTap":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0f });
+                    break;
+                case "V:JumpHold":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0.6f });
+                    break;
+                case "V:JumpForward":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.Forward, Hold = 0.6f, MoveFor = 1.2f });
+                    break;
+                case "V:DoubleJump":
+                    StartAir(new AirPlan { Name = what, Steer = Steer.None, Hold = 0.3f, AirJumpAt = 0.45f, AirJumpHold = 0.45f });
+                    break;
+                case "JumpForward":
+                    StartAir(JumpForwardPlan(Mathf.Abs(dx)));
+                    break;
+                case "JumpAttack":
+                    StartAir(JumpAttackPlan(Mathf.Abs(dx)));
+                    break;
+                case "JumpOver":
+                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true });
+                    break;
+                case "JumpBack":
+                    StartAir(new AirPlan { Name = "JumpBack", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true });
+                    break;
+                case "AirAttacks":
+                    StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f });
+                    break;
+                case "AirDash":
+                    StartAir(new AirPlan { Name = "AirDash", Steer = Steer.Toward, Act = AirAct.Dash, ActAt = ActAtApex });
+                    break;
+                case "AirParry":
+                    StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = 0.3f });
+                    break;
+                default:
+                    StartMove(what, 1f, 0.3f);
+                    break;
+            }
+        }
+
+        /// <summary>A jump at the player, with the air jump when it is far.</summary>
+        private static AirPlan JumpForwardPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpForward", Steer = Steer.Toward, AirJumpAt = dist > 230f ? 0.4f : -1f, After = 0.2f };
+        }
+
+        /// <summary>A jump at the player that kicks down once over it.</summary>
+        private static AirPlan KickPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpKick", Steer = Steer.Toward, Act = AirAct.Kick, ActAt = ActInRange, ActRange = 18f, AirJumpAt = dist > 170f ? 0.4f : -1f, After = 0.3f };
+        }
+
+        /// <summary>A jump at the player that slashes twice once close.</summary>
+        private static AirPlan JumpAttackPlan(float dist)
+        {
+            return new AirPlan { Name = "JumpAttack", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = ActInRange, ActRange = 70f, AirJumpAt = dist > 190f ? 0.4f : -1f, After = 0.5f };
+        }
+
+        private void Combo(float r)
+        {
+            int hits = r < 0.2f ? 1 : r < 0.5f ? 2 : 3;
+            queue.Clear();
+            foreach (var s in new[] { "Attack1", "Attack2", "Attack3" }.Take(hits))
+            {
+                queue.Enqueue(s);
+            }
+            NextAttack();
+        }
+
+        private void DashAttack(float dist)
+        {
+            if (dist < DashAttackMin)
+            {
+                // Too short for the roll's own length: the combo runs in instead
+                Combo(Random.value);
+                return;
+            }
+            StartMove("DashAttack", Mathf.Clamp((dist - SwingStand) / DashAttackDistance, MoveScaleMin, MoveScaleMax), 0.5f);
+            // The dash attack is Attack1 out of a roll, so the combo can go on
+            float r = Random.value;
+            if (r < 0.5f)
+            {
+                queue.Enqueue("Attack2");
+                if (r < 0.25f)
+                {
+                    queue.Enqueue("Attack3");
+                }
+            }
+        }
+
+        private void StartApproach(float goal, Then then)
+        {
+            approachGoal = goal;
+            approachThen = then;
+            SetMode(Mode.Approach);
+            if (!Running)
+            {
+                runClip = "";
+            }
+        }
+
+        /// <summary>
+        /// A held attack as the real player does it: Attack1 swings, then the charge glows from 0.5 s and is
+        /// full from 1.5 s; the release is the charged attack, on the ground or after a jump.
+        /// </summary>
+        private void StartCharge(bool air)
+        {
+            SetMode(Mode.ChargeUp);
+            chargeAir = air;
+            chargeStage = 0;
+            chargeRelease = ChargedAt + Random.Range(0.1f, 0.4f);
+            queue.Clear();
+            playing = "Attack1";
+            puppet.MoveScale = 0.55f;
+            SetAttackDir();
+            puppet.Play(playing);
+        }
+
+        private void SetAttackDir()
+        {
+            foreach (var dd in GetComponentsInChildren<DamageDealer>(true))
+            {
+                dd.GlobalAttackDir = puppet.Facing;
+            }
+        }
+
+        /// <summary>
+        /// Plays a move recorded from the real player: position and animator states follow the recording,
+        /// mirrored to the boss's facing, its distance scaled by xScale. Hit boxes come from the clips.
+        /// </summary>
+        private void StartMove(string name, float xScale, float after, bool faceBack = false)
+        {
+            var c = GetCurve(name);
+            if (c == null)
+            {
+                ToIdle(0.5f);
+                return;
+            }
+            curve = c;
+            move = name;
+            moveXScale = xScale;
+            moveAfter = after;
+            turnBack = faceBack;
+            moveOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
+            rollThenAttack = false;
+            moveIdx = 0;
+            moveHash = 0;
+            queue.Clear();
+            puppet.MoveScale = 0f;
+            SetAttackDir();
+            SetMode(Mode.Move);
+            StepMove();
+        }
+
+        private void StepMove()
+        {
+            float t = modeTime;
+            var c = curve;
+            while (moveIdx + 1 < c.T.Length && c.T[moveIdx + 1] <= t)
+            {
+                moveIdx++;
+            }
+            int i = moveIdx;
+            float x = c.X[i], y = c.Y[i];
+            if (i + 1 < c.T.Length)
+            {
+                float f = Mathf.Clamp01((t - c.T[i]) / Mathf.Max(0.001f, c.T[i + 1] - c.T[i]));
+                x = Mathf.Lerp(x, c.X[i + 1], f);
+                y = Mathf.Lerp(y, c.Y[i + 1], f);
+            }
+            transform.position = new Vector3(moveOrigin.x + puppet.Facing * moveXScale * x, moveOrigin.y + y, moveOrigin.z);
+            if (c.H[i] != moveHash)
+            {
+                moveHash = c.H[i];
+                puppet.Animator.Play(moveHash, 0, 0f);
+                if (moveHash == AirChargeHash)
+                {
+                    ChargeFx(false, false);
+                }
+                else if (moveHash == ParryAirHash)
+                {
+                    parryStart = Time.time;
+                    parryRoll = null;
+                }
+            }
+            // Through the player: the roll's recovery is cut by an attack on its back, as the player cancels one
+            if (rollThenAttack && t >= RollCutAt)
+            {
+                rollThenAttack = false;
+                var pl = Player.i;
+                if (pl != null)
+                {
+                    float ddx = pl.transform.position.x - transform.position.x;
+                    if (Mathf.Sign(ddx) == puppet.Facing && Mathf.Abs(ddx) < ComboRange + 15f)
+                    {
+                        // The roll ended short of the player: the attack goes forward
+                        Think($"attack ahead out of the roll at {Mathf.Abs(ddx):F0}");
+                        Combo(0.3f + Random.value * 0.7f);
+                        if (mode != Mode.Move)
+                        {
+                            return;
+                        }
+                    }
+                    else if (Mathf.Sign(ddx) != puppet.Facing)
+                    {
+                        Think($"attack from behind at {Mathf.Abs(ddx):F0}");
+                        Face(ddx);
+                        if (Mathf.Abs(ddx) < ComboRange + 15f)
+                        {
+                            Combo(0.3f + Random.value * 0.7f);
+                        }
+                        else
+                        {
+                            Pursue(ddx, "from behind");
+                        }
+                        if (mode != Mode.Move)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+            if (t >= c.Length)
+            {
+                transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
+                var p = Player.i;
+                if (turnBack && p != null)
+                {
+                    Face(p.transform.position.x - transform.position.x);
+                }
+                if (queue.Count > 0)
+                {
+                    NextAttack();
+                }
+                else
+                {
+                    ToIdle(moveAfter);
+                }
+            }
+        }
+
+        private static Curve GetCurve(string name)
+        {
+            if (curves == null)
+            {
+                curves = new Dictionary<string, Curve>();
+                foreach (var kv in YiMoveData.Moves)
+                {
+                    var frames = kv.Value.Split(';');
+                    var c = new Curve { T = new float[frames.Length], X = new float[frames.Length], Y = new float[frames.Length], H = new int[frames.Length] };
+                    for (int i = 0; i < frames.Length; i++)
+                    {
+                        var f = frames[i].Split(':');
+                        c.T[i] = float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture);
+                        c.X[i] = float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture);
+                        c.Y[i] = float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture);
+                        c.H[i] = int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    curves[kv.Key] = c;
+                }
+                foreach (var kv in YiMoveData.Segments)
+                {
+                    var frames = kv.Value.Split(';');
+                    var c = new Curve { T = new float[frames.Length], X = new float[frames.Length], Y = new float[frames.Length], H = new int[frames.Length] };
+                    for (int i = 0; i < frames.Length; i++)
+                    {
+                        var f = frames[i].Split(':');
+                        c.T[i] = float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture);
+                        c.X[i] = float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture);
+                        c.Y[i] = float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture);
+                        c.H[i] = int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    curves["Seg:" + kv.Key] = c;
+                }
+            }
+            if (!curves.TryGetValue(name, out var curve))
+            {
+                Plugin.Log.LogWarning($"[HubYi] no recorded move {name}");
+                return null;
+            }
+            return curve;
+        }
+
+        private void NextAttack()
+        {
+            if (queue.Count == 0)
+            {
+                closeIns = 0;
+                ToIdle(Rhythm());
+                return;
+            }
+            // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in
+            if (queue.Peek() != "AttackCharged" && CloseIn())
+            {
+                return;
+            }
+            closeIns = 0;
+            playing = queue.Dequeue();
+            SetMode(Mode.Attack);
+            // As PlayerAttackState scales the clips' root motion: standing attacks 0.55, charged attack 1
+            puppet.MoveScale = playing == "AttackCharged" ? 1f : 0.55f;
+            SetAttackDir();
+            puppet.Play(playing);
+        }
+
+        private void ChargeFx(bool charging, bool charged)
+        {
+            if (chargeFx == null)
+            {
+                return;
+            }
+            chargeFx.speed = 1f;
+            chargeFx.SetBool("Charging", charging);
+            chargeFx.SetBool("Charged", charged);
+            chargeFx.SetBool("Released", !charging && !charged);
+        }
+
+        private void Update()
+        {
+            var player = Player.i;
+            if (player == null || puppet == null || mode == Mode.Dead)
+            {
+                return;
+            }
+            modeTime += Time.deltaTime;
+            if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
+            {
+                dodgeUntil = Time.time + 0.05f;
+            }
+            // PlayerRollState switches the receivers off for the roll: nothing lands, a talisman neither
+            bool open = Time.time >= dodgeUntil;
+            if (hurtCol != null && hurtCol.enabled != open)
+            {
+                hurtCol.enabled = open;
+                if (playerFooBody != null)
+                {
+                    playerFooBody.enabled = open;
+                }
+            }
+            float dx = player.transform.position.x - transform.position.x;
+            Sense(player, dx);
+            if (mode == Mode.Dead)
+            {
+                return;
+            }
+            switch (mode)
+            {
+                case Mode.Idle:
+                    {
+                        var info = puppet.Animator.GetCurrentAnimatorStateInfo(0);
+                        if (!info.IsName("Idle") && info.normalizedTime >= 1f)
+                        {
+                            puppet.MoveScale = 0f;
+                            puppet.Play("Idle");
+                        }
+                        Face(dx);
+                        if (InPattern)
+                        {
+                            PatternTick(dx);
+                        }
+                        else if (modeTime >= idleFor)
+                        {
+                            Decide(dx);
+                        }
+                    }
+                    break;
+                case Mode.Approach:
+                    {
+                        float dist = Mathf.Abs(dx);
+                        if (dist <= approachGoal)
+                        {
+                            Face(dx);
+                            if (approachThen == Then.DashAttack)
+                            {
+                                DashAttack(dist);
+                            }
+                            else if (approachThen == Then.Queue)
+                            {
+                                // Run in for the swings waiting in the queue
+                                NextAttack();
+                            }
+                            else if (approachThen == Then.Combo)
+                            {
+                                Combo(Random.value);
+                            }
+                            else
+                            {
+                                Decide(dx);
+                            }
+                            break;
+                        }
+                        if (modeTime > 3f)
+                        {
+                            // Let go and slide to a stop in the spacing; swings waiting for the run are dropped
+                            queue.Clear();
+                            StartSpace(dx, "after a long run");
+                            break;
+                        }
+                        RunTick(dx > 0f ? 1 : -1, Time.deltaTime);
+                    }
+                    break;
+                case Mode.ChargeUp:
+                    if (chargeStage == 0 && (puppet.StateDone("Attack1") || modeTime > 0.6f))
+                    {
+                        chargeStage = 1;
+                        puppet.MoveScale = 0f;
+                        puppet.Play("Idle");
+                    }
+                    if (chargeStage >= 1)
+                    {
+                        Face(dx);
+                    }
+                    if (chargeStage == 1 && modeTime >= ChargeGlowAt)
+                    {
+                        chargeStage = 2;
+                        ChargeFx(true, false);
+                    }
+                    if (chargeStage == 2 && modeTime >= ChargedAt)
+                    {
+                        chargeStage = 3;
+                        ChargeFx(false, true);
+                    }
+                    if (chargeStage == 3 && modeTime >= chargeRelease)
+                    {
+                        if (chargeAir)
+                        {
+                            StartAir(new AirPlan { Name = "AirCharge", Steer = Steer.Toward, Act = AirAct.Charge, ActAt = ActAtApex, After = 0.6f });
+                        }
+                        else
+                        {
+                            ChargeFx(false, false);
+                            queue.Enqueue("AttackCharged");
+                            if (delayFollow)
+                            {
+                                // The delayed release of a rhythm pattern goes on with two quick swings
+                                delayFollow = false;
+                                queue.Enqueue("Attack2");
+                                queue.Enqueue("Attack3");
+                            }
+                            NextAttack();
+                        }
+                    }
+                    break;
+                case Mode.Attack:
+                    if (puppet.StateDone(playing) || modeTime > 2f)
+                    {
+                        NextAttack();
+                    }
+                    break;
+                case Mode.Move:
+                    StepMove();
+                    break;
+                case Mode.Air:
+                    StepAir(Time.deltaTime);
+                    break;
+                case Mode.Foo:
+                    StepFoo(dx);
+                    break;
+                case Mode.Counter:
+                    StepCounter(dx);
+                    break;
+                case Mode.Heal:
+                    StepHeal();
+                    break;
+                case Mode.Space:
+                    StepSpace(dx);
+                    break;
+                case Mode.Parry:
+                    if (puppet.StateDone("Parry_1") || modeTime > 0.6f)
+                    {
+                        ToIdle(0.1f);
+                    }
+                    break;
+                case Mode.Hurt:
+                    {
+                        // The counter after a parry comes as soon as the user's own does
+                        if (counterNext && modeTime >= counterAt && !Airborne)
+                        {
+                            counterNext = false;
+                            Pursue(dx, "counter after the parry");
+                            if (mode != Mode.Hurt)
+                            {
+                                break;
+                            }
+                        }
+                        var stat = player.statData;
+                        // PlayerHurtState: the slide slows half as fast in the air
+                        hurtVel = Mathf.MoveTowards(hurtVel, 0f, stat.RunReduce.Value / (Airborne ? 20f : 10f) * stat.GroundAttackSlidingFriction * Time.deltaTime);
+                        var pos = transform.position + new Vector3(hurtVel * Time.deltaTime, 0f, 0f);
+                        if (pos.y > groundY || hurtVelY > 0f)
+                        {
+                            float g = Air != null ? Air.Gravity : Gravity;
+                            float maxFall = Air != null ? Air.MaxFall : -MaxFall;
+                            hurtVelY = Approach(hurtVelY, maxFall, g * Time.deltaTime);
+                            pos.y += hurtVelY * Time.deltaTime;
+                            if (pos.y <= groundY)
+                            {
+                                pos.y = groundY;
+                                hurtVelY = 0f;
+                                // PlayerHurtState lands the in-air hurt in HurtNotMove
+                                hurtAnim = hurtAnim == "HurtInAirKnockBack" ? "HurtNotMove" : "FallToGround";
+                                hurtAnimAt = modeTime;
+                                puppet.Play(hurtAnim);
+                            }
+                        }
+                        transform.position = pos;
+                        if (!Airborne && (ClipOver(hurtAnim) || modeTime > 3f) && Mathf.Abs(hurtVel) < 20f)
+                        {
+                            if (counterNext)
+                            {
+                                counterNext = false;
+                                Face(dx);
+                                Combo(Random.value);
+                            }
+                            else if (InPattern || !EscapeAfterHurt(dx))
+                            {
+                                ToIdle(0.15f);
+                            }
+                        }
+                    }
+                    break;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            StopAtWalls();
+            SyncShapes();
+            SyncPlayerFooAnchor();
+            UpdateHpBar();
+        }
+
+        // Walls: the body stops this far short of a wall, and the ray runs this high above the feet
+        private const float BodyHalfWidth = 20f;
+        private const float WallRayHeight = 24f;
+        private Vector3 lastPos;
+        private bool hasLastPos;
+        private bool againstWall;
+
+        /// <summary>
+        /// Every move sets the position by code, past the physics: a ray from last frame's position to this
+        /// one's, on the terrain layer, keeps the body on its side of a wall whatever the move was.
+        /// </summary>
+        private void StopAtWalls()
+        {
+            var p = Player.i;
+            var pos = transform.position;
+            bool blocked = false;
+            if (p != null && hasLastPos && mode != Mode.Dead)
+            {
+                float dx = pos.x - lastPos.x;
+                if (Mathf.Abs(dx) > 0.01f)
+                {
+                    float dir = Mathf.Sign(dx);
+                    var hit = Physics2D.Raycast(new Vector2(lastPos.x, lastPos.y + WallRayHeight), new Vector2(dir, 0f), Mathf.Abs(dx) + BodyHalfWidth, p.solid_layer);
+                    // A ray starting inside a collider hits at 0: no side to keep, so let it go
+                    if (hit.collider != null && hit.distance > 0f)
+                    {
+                        pos.x = lastPos.x + dir * Mathf.Max(0f, hit.distance - BodyHalfWidth);
+                        transform.position = pos;
+                        blocked = true;
+                        if (!againstWall)
+                        {
+                            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} wall stop at x={pos.x:F0} wall={hit.point.x:F0} ({hit.collider.name}) mode={ModeName}");
+                        }
+                    }
+                }
+            }
+            // The arena's push-away walls only push the player: hold Yi inside them too
+            if (YiArena.HasBounds && mode != Mode.Dead)
+            {
+                float x = Mathf.Clamp(pos.x, YiArena.MinX + BodyHalfWidth, YiArena.MaxX - BodyHalfWidth);
+                if (x != pos.x)
+                {
+                    pos.x = x;
+                    transform.position = pos;
+                    if (!againstWall)
+                    {
+                        Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arena edge at x={pos.x:F0} mode={ModeName}");
+                    }
+                    blocked = true;
+                }
+            }
+            againstWall = blocked;
+            lastPos = pos;
+            hasLastPos = true;
+        }
+
+        /// <summary>
+        /// Shows the game's own boss health bar. UIBossHP reads a monster's posture system, which this boss does
+        /// not have, so it is left unbound and its bar widths, name and animations are driven from here.
+        /// </summary>
+        private void ShowHpBar()
+        {
+            try
+            {
+                var mgr = SingletonBehaviour<GameCore>.Instance.monsterHpUI;
+                var po = SingletonBehaviour<PoolManager>.Instance.BorrowOrInstantiate(mgr.bossHP_Prefab, default(Vector3), default(Quaternion), mgr.bossHPRoot);
+                po.transform.localPosition = Vector3.zero;
+                hpUi = po.GetComponent<UIBossHP>();
+                AccessTools.Field(typeof(UIBossHP), "CurrentBarWidth").SetValue(hpUi, hpUi.BarWidth);
+                var nameText = AccessTools.Field(typeof(UIBossHP), "bossNameText").GetValue(hpUi);
+                if (nameText != null)
+                {
+                    string lang = I2.Loc.LocalizationManager.CurrentLanguage ?? "";
+                    AccessTools.Property(nameText.GetType(), "text").SetValue(nameText, lang.Contains("Chinese") ? "羿" : "Yi");
+                }
+                if (hpUi.LifeCircleList != null)
+                {
+                    foreach (var a in hpUi.LifeCircleList)
+                    {
+                        a.gameObject.SetActive(false);
+                    }
+                }
+                shownHp = hp;
+                UpdateHpBar();
+                hpUi.PlayShowHPAnimation();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"[HubYi] boss health bar not shown: {e.Message}");
+                hpUi = null;
+            }
+        }
+
+        private void UpdateHpBar()
+        {
+            if (hpUi == null)
+            {
+                return;
+            }
+            // The lost part shows a moment longer, as the game's bar does
+            shownHp = Mathf.MoveTowards(shownHp, hp, MaxHp * 0.6f * Time.deltaTime);
+            float w = hpUi.BarWidth;
+            hpUi.bossSpriteRenderer.Width = hp / MaxHp * w;
+            hpUi.internalInjurySpriteRenderer.Width = (hp + internalInjury) / MaxHp * w;
+            hpUi.decreasingHPSpriteRenderer.Width = shownHp / MaxHp * w;
+        }
+
+        private static IEnumerator ReturnHpBar(UIBossHP ui, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (ui != null)
+            {
+                ui.GetComponent<PoolObject>()?.ReturnToPool();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Current == this)
+            {
+                Current = null;
+            }
+            RemoveTalisman(false);
+            ExpirePlayerFoo();
+            if (hpUi != null)
+            {
+                hpUi.GetComponent<PoolObject>()?.ReturnToPool();
+                hpUi = null;
+            }
+        }
+
+        private static string RelPath(Transform t, Transform root)
+        {
+            var names = new List<string>();
+            for (var x = t; x != null; x = x.parent)
+            {
+                if (x == root)
+                {
+                    names.Reverse();
+                    return string.Join("/", names);
+                }
+                names.Add(x.name);
+            }
+            return null;
+        }
+
+        private static string Shape(Collider2D c)
+        {
+            var s = c.transform.lossyScale;
+            if (c is BoxCollider2D b)
+            {
+                return $"box size={b.size} offset={b.offset} lossyScale=({s.x:F2},{s.y:F2})";
+            }
+            return $"{c.GetType().Name} offset={c.offset} lossyScale=({s.x:F2},{s.y:F2})";
+        }
+
+        /// <summary>Spawns the boss with a key in the hub.</summary>
+        internal class Spawner : MonoBehaviour
+        {
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern short GetAsyncKeyState(int vKey);
+
+            private bool wasDown;
+
+            private void Start()
+            {
+                Plugin.Log.LogInfo($"[HubYi] spawner ready, key {SpawnKey}");
+            }
+
+            private void Update()
+            {
+                bool unityDown = false;
+                try
+                {
+                    unityDown = Input.GetKeyDown(SpawnKey);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"[HubYi] Unity input: {e.Message}");
+                    enabled = false;
+                    return;
+                }
+                // Fallback on the keyboard state itself, in case the game's input setup hides the key from Unity
+                bool down = Application.isFocused && (GetAsyncKeyState(VirtualKey(SpawnKey)) & 0x8000) != 0;
+                bool pressed = unityDown || (down && !wasDown);
+                wasDown = down;
+                if (!pressed)
+                {
+                    return;
+                }
+                bool core = SingletonBehaviour<GameCore>.IsAvailable();
+                string scene = core && SingletonBehaviour<GameCore>.Instance.gameLevel != null ? SingletonBehaviour<GameCore>.Instance.gameLevel.gameObject.scene.name : "-";
+                Plugin.Log.LogInfo($"[HubYi] {SpawnKey} pressed (unity={unityDown}) scene={scene} player={(Player.i != null)}");
+                if (!InHub())
+                {
+                    return;
+                }
+                var player = Player.i;
+                Spawn(player.transform.position + new Vector3(200f * (player.Facing == Facings.Left ? -1f : 1f), 0f, 0f));
+            }
+
+            /// <summary>Windows virtual key code of a Unity key code (function keys, letters, digits).</summary>
+            private static int VirtualKey(KeyCode k)
+            {
+                if (k >= KeyCode.F1 && k <= KeyCode.F15)
+                {
+                    return 0x70 + (k - KeyCode.F1);
+                }
+                if (k >= KeyCode.A && k <= KeyCode.Z)
+                {
+                    return 0x41 + (k - KeyCode.A);
+                }
+                if (k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9)
+                {
+                    return 0x30 + (k - KeyCode.Alpha0);
+                }
+                return 0x78;
+            }
+        }
+
+        internal static bool InHub()
+        {
+            return SingletonBehaviour<GameCore>.IsAvailable()
+                && SingletonBehaviour<GameCore>.Instance.gameLevel != null
+                && SingletonBehaviour<GameCore>.Instance.gameLevel.gameObject.scene.name == HubScene
+                && Player.i != null;
+        }
+
+        /// <summary>Set while one of Yi's own FxPlayers borrows its effect from the pool.</summary>
+        private static bool yiEmitting;
+
+        [HarmonyPatch(typeof(FxPlayer), nameof(FxPlayer.PlayCustomAt), typeof(Vector3), typeof(Vector3), typeof(Transform))]
+        private static class YiEmitPatch
+        {
+            private static void Prefix(FxPlayer __instance)
+            {
+                // The player's talisman stuck on the boss is the player's own: its jades count
+                yiEmitting = Current != null && __instance != Current.playerFooFx && __instance.transform.IsChildOf(Current.transform);
+            }
+
+            private static void Finalizer()
+            {
+                yiEmitting = false;
+            }
+        }
+
+        /// <summary>
+        /// Effects Yi emits are the player's own prefabs, whose jade nodes read the player's jades and chi.
+        /// The charged attack's big sword (ChargeAttack Wave jade) would show on Yi and take the player's chi,
+        /// so on Yi's effects these nodes stay off until Yi has jades of his own.
+        /// </summary>
+        [HarmonyPatch(typeof(AbilityActivateChecker), nameof(AbilityActivateChecker.OnBorrowFromPoolOnEnable))]
+        private static class YiJadeFxPatch
+        {
+            private static bool Prefix(AbilityActivateChecker __instance)
+            {
+                if (!yiEmitting)
+                {
+                    return true;
+                }
+                if (__instance.childNode != null)
+                {
+                    __instance.childNode.SetActive(false);
+                }
+                Plugin.Log.LogInfo($"[HubYi] jade fx off: {__instance.name} ({(__instance.abilityData != null ? __instance.abilityData.name : "-")}) chi={Player.i.chiContainer.Value}");
+                return false;
+            }
+        }
+
+        [HarmonyPatch(typeof(PlayerHealth), nameof(PlayerHealth.ReceiveDamage))]
+        private static class ReceiveDamagePatch
+        {
+            /// <summary>The game applies damage a few frames after the hit; none lands once the boss is down.</summary>
+            private static bool Prefix(PlayerHealth __instance, DamageDealer damageDealer, out float __state, ref bool __result)
+            {
+                __state = __instance.currentValue;
+                if (damageDealer != null && Current != null && Current.mode == Mode.Dead && damageDealer.transform.IsChildOf(Current.transform))
+                {
+                    __result = false;
+                    return false;
+                }
+                // Test runs go on through every phase: a hit that would kill the player is logged and skipped
+                if (TestShots && damageDealer != null && Current != null && damageDealer.transform.IsChildOf(Current.transform)
+                    && damageDealer.Value >= __instance.currentValue)
+                {
+                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} lethal hit skipped (test): dmg={damageDealer.Value:F0} hp={__instance.currentValue:F0}/{__instance.maxHealth.Value:F0} in {Current.ModeName}");
+                    __result = true;
+                    return false;
+                }
+                return true;
+            }
+
+            private static void Postfix(PlayerHealth __instance, DamageDealer damageDealer, bool __result, float __state)
+            {
+                if (damageDealer == null || Current == null || !damageDealer.transform.IsChildOf(Current.transform))
+                {
+                    return;
+                }
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} in {Current.ModeName} pstate={Player.i.CurrentStateType}");
+            }
+        }
+
+        /// <summary>
+        /// Auto test: the boss fights an idle player, then a player who parries everything, then a player who
+        /// keeps attacking (and parrying), with the log and a few screenshots.
+        /// </summary>
+        internal static string TestOnly = "";
+
+        private static bool Phase(string name)
+        {
+            return string.IsNullOrEmpty(TestOnly) || TestOnly.Split(',').Any(x => x.Trim() == name);
+        }
+
+        internal static IEnumerator RunTest(UnityEngine.Object invincibleVoter)
+        {
+            var player = Player.i;
+            if (player == null)
+            {
+                yield break;
+            }
+            SoundLog.On = true;
+            TestShots = true;
+            SkillProbe.HitSound();
+            var boss = Spawn(player.transform.position + new Vector3(200f, 0f, 0f));
+            if (boss == null)
+            {
+                yield break;
+            }
+            var parry = player.FindState(PlayerStateType.Parry) as PlayerParryState;
+            bool oldAuto = parry != null && parry.AutoParry;
+            player.health.RemoveInvincible(invincibleVoter);
+            int shots = 0;
+            string lastMode = "";
+            // Every action once, against a player standing still
+            Plugin.Log.LogInfo("[HubYi] ===== test phase moves");
+            foreach (var what in !Phase("moves") ? new string[0] : new[] { "V:JumpTap", "V:JumpHold", "V:JumpForward", "V:DoubleJump", "Run", "Dash", "DashAttack", "JumpForward", "JumpAttack", "JumpOver", "JumpBack", "AirAttacks", "AirDash", "AirParry", "Parry", "Charge", "AirCharge", "Foo", "AirFoo", "Kick", "Counter", "Heal" })
+            {
+                if (Current != boss)
+                {
+                    yield break;
+                }
+                // Start from 150 away, facing the player
+                // Every demo starts at full health, so a run of hits never ends the test early
+                player.health.GainFull();
+                // The talisman palm only reaches about 100
+                boss.transform.position = new Vector3(player.transform.position.x + (what.Contains("Foo") ? 80f : what == "Kick" ? 130f : what == "Counter" ? 45f : 150f), boss.groundY, boss.transform.position.z);
+                boss.Demo(what);
+                boss.idleFor = 999f;
+                float t0 = Time.time;
+                bool shot = false;
+                if (what == "Charge")
+                {
+                    // With chi the player's jade nodes in the charge effect would wake up: checks they stay off on Yi
+                    player.chiContainer.GainFull();
+                }
+                while (Current == boss && boss.mode != Mode.Idle && Time.time - t0 < 5f)
+                {
+                    if (!shot && Time.time - t0 > (what.Contains("Charge") ? 1.9f : 0.3f))
+                    {
+                        shot = true;
+                        AttackAnalyzer.Shot($"hubyi_move_{what}");
+                    }
+                    // The counter stance answers a swing of the player's
+                    if (what == "Counter" && boss.mode == Mode.Counter && boss.counterPhase == CounterPhase.Prepare && boss.PhaseTime > 0.3f && player.CurrentStateType == PlayerStateType.Normal)
+                    {
+                        player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                        player.ChangeState(PlayerStateType.Attack, true);
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] demo {what} {Time.time - t0:F2} {boss.ModeName} pos=({boss.transform.position.x - player.transform.position.x:F0},{boss.transform.position.y - boss.groundY:F0}) anim={AnimName(boss)}");
+                    yield return null;
+                }
+                boss.idleFor = 999f;
+                // A talisman out is charged and goes off, or drops, before the next demo
+                while (Current == boss && boss.FooPending)
+                {
+                    yield return null;
+                }
+                yield return new WaitForSeconds(0.4f);
+            }
+            // Moves that carry the boss past the player, with a wall just behind the player: the boss stops at it
+            if (Current == boss && Phase("wall"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase wall");
+                Vector2 eye = new Vector2(player.transform.position.x, player.transform.position.y + WallRayHeight);
+                var right = Physics2D.Raycast(eye, Vector2.right, 2000f, player.solid_layer);
+                var left = Physics2D.Raycast(eye, Vector2.left, 2000f, player.solid_layer);
+                RaycastHit2D wall = right.collider == null || (left.collider != null && left.distance < right.distance) ? left : right;
+                if (wall.collider == null)
+                {
+                    Plugin.Log.LogInfo("[HubYi] wall test: no wall within 2000");
+                }
+                else
+                {
+                    float side = Mathf.Sign(wall.point.x - player.transform.position.x);
+                    Plugin.Log.LogInfo($"[HubYi] wall test: wall {wall.collider.name} at x={wall.point.x:F0} side={side}");
+                    foreach (var what in new[] { "JumpOver", "DashAttack", "Dash", "AirDash" })
+                    {
+                        if (Current != boss)
+                        {
+                            yield break;
+                        }
+                        player.health.GainFull();
+                        player.transform.position = new Vector3(wall.point.x - side * 60f, player.transform.position.y, player.transform.position.z);
+                        boss.transform.position = new Vector3(player.transform.position.x - side * 150f, boss.groundY, boss.transform.position.z);
+                        yield return null;
+                        boss.Demo(what);
+                        boss.idleFor = 999f;
+                        float t0 = Time.time;
+                        float far = float.MinValue;
+                        while (Current == boss && boss.mode != Mode.Idle && Time.time - t0 < 5f)
+                        {
+                            far = Mathf.Max(far, side * (boss.transform.position.x - wall.point.x));
+                            yield return null;
+                        }
+                        Plugin.Log.LogInfo($"[HubYi] wall test {what}: furthest {far:F0} past the wall (<= {-BodyHalfWidth:F0} is held) end x={boss.transform.position.x:F0}");
+                        boss.idleFor = 999f;
+                        yield return new WaitForSeconds(0.4f);
+                    }
+                }
+            }
+            // The player's talisman on a boss standing still: sticks, then explodes in the player's own style
+            if (Current == boss && Phase("talisman"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase player talisman");
+                boss.ToIdle(999f);
+                boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
+                player.Facing = Facings.Right;
+                player.chiContainer.GainFull();
+                float hp0 = boss.hp;
+                player.ChangeState(PlayerStateType.FooAttack);
+                boss.StartCoroutine(ShotLater("hubyi_player_foo", 0.6f));
+                // The real player's palm dash and hit clip, frame by frame: how far it carries the player
+                float tp = Time.time;
+                while (Time.time - tp < 1.2f)
+                {
+                    var info = player.animator.GetCurrentAnimatorStateInfo(0);
+                    Plugin.Log.LogInfo($"[HubYi] player palm {Time.time - tp:F2} dx={player.transform.position.x - boss.transform.position.x:F0} state={player.CurrentStateType} anim={info.shortNameHash} t={info.normalizedTime:F2}");
+                    yield return null;
+                }
+                yield return new WaitForSeconds(2.3f);
+                Plugin.Log.LogInfo($"[HubYi] player talisman test: hp {hp0:F0} -> {boss.hp:F0} stuck={boss.playerFoo != null && boss.playerFoo.HasFoo()}");
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
+            }
+            // The player's own moves, pressed as the user would, from where they start in a fight: how the boss
+            // answers each, and whether it is hit
+            if (Current == boss && Phase("answers"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase answers");
+                if (parry != null)
+                {
+                    parry.AutoParry = false;
+                }
+                Vector3 home = player.transform.position;
+                foreach (var (label, gap) in new[] { ("Combo3", 70f), ("DashAttack", 180f), ("Charge", 150f), ("FwdJumpAttack", 200f), ("FooTap", 90f), ("FooTap", 140f), ("FwdFooAir", 180f), ("Arrow", 300f) })
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        if (Current != boss)
+                        {
+                            yield break;
+                        }
+                        boss.ToIdle(999f);
+                        boss.ExpirePlayerFoo();
+                        float w = Time.time;
+                        while (player.CurrentStateType != PlayerStateType.Normal && Time.time - w < 2f)
+                        {
+                            yield return null;
+                        }
+                        yield return new WaitForSeconds(0.3f);
+                        player.health.GainFull();
+                        player.chiContainer.GainFull();
+                        player.ammo.GainFull();
+                        boss.hp = MaxHp;
+                        player.transform.position = home;
+                        player.Facing = Facings.Right;
+                        boss.transform.position = new Vector3(home.x + gap, boss.groundY, boss.transform.position.z);
+                        yield return null;
+                        // The boss is left to its own mind, the first moment given to reading the player
+                        boss.ToIdle(0.6f);
+                        float hp0 = boss.hp;
+                        Plugin.Log.LogInfo($"[HubYi] answer {label} from {gap:F0} #{k} start");
+                        yield return PlayerMoveMeter.Perform(label);
+                        yield return new WaitForSeconds(0.3f);
+                        Plugin.Log.LogInfo($"[HubYi] answer {label} from {gap:F0} #{k}: yi hp {hp0:F0} -> {boss.hp:F0} {(boss.hp < hp0 ? "HIT" : "clear")} mode={boss.ModeName}");
+                    }
+                }
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
+            }
+            // The palm dash against a player standing, parrying, and rolling into it or away at its start: where
+            // the dash stops (23 short of the player unless the talisman sticks, then past it)
+            if (Current == boss && Phase("palm"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase palm");
+                Vector3 home = player.transform.position;
+                foreach (var how in new[] { "stand", "parry", "Roll", "RollLeft" })
+                {
+                    if (Current != boss)
+                    {
+                        yield break;
+                    }
+                    boss.ToIdle(999f);
+                    boss.ExpirePlayerFoo();
+                    float w = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    player.health.GainFull();
+                    player.transform.position = home;
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(home.x + 80f, boss.groundY, boss.transform.position.z);
+                    if (parry != null)
+                    {
+                        parry.AutoParry = how == "parry";
+                    }
+                    yield return null;
+                    boss.chi = boss.ChiMax;
+                    boss.Face(-1f);
+                    boss.StartFoo(false, 0);
+                    if (how.StartsWith("Roll"))
+                    {
+                        boss.StartCoroutine(PlayerMoveMeter.Perform(how));
+                    }
+                    float t0 = Time.time;
+                    while (Current == boss && boss.mode == Mode.Foo && Time.time - t0 < 2f)
+                    {
+                        Plugin.Log.LogInfo($"[HubYi] palm {how} {Time.time - t0:F2} dx={boss.transform.position.x - player.transform.position.x:F0} phase={boss.fooPhase} player={player.CurrentStateType}");
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] palm test {how}: ends dx={boss.transform.position.x - player.transform.position.x:F0} stuck={boss.talisman != null} mode={boss.ModeName}");
+                    boss.ExpirePlayerFoo();
+                }
+                if (parry != null)
+                {
+                    parry.AutoParry = oldAuto;
+                }
+            }
+            // Rhythm patterns against a player who parries every hit (each accurate parry knocks the boss back),
+            // and the roll punish against a player who rolls at the explosion, through the boss and away from it
+            if (Current == boss && Phase("rhythm"))
+            {
+                Plugin.Log.LogInfo("[HubYi] ===== test phase rhythm");
+                foreach (var share in new[] { 1f, 0.7f, 0.4f })
+                {
+                    Plugin.Log.LogInfo($"[HubYi] patterns open at hp {share:P0}: {string.Join(", ", PatternWeights.Where(w => share <= UnlockedAt(w.p) + 0.001f).Select(w => w.p))}");
+                }
+                ForcePatterns = true;
+                Vector3 home = player.transform.position;
+                foreach (var (name, roll) in new[] { ("Press", ""), ("Delay", ""), ("RollPunish", "Roll"), ("RollPunish", "RollLeft"), ("OverTop", ""), ("Lure", "Follow"), ("Lure", ""), ("TurnQuick", "Through"), ("FooFinish", "") })
+                {
+                    if (Current != boss)
+                    {
+                        yield break;
+                    }
+                    boss.EndPattern("test reset");
+                    boss.ToIdle(999f);
+                    boss.ExpirePlayerFoo();
+                    float w = Time.time;
+                    while ((player.CurrentStateType != PlayerStateType.Normal || boss.FooPending) && Time.time - w < 3f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.3f);
+                    player.health.GainFull();
+                    boss.hp = MaxHp;
+                    player.transform.position = home;
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(home.x + (name == "TurnQuick" ? 60f : name == "OverTop" ? 150f : 100f), boss.groundY, boss.transform.position.z);
+                    if (parry != null)
+                    {
+                        // The roll tests need the palm to land
+                        parry.AutoParry = !roll.StartsWith("Roll") && roll != "Through";
+                    }
+                    yield return null;
+                    Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll} start");
+                    if (name == "TurnQuick")
+                    {
+                        // Answered, not chosen: the player rolls through a boss standing by
+                        boss.patternReadyAt = 0f;
+                        boss.StartCoroutine(PlayerMoveMeter.Perform("Roll"));
+                    }
+                    else
+                    {
+                        boss.DemoPattern(name);
+                    }
+                    float t0 = Time.time;
+                    bool rolled = false;
+                    string lastP = "", lastB = "";
+                    float hp0 = player.health.currentValue;
+                    while (Current == boss && Time.time - t0 < 7f)
+                    {
+                        if (player.CurrentStateType == PlayerStateType.Normal && !rolled)
+                        {
+                            player.Facing = boss.transform.position.x >= player.transform.position.x ? Facings.Right : Facings.Left;
+                        }
+                        if (roll == "Follow" && !rolled && boss.pattern == Pattern.Lure && boss.beat == 1 && boss.mode == Mode.Idle)
+                        {
+                            rolled = true;
+                            boss.StartCoroutine(PlayerMoveMeter.Perform("WalkRight"));
+                        }
+                        if (roll.StartsWith("Roll") && !rolled && boss.mode == Mode.Foo && boss.fooPhase == FooPhase.Release)
+                        {
+                            rolled = true;
+                            boss.StartCoroutine(PlayerMoveMeter.Perform(roll));
+                        }
+                        string ps = player.CurrentStateType.ToString(), bs = boss.ModeName;
+                        if (ps != lastP || bs != lastB)
+                        {
+                            lastP = ps;
+                            lastB = bs;
+                            Plugin.Log.LogInfo($"[HubYi] rhythm {name} {Time.time - t0:F2} player={ps} boss={bs} dx={boss.transform.position.x - player.transform.position.x:F0} php={player.health.currentValue:F0}");
+                        }
+                        if (!boss.InPattern && boss.mode == Mode.Idle && Time.time - t0 > 1f)
+                        {
+                            break;
+                        }
+                        yield return null;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] rhythm test {name} {roll}: player hp {hp0:F0} -> {player.health.currentValue:F0} in {Time.time - t0:F2}s");
+                    player.health.GainFull();
+                }
+                ForcePatterns = false;
+                boss.ExpirePlayerFoo();
+                boss.hp = MaxHp;
+            }
+            boss.idleFor = 0.5f;
+            foreach (var (phase, seconds) in new[] { ("idle", 10f), ("parry", 10f), ("attack", 14f), ("kill", 10f) }.Where(x => Phase(x.Item1)))
+            {
+                Plugin.Log.LogInfo($"[HubYi] ===== test phase {phase}");
+                if (phase == "kill")
+                {
+                    boss.hp = 100f;
+                    // Low on health it would get away to drink: no potion, so the kill can be checked
+                    boss.potions = 0;
+                    AttackAnalyzer.Shot("hubyi_bar");
+                    boss.StartCoroutine(ShotLater("hubyi_end", 2.5f));
+                }
+                if (parry != null)
+                {
+                    parry.AutoParry = phase != "idle";
+                }
+                float t0 = Time.time;
+                float nextSwing = 0f;
+                while (Time.time - t0 < seconds && Current == boss && !(phase == "kill" && boss.mode == Mode.Dead && Time.time - t0 > 3f))
+                {
+                    yield return null;
+                    if (player.health.currentValue < player.health.maxHealth.Value * 0.5f)
+                    {
+                        player.health.GainFull();
+                    }
+                    float dx = boss.transform.position.x - player.transform.position.x;
+                    if (phase != "idle" && player.CurrentStateType == PlayerStateType.Normal)
+                    {
+                        var want = dx >= 0f ? Facings.Right : Facings.Left;
+                        if (player.Facing != want)
+                        {
+                            player.Facing = want;
+                        }
+                    }
+                    if ((phase == "attack" || phase == "kill") && Time.time >= nextSwing && player.CurrentStateType == PlayerStateType.Normal && Mathf.Abs(dx) < 70f)
+                    {
+                        nextSwing = Time.time + 0.45f;
+                        player.ChangeState(PlayerStateType.Attack, true);
+                    }
+                    string m = boss.ModeName;
+                    if (m != lastMode)
+                    {
+                        lastMode = m;
+                        if (shots < 8 && (m.StartsWith("Attack") || m == "ChargeUp"))
+                        {
+                            shots++;
+                            boss.StartCoroutine(ShotLater($"hubyi_{shots}_{m}", m == "AttackCharged" ? 0.25f : m == "ChargeUp" ? 0.7f : 0.1f));
+                        }
+                    }
+                }
+            }
+            if (parry != null)
+            {
+                parry.AutoParry = oldAuto;
+            }
+            player.health.BecomeInvincible(invincibleVoter);
+            SoundLog.On = false;
+            TestShots = false;
+            Plugin.Log.LogInfo($"[HubYi] ===== test done hp={(Current != null ? Current.hp : -1f):F0}");
+            if (Current != null)
+            {
+                Destroy(Current.gameObject);
+            }
+        }
+
+        private static string AnimName(HubYi boss)
+        {
+            var info = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
+            foreach (var n in new[] { "Idle", "Run", "RunStart", "RunBreak", "TurnAround", "DashRoll", "Attack1", "Attack2", "Attack3", "AttackCharged", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "AirAttack", "AirAttack2", "AirChargeAttack", "ParryAir", "Parry_1", "ParryDeflect_0", "ParryDeflect_1", "ParryDeflect_2", "ParriedKnockback", "ParriedKnockbackInAir", "HurtNotMove", "HurtOnGroundKnockBack", "HurtInAirKnockBack", "JumpSpinKick", "JumpSpinKickNormalHitted", "ParryCounterPrepare", "ParryCounterDefense", "ParryCounterDeflectAttack", "Heal" })
+            {
+                if (info.IsName(n))
+                {
+                    return $"{n} {info.normalizedTime:F2}";
+                }
+            }
+            return info.shortNameHash.ToString();
+        }
+
+        private static IEnumerator ShotLater(string name, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            AttackAnalyzer.Shot(name);
+        }
+    }
+}
