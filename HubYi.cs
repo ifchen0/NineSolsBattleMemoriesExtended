@@ -205,6 +205,7 @@ namespace NineSolsMemoryPractice
                 {
                     sr.material = new Material(sr.sharedMaterial) { name = sr.sharedMaterial.name + " (Yi)" };
                 }
+                YiRecolor.Preload();
                 sprite.gameObject.AddComponent<YiRecolor>();
             }
             groundY = transform.position.y;

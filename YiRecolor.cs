@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace NineSolsMemoryPractice
@@ -58,6 +59,56 @@ namespace NineSolsMemoryPractice
             if (r != null)
             {
                 target.sprite = r;
+            }
+        }
+
+        /// <summary>
+        /// Recolours the textures of Yi's own moves at once, when Yi is made: done one at a time on first use, the
+        /// bigger ones (up to about 160 ms each) would stall the fight the first time a move shows. Each texture is
+        /// done once per game run. Only the atlases the fights use (from the test logs): the player's body has
+        /// about 130, and all of them take about 6 s. Any other one is still done on first use.
+        /// </summary>
+        private static readonly string[] FightAtlases =
+        {
+            "HoHoYee_Standingidle", "HoHoYee_LittleRun", "HoHoYee_RunStartEnd", "HoHoYee_AttackABC", "HoHoYee_AttackD",
+            "HoHoYee_AirJump", "HoHoYee_Jump", "HoHoYee_AirAttackABC", "HoHoYee_JumpAttack_B", "HoHoYee_JumpPunchB",
+            "HoHoYee_DashRoll_Smoke", "HoHoYee_DashRoll_Smoke_Air", "HoHoYee_Parry_ABC", "HoHoYee_ParryCounterPrepare",
+            "HoHoYee_ParryCounterAttack", "HoHoYee_ParriedKnockBack", "HoHoYee_ChargingAttack_Ground",
+            "HoHoYee_ChargingAttack_Air", "HoHoYee_FooAttackInitDash", "HoHoYee_FooAttack", "HoHoYee_FooAttacHit",
+            "HoHoYee_Smoke", "HoHoYee_Hurt", "HoHoYee_Hurt_V2", "HoHoYee_Hurt_AirKnockBack", "HoHoYee_Die",
+            "HoHoYee_DieBoom",
+            // The 2020 jumps and air parry, whose atlases are named without HoHoYee_
+            "2020JumpSide", "2020Jump_Loop", "ParrySky2020", "2020SUPERMEGA",
+        };
+
+        internal static void Preload()
+        {
+            float t0 = Time.realtimeSinceStartup;
+            var sources = Resources.FindObjectsOfTypeAll<Sprite>()
+                .Where(x => x != null && x.texture != null && !x.name.EndsWith("_recolor"))
+                .Select(x => x.texture).Distinct()
+                .Where(t => FightAtlases.Any(a => t.name.Contains("-" + a + "_master_atlas")))
+                .ToList();
+            int done = 0;
+            foreach (var tex in sources)
+            {
+                if (textures.ContainsKey(tex))
+                {
+                    continue;
+                }
+                try
+                {
+                    Recoloured(tex);
+                    done++;
+                }
+                catch (System.Exception e)
+                {
+                    Plugin.Log.LogWarning($"[YiRecolor] {tex.name}: {e.Message}");
+                }
+            }
+            if (done > 0)
+            {
+                Plugin.Log.LogInfo($"[YiRecolor] preloaded {done} of {sources.Count} body textures in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
             }
         }
 
