@@ -1152,7 +1152,17 @@ namespace NineSolsMemoryPractice
                 if (pl != null)
                 {
                     float ddx = pl.transform.position.x - transform.position.x;
-                    if (Mathf.Sign(ddx) != puppet.Facing)
+                    if (Mathf.Sign(ddx) == puppet.Facing && Mathf.Abs(ddx) < ComboRange + 15f)
+                    {
+                        // The roll ended short of the player: the attack goes forward
+                        Think($"attack ahead out of the roll at {Mathf.Abs(ddx):F0}");
+                        Combo(0.3f + Random.value * 0.7f);
+                        if (mode != Mode.Move)
+                        {
+                            return;
+                        }
+                    }
+                    else if (Mathf.Sign(ddx) != puppet.Facing)
                     {
                         Think($"attack from behind at {Mathf.Abs(ddx):F0}");
                         Face(ddx);

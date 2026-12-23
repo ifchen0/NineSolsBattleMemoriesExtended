@@ -491,8 +491,9 @@ namespace NineSolsMemoryPractice
         private void RollThrough(float dx)
         {
             Face(dx);
-            // The recorded roll covers 102, the DashRoll part 81 of it
-            StartMove("Dash", Mathf.Clamp((Mathf.Abs(dx) + 45f) / 81f, 0.6f, 1.6f), 0.1f, true);
+            // The recorded roll covers 102, the DashRoll part 81 of it; kept near its own length (0.8-1.1), so
+            // from further than about 45 it ends short of the player and attacks forward instead
+            StartMove("Dash", Mathf.Clamp((Mathf.Abs(dx) + 45f) / 81f, MoveScaleMin, MoveScaleMax), 0.1f, true);
             rollThenAttack = true;
         }
 
