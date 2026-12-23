@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace NineSolsMemoryPractice
@@ -7,14 +7,14 @@ namespace NineSolsMemoryPractice
     /// A pooled object of the player's that Yi has borrowed: a hit effect, or the chi blade his sword wave
     /// shoots. Its own dealers (attacks on monsters) are switched off while Yi has it, and put back as it goes
     /// back to the pool, so the player's next use of the same object is untouched. On the chi blade it also owns
-    /// Yi's dealer that hits the player, and sets the blade off as it hits or is parried.
+    /// Yi's dealer that hits the player once: as the player's blade on a monster, a hit explodes on the target
+    /// and the blade flies on through until its life (about 0.26 s) runs out.
     /// </summary>
     internal class YiBlade : MonoBehaviour, IParriableOwner
     {
         private readonly List<(EffectDealer dealer, EffectType type, bool on)> saved = new List<(EffectDealer, EffectType, bool)>();
         private HubYi boss;
         private GameObject damage;
-        private RCGEventSender hitTarget;
         private GameObject hitFx;
         private ParriableAttackEffect parry;
         private bool done;
@@ -37,21 +37,24 @@ namespace NineSolsMemoryPractice
             return b;
         }
 
-        internal void Arm(GameObject damage, RCGEventSender hitTarget, GameObject hitFx, ParriableAttackEffect parry)
+        internal void Arm(GameObject damage, GameObject hitFx, ParriableAttackEffect parry)
         {
             this.damage = damage;
-            this.hitTarget = hitTarget;
             this.hitFx = hitFx;
             this.parry = parry;
         }
 
         public void ParriedByPlayer(ParryResultData parryResult)
         {
-            Explode("parried");
+            Spend("parried");
         }
 
-        /// <summary>The blade goes off as on a monster: its Hit Target event, and the hit effect on a hit.</summary>
-        internal void Explode(string why)
+        /// <summary>
+        /// The blade's one hit is spent: on a hit the target explodes (its hit effect), and the blade flies on
+        /// without hurting again; the player's blade does not stop on a monster either (its HitTargeDone
+        /// transition is off).
+        /// </summary>
+        internal void Spend(string why)
         {
             if (done || damage == null)
             {
@@ -64,8 +67,7 @@ namespace NineSolsMemoryPractice
                 boss.PlayHitFx(hitFx, col, "chi blade");
             }
             damage.SetActive(false);
-            hitTarget?.Send();
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade off ({why}) at {transform.position}");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade spent ({why}) at {transform.position}");
         }
 
         private void OnDisable()

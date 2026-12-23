@@ -149,7 +149,7 @@ namespace NineSolsMemoryPractice
             return chargedExplodeFx;
         }
 
-        /// <summary>A hit of Yi's landed on the player: the jade swings explode, the chi blade goes off.</summary>
+        /// <summary>A hit of Yi's landed on the player: the jade swings and the chi blade explode on them.</summary>
         internal void OnPlayerHit(DamageDealer dealer)
         {
             var go = dealer.gameObject;
@@ -157,7 +157,7 @@ namespace NineSolsMemoryPractice
             {
                 PlayHitFx(ChargedExplodeFx(), dealer.GetComponent<Collider2D>(), go == bigSwordDealer ? "big sword" : "wave swing");
             }
-            dealer.GetComponentInParent<YiBlade>()?.Explode("hit");
+            dealer.GetComponentInParent<YiBlade>()?.Spend("hit");
         }
 
         /// <summary>Plays a hit effect where a hit box meets the player's body, facing the way Yi does.</summary>
@@ -211,8 +211,8 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// The chi blade the player's third swing wave shoots (Yee 氣刃 chi blade) only hits monsters. Shot by
-        /// Yi's wave, its own dealers are switched off and a dealer of Yi's on its ray cast box hits the player;
-        /// hitting or being parried, it goes off as the player's does on a monster (Hit Target).
+        /// Yi's wave, its own dealers are switched off and a dealer of Yi's on its ray cast box hits the player
+        /// once, exploding on them; the blade flies on through and fades as the player's does on a monster.
         /// </summary>
         internal void TakeBlade(GameObject blade)
         {
@@ -224,7 +224,6 @@ namespace NineSolsMemoryPractice
                 return;
             }
             var postureDealer = det.Find("Posture Dealer");
-            var hitTarget = postureDealer != null ? postureDealer.Find("[Sender] Hit Target")?.GetComponent<RCGEventSender>() : null;
             var fx = HitFxOf(postureDealer != null ? postureDealer.GetComponent<EffectDealer>()?.FxMaterialTag : null);
             var b = YiBlade.Borrow(blade, this);
             var go = new GameObject("YiBladeDamage");
@@ -237,11 +236,11 @@ namespace NineSolsMemoryPractice
             AccessTools.Field(typeof(ParriableAttackEffect), "_parriableOwner").SetValue(pa, b);
             MakeDealer(go, col, BladeDamage, pa, b);
             go.SetActive(true);
-            b.Arm(go, hitTarget, fx, pa);
+            b.Arm(go, fx, pa);
             float far = Mathf.Abs(blade.transform.position.x - Player.i.transform.position.x);
             TestShotOnce(far > 80f ? "hubyi_jade_blade_fly_far" : "hubyi_jade_blade_fly", 0.12f);
             farBlade = far > 80f;
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade taken at {blade.transform.position} (muted {b.Muted}, hit sender={hitTarget != null}, fx={(fx != null ? fx.name : "-")})");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade taken at {blade.transform.position} (muted {b.Muted}, fx={(fx != null ? fx.name : "-")})");
         }
 
         /// <summary>The third swing waiting sends the wave from here.</summary>
