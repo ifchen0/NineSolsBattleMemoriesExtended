@@ -12,10 +12,11 @@ namespace NineSolsMemoryPractice
     internal class YiRecolor : MonoBehaviour
     {
         /// <summary>The robe's new colour: hue (0-1), and its saturation and brightness as multiples of the
-        /// yellow's own, so the shading stays. Dark red by default; saturation 0 gives a dark grey.</summary>
-        internal static float TargetHue = 0.99f;
-        internal static float SatScale = 1.0f;
-        internal static float ValScale = 0.55f;
+        /// yellow's own, so the shading stays. The pale gold of the game's high-rank soldiers: close to the
+        /// yellow, so the heal glow showing the original colour does not stand out.</summary>
+        internal static float TargetHue = 0.13f;
+        internal static float SatScale = 0.35f;
+        internal static float ValScale = 0.95f;
 
         // Orange to yellow, saturated enough to leave the cream fur and white highlights alone
         private const float HueMin = 0.05f;

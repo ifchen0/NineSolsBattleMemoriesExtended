@@ -91,6 +91,7 @@ namespace NineSolsMemoryPractice
                 nextClear = Time.time + 0.25f;
                 RemoveEigong();
                 FollowYi();
+                KeepListener();
             }
             if (!spawned)
             {
@@ -121,6 +122,28 @@ namespace NineSolsMemoryPractice
                 returning = true;
                 Plugin.Log.LogInfo("[YiArena] returning to the hub");
                 SingletonBehaviour<GameCore>.Instance.TeleportToSavePoint(ScriptableObjectSingleton<GameConfig>.Instance.memoryChallengeStartPoint);
+            }
+        }
+
+        /// <summary>
+        /// The skipped intro leaves the sound listener on GameCore at the world's origin, far from the fight, so
+        /// sounds that fade with distance go unheard: put it back on the player, as the game does on entering a scene.
+        /// </summary>
+        private static readonly System.Reflection.FieldInfo ListenerField = AccessTools.Field(typeof(SoundManager), "audioListener");
+
+        private static void KeepListener()
+        {
+            var core = SingletonBehaviour<GameCore>.Instance;
+            // Read as a Component: its own type lives in a Wwise assembly the mod does not reference
+            var listener = core.soundManager != null ? ListenerField.GetValue(core.soundManager) as Component : null;
+            if (listener == null || Player.i == null || core.currentCoreState == GameCore.GameCoreState.ChangingScene)
+            {
+                return;
+            }
+            if (listener.transform.parent != Player.i.transform)
+            {
+                Plugin.Log.LogInfo($"[YiArena] sound listener back on the player (was on {(listener.transform.parent != null ? listener.transform.parent.name : "-")})");
+                core.soundManager.SetListenerTarget(Player.i.transform);
             }
         }
 
@@ -265,6 +288,7 @@ namespace NineSolsMemoryPractice
             int eigong = Object.FindObjectsOfType<MonsterBase>().Count(m => m.monsterStat != null && m.monsterStat.monsterLevel >= MonsterLevel.MiniBoss);
             float minYi = float.MaxValue, maxYi = float.MinValue;
             int shot = 0;
+            SoundLog.On = true;
             for (int s = 0; s < 16 && HubYi.Current == yi; s++)
             {
                 // The camera follows both fighters, far each way along the room
@@ -289,6 +313,7 @@ namespace NineSolsMemoryPractice
                     ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"fight{shot++}.png"));
                 }
             }
+            SoundLog.On = false;
             bool inside = !HasBounds || (minYi >= MinX && maxYi <= MaxX);
             yi.TestKill();
             string scene = SceneName();
