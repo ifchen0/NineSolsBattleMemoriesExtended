@@ -25,6 +25,10 @@ Nine Sols - Battle Memories Extended {VERSION}
 - 跳過新崑崙運算場入口的驚嚇演出，直接從花入口開始。
 - 研究所存檔點旁的「逃出研究所」圖示，從羿在易公回憶後醒來的劇情之後直接開始逃出；
   途中死掉也在那裡重生，HUD 會保持顯示。
+- 地圖上多一個 boss 挑戰「羿」：在易公的 boss 房配上第三階段音樂，和 mod 操控的另一個羿對戰。
+  對手使用和玩家相同的招式（劍招連段、蓄力斬、衝刺、空中攻擊、格擋、貼符、踢擊、喝藥），
+  血量越低會混入越多節奏型連招，打贏後回到起點。在起點按 F9 可以直接在身邊叫出對手。
+  可在設定檔用 YiBoss.Enabled 關閉，按鍵用 YiBoss.SpawnKey 修改。
 - 每次都從遊戲內建的交戰回憶資料開始，也不會存檔；玉石、符咒流派、弓箭的組合會沿用上一次的設定。
 - 一律開啟摧毀天禍肉塊的符咒能力；回到起點時，會還原在各區域造成的劇情變化。
 - 少數在劇情外無法運作的區域，走進去會直接送回起點；劇情動畫卡住時會嘗試重播，不行就送回起點。
@@ -102,6 +106,12 @@ Features
   start at the flower entrance.
 - The "Escape" icon next to the lab save point starts the escape right after Yi
   wakes up from Eigong's memory; a death respawns there, and the HUD stays visible.
+- A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the
+  mod, in Eigong's arena with the music of Eigong's third phase. It uses the player's
+  own moves (sword combos, charged slashes, dashes, air attacks, parries, the talisman
+  palm, the kick, potions) and mixes in more rhythm combos as its health drops;
+  beating it returns you to the hub. In the hub, F9 spawns it right where you stand.
+  Turn it off with YiBoss.Enabled in the config file; the key is YiBoss.SpawnKey.
 - Every run starts from the built-in Battle Memories data and nothing is saved;
   your jades, talisman style and arrows are kept between runs.
 - The talisman skill that destroys Tianhuo growths is always unlocked; returning to

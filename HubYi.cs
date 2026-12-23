@@ -206,8 +206,6 @@ namespace NineSolsMemoryPractice
                     sr.material = new Material(sr.sharedMaterial) { name = sr.sharedMaterial.name + " (Yi)" };
                 }
                 sprite.gameObject.AddComponent<YiRecolor>();
-                // PROBE: the body's renderer at spawn and a while later, against the player's
-                StartCoroutine(BodyProbe(sr));
             }
             groundY = transform.position.y;
             ShowHpBar();
@@ -420,50 +418,6 @@ namespace NineSolsMemoryPractice
                     }
                 }
             }
-        }
-
-        private System.Collections.IEnumerator BodyProbe(SpriteRenderer sr)
-        {
-            var psr = Player.i != null ? Player.i.transform.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r => r.name == "PlayerSprite") : null;
-            foreach (float wait in new[] { 0f, 2f })
-            {
-                if (wait > 0f)
-                {
-                    yield return new WaitForSeconds(wait);
-                }
-                if (sr == null)
-                {
-                    yield break;
-                }
-                Plugin.Log.LogInfo($"[HubYi] PROBE body +{wait}s yi: {DescribeRenderer(sr)}");
-                if (psr != null)
-                {
-                    Plugin.Log.LogInfo($"[HubYi] PROBE body +{wait}s player: {DescribeRenderer(psr)} pstate={Player.i.CurrentStateType}");
-                }
-            }
-        }
-
-        private static string DescribeRenderer(SpriteRenderer r)
-        {
-            var m = r.sharedMaterial;
-            var sb = new System.Text.StringBuilder($"enabled={r.enabled} active={r.gameObject.activeInHierarchy} color={r.color} sprite={(r.sprite != null ? r.sprite.name : "-")} mat={(m != null ? m.name + "/" + m.shader.name : "-")}");
-            if (m != null)
-            {
-                for (int i = 0; i < m.shader.GetPropertyCount(); i++)
-                {
-                    string n = m.shader.GetPropertyName(i);
-                    var t = m.shader.GetPropertyType(i);
-                    if (t == UnityEngine.Rendering.ShaderPropertyType.Float || t == UnityEngine.Rendering.ShaderPropertyType.Range)
-                    {
-                        sb.Append($" {n}={m.GetFloat(n):F2}");
-                    }
-                    else if (t == UnityEngine.Rendering.ShaderPropertyType.Color)
-                    {
-                        sb.Append($" {n}={m.GetColor(n)}");
-                    }
-                }
-            }
-            return sb.ToString();
         }
 
         private void OnSwordHit(EffectHitData data)
