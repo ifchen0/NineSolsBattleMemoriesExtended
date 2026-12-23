@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -36,6 +36,8 @@ namespace NineSolsMemoryPractice
         private const int ReviveOrbs = 4;
         // 定身玉: how long the talisman holds the player (monsters: boss 0.25, mini boss 0.5, others 1)
         private const float FreezeTime = 0.5f;
+        // 劍氣玉: the flying chi blade's own damage, on top of the swing's
+        private const float BladeDamage = 40f;
 
         private GameObject bigSwordDealer;
         private GameObject plainChargeDealer;
@@ -47,6 +49,7 @@ namespace NineSolsMemoryPractice
         private bool multiCounter;
         private float internalSince;
         private bool frozePlayer;
+        private SpriteRenderer bodySprite;
 
         /// <summary>The jade parts on the rig: the jade branch of the charged attack's hit boxes, the third swing's
         /// wave. Nodes of jades Yi does not have are switched off.</summary>
@@ -62,6 +65,7 @@ namespace NineSolsMemoryPractice
             SetNode(rig, "Foo Endure Jade", false);
             SetNode(rig, "背水效果/node(可關掉)", false);
             SetNode(rig, "Lucky Jade AbilityChecker/ItemPickerCircle", false);
+            bodySprite = rig.Find("PlayerSprite")?.GetComponent<SpriteRenderer>();
             Plugin.Log.LogInfo($"[HubYi] jades: bigSword={bigSwordDealer != null}/{plainChargeDealer != null} wave={swordWaveDealer != null}");
         }
 
@@ -108,6 +112,131 @@ namespace NineSolsMemoryPractice
             return "Attack3Charged";
         }
 
+        // ---- Hit explosions of 爆劍玉 and 劍氣玉 ----
+
+        private static GameObject chargedExplodeFx;
+
+        /// <summary>
+        /// The hit effect a sword dealer of the player's leaves on a monster: its FXDealerMaterialTag's entry for
+        /// flesh, else the tag's default. Yi's own dealers carry no tag, so his jade hits play it from here.
+        /// </summary>
+        private static GameObject HitFxOf(FXDealerMaterialTag tag)
+        {
+            if (tag == null)
+            {
+                return null;
+            }
+            var e = tag.entries?.FirstOrDefault(x => x != null && x.tag != null && x.tag.name.Contains("Flesh") && x.resultObj != null);
+            var po = e != null ? e.resultObj : tag.defaultFx;
+            return po != null ? po.gameObject : null;
+        }
+
+        /// <summary>The explosion of the player's jade charged slash and charged third swing (FooExplode 劍氣).</summary>
+        private static GameObject ChargedExplodeFx()
+        {
+            if (chargedExplodeFx == null && Player.i != null)
+            {
+                var d = Player.i.GetComponentsInChildren<EffectDealer>(true).FirstOrDefault(x => x.name == "[Dealer]蓄力斬 符爆");
+                chargedExplodeFx = HitFxOf(d != null ? d.FxMaterialTag : null);
+            }
+            return chargedExplodeFx;
+        }
+
+        /// <summary>A hit of Yi's landed on the player: the jade swings explode, the chi blade goes off.</summary>
+        internal void OnPlayerHit(DamageDealer dealer)
+        {
+            var go = dealer.gameObject;
+            if (go == bigSwordDealer || go == swordWaveDealer)
+            {
+                PlayHitFx(ChargedExplodeFx(), dealer.GetComponent<Collider2D>(), go == bigSwordDealer ? "big sword" : "wave swing");
+            }
+            dealer.GetComponentInParent<YiBlade>()?.Explode("hit");
+        }
+
+        /// <summary>Plays a hit effect where a hit box meets the player's body, facing the way Yi does.</summary>
+        internal void PlayHitFx(GameObject fx, Collider2D from, string what)
+        {
+            if (fx == null)
+            {
+                Plugin.Log.LogWarning($"[HubYi] no hit effect for {what}");
+                return;
+            }
+            var player = Player.i;
+            var bodyCol = player.GetComponentsInChildren<EffectReceiver>(true).FirstOrDefault(r => r.name == "DamageReceiver")?.GetComponent<Collider2D>();
+            Vector3 p = player.transform.position;
+            if (bodyCol != null)
+            {
+                var body = bodyCol.bounds;
+                p = from != null ? body.ClosestPoint(from.bounds.ClosestPoint(body.center)) : body.center;
+            }
+            p.z = player.transform.position.z;
+            var go = SingletonBehaviour<PoolManager>.Instance.BorrowOrInstantiate(fx, p, Quaternion.identity);
+            if (go == null)
+            {
+                return;
+            }
+            var sc = go.transform.localScale;
+            go.transform.localScale = new Vector3(Mathf.Abs(sc.x) * puppet.Facing, sc.y, sc.z);
+            // The player's explosion is an attack on monsters: Yi's copy only shows
+            int muted = YiBlade.Borrow(go, null).Muted;
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} hit effect {fx.name} for {what} at {p} (dealers muted {muted})");
+            TestShotOnce("hubyi_jade_fx_" + what.Replace(' ', '_') + (what == "chi blade" && farBlade ? "_far" : ""), 0.08f);
+            if (what == "chi blade" && farBlade)
+            {
+                TestShotOnce("hubyi_jade_fx_chi_blade_far_after", 0.35f);
+            }
+        }
+
+        private static readonly HashSet<string> testShotsTaken = new HashSet<string>();
+        /// <summary>Test runs: the blade under way was shot from afar, its hit gets a screenshot of its own.</summary>
+        internal static bool farBlade;
+
+        /// <summary>Test runs: one screenshot of a jade look, the first time it shows.</summary>
+        private void TestShotOnce(string name, float delay)
+        {
+            if (TestShots && testShotsTaken.Add(name))
+            {
+                StartCoroutine(ShotLater(name, delay));
+            }
+        }
+
+        // ---- 劍氣玉: the flying chi blade ----
+
+        /// <summary>
+        /// The chi blade the player's third swing wave shoots (Yee 氣刃 chi blade) only hits monsters. Shot by
+        /// Yi's wave, its own dealers are switched off and a dealer of Yi's on its ray cast box hits the player;
+        /// hitting or being parried, it goes off as the player's does on a monster (Hit Target).
+        /// </summary>
+        internal void TakeBlade(GameObject blade)
+        {
+            var det = blade.transform.Find("Projectile FSM/FSM Animator/LogicRoot/HitFXProvider/rayCastDetector");
+            var src = det != null ? det.GetComponent<BoxCollider2D>() : null;
+            if (src == null || blade.GetComponent<YiBlade>() != null)
+            {
+                Plugin.Log.LogWarning($"[HubYi] chi blade not taken: {blade.name} box={src != null}");
+                return;
+            }
+            var postureDealer = det.Find("Posture Dealer");
+            var hitTarget = postureDealer != null ? postureDealer.Find("[Sender] Hit Target")?.GetComponent<RCGEventSender>() : null;
+            var fx = HitFxOf(postureDealer != null ? postureDealer.GetComponent<EffectDealer>()?.FxMaterialTag : null);
+            var b = YiBlade.Borrow(blade, this);
+            var go = new GameObject("YiBladeDamage");
+            go.SetActive(false);
+            go.layer = LayerMask.NameToLayer("EffectDealer");
+            go.transform.SetParent(det, false);
+            var col = CopyShape(src, go);
+            var pa = go.AddComponent<ParriableAttackEffect>();
+            InitEvents(pa);
+            AccessTools.Field(typeof(ParriableAttackEffect), "_parriableOwner").SetValue(pa, b);
+            MakeDealer(go, col, BladeDamage, pa, b);
+            go.SetActive(true);
+            b.Arm(go, hitTarget, fx, pa);
+            float far = Mathf.Abs(blade.transform.position.x - Player.i.transform.position.x);
+            TestShotOnce(far > 80f ? "hubyi_jade_blade_fly_far" : "hubyi_jade_blade_fly", 0.12f);
+            farBlade = far > 80f;
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} chi blade taken at {blade.transform.position} (muted {b.Muted}, hit sender={hitTarget != null}, fx={(fx != null ? fx.name : "-")})");
+        }
+
         // ---- 無懼玉 ----
 
         /// <summary>Yi has 無懼玉.</summary>
@@ -128,6 +257,92 @@ namespace NineSolsMemoryPractice
             hp -= lost;
             internalInjury += lost;
             internalSince = Time.time;
+            if (lost > 0f)
+            {
+                InternalHurtLook();
+            }
+        }
+
+        private float flashUntil = -1f;
+        private Color flashColor;
+
+        /// <summary>
+        /// PlayerHealth.ReceiveRecoverableDamage: the body blinks the internal hurt colour (SpriteFlasher on the
+        /// _2dxFX_ColorRGB values of the body's material, which Yi's copy has without the script) and the
+        /// animator's second layer plays InternalHurt.
+        /// </summary>
+        private void InternalHurtLook()
+        {
+            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
+            flashColor = stat.InternalHurt_Hit;
+            flashUntil = Time.time + stat.ColorDuration;
+            SetBodyColor(flashColor);
+            PlayLayer1("InternalHurt", true);
+            TestShotOnce("hubyi_jade_internal_flash", 0.02f);
+        }
+
+        /// <summary>The blink fades back to no tint after its hold, as SpriteFlasher's tween does.</summary>
+        private void UpdateFlash()
+        {
+            if (flashUntil < 0f)
+            {
+                return;
+            }
+            var stat = SingletonBehaviour<GameCore>.Instance.gameStat;
+            float t = (Time.time - flashUntil) / Mathf.Max(0.01f, stat.ColorTweenBackTime);
+            if (t < 0f)
+            {
+                return;
+            }
+            var c = Color.Lerp(flashColor, new Color(0f, 0f, 0f, 1f), t);
+            SetBodyColor(c);
+            if (t >= 1f)
+            {
+                flashUntil = -1f;
+            }
+        }
+
+        private void SetBodyColor(Color c)
+        {
+            var m = bodySprite != null ? bodySprite.sharedMaterial : null;
+            if (m == null)
+            {
+                return;
+            }
+            m.SetFloat("_ColorR", c.r);
+            m.SetFloat("_ColorG", c.g);
+            m.SetFloat("_ColorB", c.b);
+            m.SetFloat("_Alpha", 1f - c.a);
+        }
+
+        private static readonly Dictionary<string, bool> layer1States = new Dictionary<string, bool>();
+
+        /// <summary>Plays a state of the animator's second layer, if the copied controller has it.</summary>
+        private void PlayLayer1(string state, bool restart)
+        {
+            var an = puppet.Animator;
+            if (an == null || an.layerCount < 2)
+            {
+                return;
+            }
+            if (!layer1States.TryGetValue(state, out bool has))
+            {
+                has = an.HasState(1, Animator.StringToHash(state));
+                layer1States[state] = has;
+                Plugin.Log.LogInfo($"[HubYi] layer 1 state {state}: {has}");
+            }
+            if (!has)
+            {
+                return;
+            }
+            if (restart)
+            {
+                an.Play(state, 1, 0f);
+            }
+            else
+            {
+                an.Play(state, 1);
+            }
         }
 
         /// <summary>
@@ -143,6 +358,8 @@ namespace NineSolsMemoryPractice
             float n = Mathf.Min(internalInjury, InternalPerSecond * dt);
             internalInjury -= n;
             hp = Mathf.Min(MaxHp, hp + n);
+            // PlayerHealth.RecoverInternalInjury
+            PlayLayer1("Internal Injury Healing", false);
         }
 
         private static float internalPerSecond = -1f;
@@ -451,7 +668,7 @@ namespace NineSolsMemoryPractice
                 parry.AutoParry = false;
             }
             var shield = boss.puppet.Animator.transform.Find("Foo Endure Jade");
-            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "Endure", "MultiCounter", "Revive" })
+            foreach (var what in new[] { "BigSword", "AirBigSword", "Wave", "WaveFar", "Endure", "MultiCounter", "Revive" })
             {
                 if (Current != boss)
                 {
@@ -491,6 +708,11 @@ namespace NineSolsMemoryPractice
                         boss.transform.position = new Vector3(player.transform.position.x + 60f, boss.groundY, boss.transform.position.z);
                         boss.Demo("Combo");
                         break;
+                    case "WaveFar":
+                        // Out of the swings' reach: only the chi blade gets to the player
+                        boss.transform.position = new Vector3(player.transform.position.x - 180f, boss.groundY, boss.transform.position.z);
+                        boss.Demo("Third");
+                        break;
                     case "Endure":
                         boss.Demo("Foo");
                         break;
@@ -511,7 +733,7 @@ namespace NineSolsMemoryPractice
                     {
                         shieldSeen = true;
                     }
-                    if (!shot && ((what.Contains("BigSword") && (m == "AttackCharged" || (boss.mode == Mode.Air && boss.moveHash == AirChargeHash))) || (what == "Wave" && m == "Attack3Charged")))
+                    if (!shot && ((what.Contains("BigSword") && (m == "AttackCharged" || (boss.mode == Mode.Air && boss.moveHash == AirChargeHash))) || (what.StartsWith("Wave") && m == "Attack3Charged")))
                     {
                         shot = true;
                         boss.StartCoroutine(ShotLater($"hubyi_jade_{what}", 0.15f));

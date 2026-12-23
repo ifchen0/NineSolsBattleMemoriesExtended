@@ -246,6 +246,13 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void MakeDealer(GameObject go, Collider2D col, float damage, bool canParry)
         {
+            MakeDealer(go, col, damage, canParry ? parriable : null, canParry ? this : null);
+        }
+
+        /// <summary>The same, parried through another owner (null: not parriable).</summary>
+        private void MakeDealer(GameObject go, Collider2D col, float damage, ParriableAttackEffect parry, IParriableOwner owner)
+        {
+            bool canParry = parry != null;
             AddBody(go);
             var ed = go.AddComponent<EffectDealer>();
             ed.type = EffectType.EnemyAttack;
@@ -254,7 +261,7 @@ namespace NineSolsMemoryPractice
             dd.damageAmount = damage;
             dd.type = DamageType.MonsterAttack;
             dd.parriable = canParry;
-            dd.bindingParry = canParry ? parriable : null;
+            dd.bindingParry = parry;
             dd.effectDealer = ed;
             var td = go.AddComponent<TriggerDetector>();
             InitEvents(ed);
@@ -270,7 +277,7 @@ namespace NineSolsMemoryPractice
             AccessTools.Field(typeof(EffectDealer), "fxTimingOverrider").SetValue(ed, dd);
             if (canParry)
             {
-                AccessTools.Field(typeof(DamageDealer), "_parriableOwner").SetValue(dd, this);
+                AccessTools.Field(typeof(DamageDealer), "_parriableOwner").SetValue(dd, owner);
             }
             AccessTools.Field(typeof(TriggerDetector), "myCollider").SetValue(td, col);
             AccessTools.Field(typeof(AbstractEmitter), "effectDealers").SetValue(td, new[] { ed });
@@ -920,6 +927,15 @@ namespace NineSolsMemoryPractice
                 case "Combo":
                     Combo(0.9f);
                     break;
+                case "Third":
+                    // The third swing where the boss stands, without closing in first
+                    queue.Clear();
+                    playing = ThirdSwing("Attack3");
+                    SetMode(Mode.Attack);
+                    puppet.MoveScale = 0.55f;
+                    SetAttackDir();
+                    puppet.Play(playing);
+                    break;
                 case "Foo":
                     chi = ChiMax;
                     StartFoo(false, 3);
@@ -1268,6 +1284,7 @@ namespace NineSolsMemoryPractice
             }
             modeTime += Time.deltaTime;
             RecoverInternal(Time.deltaTime);
+            UpdateFlash();
             if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
             {
                 dodgeUntil = Time.time + 0.05f;
@@ -1630,6 +1647,7 @@ namespace NineSolsMemoryPractice
             {
                 Current = null;
             }
+            yiFx.Clear();
             RemoveTalisman(false);
             ExpirePlayerFoo();
             Unfreeze(Player.i);
@@ -1740,18 +1758,59 @@ namespace NineSolsMemoryPractice
         /// <summary>Set while one of Yi's own FxPlayers borrows its effect from the pool.</summary>
         private static bool yiEmitting;
 
+        /// <summary>Effects Yi emitted lately, and when: pooled, so the player's own use of one later is told
+        /// apart by the time.</summary>
+        private static readonly Dictionary<GameObject, float> yiFx = new Dictionary<GameObject, float>();
+        private const float YiFxMemory = 1.5f;
+
+        /// <summary>A dealer of Yi's: on his rig, or on a chi blade he shot.</summary>
+        private static bool YiDealer(DamageDealer d)
+        {
+            return d != null && Current != null && (d.transform.IsChildOf(Current.transform) || d.GetComponentInParent<YiBlade>() != null);
+        }
+
         [HarmonyPatch(typeof(FxPlayer), nameof(FxPlayer.PlayCustomAt), typeof(Vector3), typeof(Vector3), typeof(Transform))]
         private static class YiEmitPatch
         {
-            private static void Prefix(FxPlayer __instance)
+            private static void Prefix(FxPlayer __instance, out bool __state)
             {
+                __state = yiEmitting;
                 // The player's talisman stuck on the boss is the player's own: its jades count
                 yiEmitting = Current != null && __instance != Current.playerFooFx && __instance.transform.IsChildOf(Current.transform);
             }
 
-            private static void Finalizer()
+            /// <summary>
+            /// Effects Yi emits are remembered a moment; a projectile one of them shoots in that time (the sword
+            /// wave's chi blade) is turned on the player.
+            /// </summary>
+            private static void Postfix(FxPlayer __instance, GameObject __result)
             {
-                yiEmitting = false;
+                if (__result == null || Current == null)
+                {
+                    return;
+                }
+                if (yiEmitting)
+                {
+                    yiFx[__result] = Time.time;
+                    return;
+                }
+                if (__result.GetComponent<Projectile>() == null)
+                {
+                    return;
+                }
+                for (var t = __instance.transform; t != null; t = t.parent)
+                {
+                    if (yiFx.TryGetValue(t.gameObject, out float at) && Time.time - at < YiFxMemory)
+                    {
+                        Current.TakeBlade(__result);
+                        return;
+                    }
+                }
+            }
+
+            private static void Finalizer(bool __state)
+            {
+                yiEmitting = __state;
             }
         }
 
@@ -1789,13 +1848,13 @@ namespace NineSolsMemoryPractice
             private static bool Prefix(PlayerHealth __instance, DamageDealer damageDealer, out float __state, ref bool __result)
             {
                 __state = __instance.currentValue;
-                if (damageDealer != null && Current != null && Current.mode == Mode.Dead && damageDealer.transform.IsChildOf(Current.transform))
+                if (YiDealer(damageDealer) && Current.mode == Mode.Dead)
                 {
                     __result = false;
                     return false;
                 }
                 // Test runs go on through every phase: a hit that would kill the player is logged and skipped
-                if (TestShots && damageDealer != null && Current != null && damageDealer.transform.IsChildOf(Current.transform)
+                if (TestShots && YiDealer(damageDealer)
                     && damageDealer.Value >= __instance.currentValue)
                 {
                     Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} lethal hit skipped (test): dmg={damageDealer.Value:F0} hp={__instance.currentValue:F0}/{__instance.maxHealth.Value:F0} in {Current.ModeName}");
@@ -1807,11 +1866,15 @@ namespace NineSolsMemoryPractice
 
             private static void Postfix(PlayerHealth __instance, DamageDealer damageDealer, bool __result, float __state)
             {
-                if (damageDealer == null || Current == null || !damageDealer.transform.IsChildOf(Current.transform))
+                if (!YiDealer(damageDealer))
                 {
                     return;
                 }
-                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} in {Current.ModeName} pstate={Player.i.CurrentStateType}");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} by {damageDealer.name} in {Current.ModeName} pstate={Player.i.CurrentStateType}");
+                if (__result)
+                {
+                    Current.OnPlayerHit(damageDealer);
+                }
             }
         }
 

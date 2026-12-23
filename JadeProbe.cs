@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -166,6 +166,24 @@ namespace NineSolsMemoryPractice
                     Plugin.Log.LogInfo($"[JadeVis] revive LootSpawner.{f.Name}={sv}");
                 }
             }
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>().Where(g => g.transform.parent == null && g.name.Contains("劍氣玉")))
+            {
+                Tree(go.transform, $"wave[{(go.scene.IsValid() ? go.scene.name : "prefab")}]");
+            }
+            HitFx(player);
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>().Where(g => g.transform.parent == null && g.name.Contains("氣刃")))
+            {
+                string tag = $"blade[{(go.scene.IsValid() ? go.scene.name : "prefab")}]";
+                Tree(go.transform, tag);
+                foreach (var c in go.GetComponentsInChildren<Component>(true))
+                {
+                    string n = c == null ? "" : c.GetType().Name;
+                    if (n.Contains("Dealer") || n.Contains("Projectile") || n.Contains("Shoot") || n.Contains("Bullet") || n.Contains("Hit") || n.Contains("Effect") || n.Contains("Collider") || n.Contains("Explo") || n.Contains("Pool"))
+                    {
+                        DumpFields(c, tag + " " + c.name);
+                    }
+                }
+            }
             foreach (var path in new[] { "Effect_Attack", "HitBoxManager" })
             {
                 var t = rig.Find(path);
@@ -216,6 +234,74 @@ namespace NineSolsMemoryPractice
                 }
                 Plugin.Log.LogInfo($"[JadeVis] {tag} {rel} active={t.gameObject.activeSelf} [{string.Join(", ", parts)}]");
             }
+        }
+
+        /// <summary>
+        /// Logs which hit effect each of the player's sword dealers (and the chi blade's) spawns on what it hits,
+        /// and the receiver material tags of the player's own receivers.
+        /// </summary>
+        private static void HitFx(Player player)
+        {
+            var dealers = player.GetComponentsInChildren<EffectDealer>(true).Select(d => (d, Path(d.transform))).ToList();
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>().Where(g => g.transform.parent == null && g.name.Contains("氣刃") && !g.scene.IsValid()))
+            {
+                dealers.AddRange(go.GetComponentsInChildren<EffectDealer>(true).Select(d => (d, "blade/" + d.name)));
+            }
+            var seen = new HashSet<FXDealerMaterialTag>();
+            foreach (var (d, path) in dealers)
+            {
+                var tag = d.FxMaterialTag;
+                Plugin.Log.LogInfo($"[JadeFx] dealer {path} type={d.type} fxTag={(tag != null ? tag.name : "-")}");
+                if (tag != null && seen.Add(tag))
+                {
+                    string entries = tag.entries == null ? "" : string.Join(", ", tag.entries.Where(e => e != null).Select(e => $"{(e.tag != null ? e.tag.name : "-")}->{(e.resultObj != null ? e.resultObj.name : "-")}"));
+                    string extra = tag.extraDefaultFx == null ? "" : string.Join("/", tag.extraDefaultFx.Where(x => x != null).Select(x => x.name));
+                    Plugin.Log.LogInfo($"[JadeFx] tag {tag.name}: default={(tag.defaultFx != null ? tag.defaultFx.name : "-")} extra={extra} entries: {entries}");
+                }
+            }
+            foreach (var r in player.GetComponentsInChildren<EffectReceiver>(true))
+            {
+                Plugin.Log.LogInfo($"[JadeFx] player receiver {Path(r.transform)} type={r.effectType} fxTag={(r.FxMaterialTag != null ? r.FxMaterialTag.name : "-")}");
+            }
+        }
+
+        /// <summary>Logs the plain, enum, layer mask and object reference fields of one component.</summary>
+        private static void DumpFields(Component c, string tag)
+        {
+            var parts = new List<string>();
+            for (var t = c.GetType(); t != null && t != typeof(MonoBehaviour) && t != typeof(Component); t = t.BaseType)
+            {
+                foreach (var f in t.GetFields(Fields))
+                {
+                    var ft = f.FieldType;
+                    string v = Safe(() =>
+                    {
+                        object o = f.GetValue(c);
+                        if (o == null)
+                        {
+                            return null;
+                        }
+                        if (o is Object uo)
+                        {
+                            return uo != null ? uo.name : null;
+                        }
+                        if (ft.IsPrimitive || ft.IsEnum || o is string || o is LayerMask || o is Vector2 || o is Vector3)
+                        {
+                            return o is LayerMask lm ? "mask" + lm.value : o.ToString();
+                        }
+                        return null;
+                    });
+                    if (v != null)
+                    {
+                        parts.Add(f.Name + "=" + v);
+                    }
+                }
+            }
+            if (c is Collider2D col)
+            {
+                parts.Add($"layer={LayerMask.LayerToName(c.gameObject.layer)} trigger={col.isTrigger} enabled={col.enabled}");
+            }
+            Plugin.Log.LogInfo($"[JadeVis] {tag} {c.GetType().Name}: {string.Join(" ", parts)}");
         }
 
         private static List<FieldInfo> FieldsOf(System.Type type, Dictionary<System.Type, List<FieldInfo>> cache)
