@@ -1443,6 +1443,34 @@ namespace NineSolsMemoryPractice
             SyncShapes();
             SyncPlayerFooAnchor();
             UpdateHpBar();
+            if (TestShots)
+            {
+                CheckNoMaterial();
+            }
+        }
+
+        private readonly HashSet<string> noMaterialSeen = new HashSet<string>();
+
+        /// <summary>Test check: a renderer on Yi that draws with no material shows in Unity's magenta; logged once per object and move.</summary>
+        private void CheckNoMaterial()
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled || r.sharedMaterial != null)
+                {
+                    continue;
+                }
+                var sr = r as SpriteRenderer;
+                if (sr != null && (sr.sprite == null || sr.color.a <= 0.01f))
+                {
+                    continue;
+                }
+                string path = RelPath(r.transform, puppet.Animator.transform) ?? r.name;
+                if (noMaterialSeen.Add(path + "@" + ModeName))
+                {
+                    Plugin.Log.LogWarning($"[HubYi] NOMAT {Time.time:F2} mode={ModeName} {path} {r.GetType().Name} sprite={(sr != null ? sr.sprite.name : "-")}");
+                }
+            }
         }
 
         // Walls: the body stops this far short of a wall, and the ray runs this high above the feet

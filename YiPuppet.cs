@@ -66,6 +66,26 @@ namespace NineSolsMemoryPractice
             {
                 col.enabled = false;
             }
+            // Some effect sprites get their material from a script at run time (a gold glow, a blend mode), and
+            // some copy the body's frame each frame; with those scripts gone they would draw in Unity's magenta
+            // in a frozen pose. Taken out: the animator may switch a renderer back on, but not a missing one.
+            int noMaterial = 0;
+            foreach (var r in rig.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.sharedMaterial != null)
+                {
+                    continue;
+                }
+                noMaterial++;
+                if (r is SpriteRenderer)
+                {
+                    DestroyImmediate(r);
+                }
+                else
+                {
+                    r.enabled = false;
+                }
+            }
 
             var root = new GameObject("YiPuppet");
             root.transform.position = position;
@@ -92,7 +112,7 @@ namespace NineSolsMemoryPractice
                     puppet.Animator.SetFloat(p.nameHash, src.GetFloat(p.nameHash));
                 }
             }
-            Plugin.Log.LogInfo($"[YiPuppet] built at {position}, kept {rig.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts, removed: "
+            Plugin.Log.LogInfo($"[YiPuppet] built at {position}, {noMaterial} renderers without a material taken out, kept {rig.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts, removed: "
                 + string.Join(", ", removed.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}x{kv.Value}")));
             puppet.Play("Idle");
             return puppet;
