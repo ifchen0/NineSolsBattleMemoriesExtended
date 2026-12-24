@@ -236,6 +236,24 @@ namespace NineSolsMemoryPractice
         {
             yield return new Case { Id = "P-01", Gap = 50f, Input = SwingAtParry(false), Check = r => Need((r.Has("PARRY"), "not parried from the front"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "P-02", Gap = 50f, Input = SwingAtParry(true), Check = r => Need((r.Has("BEHIND parry"), "parried from behind"), (r.YiHurt > 0, "not hit from behind")) };
+            // The player's ground parry, as in the game: only facing the hit (no direction held). Only the first
+            // swing counts: a hit player turns to face Yi, and the next swing is parried
+            yield return new Case { Id = "P-03", Gap = 60f, AutoParry = true, Input = SwingAtPlayer(true), Watch = 1.5f, Check = r => Need((!r.Between("-> Attack", "-> ", "PARRIED"), "parried with the back to Yi"), (r.PlayerHit, "not hit")) };
+            yield return new Case { Id = "P-04", Gap = 60f, AutoParry = true, Input = SwingAtPlayer(false), Watch = 1.5f, Check = r => Need((r.Between("-> Attack", "-> ", "PARRIED"), "not parried facing Yi")) };
+        }
+
+        /// <summary>Yi's swing at the player on the ground, the player facing him or away.</summary>
+        private static System.Func<HubYi, Player, CaseRun, IEnumerator> SwingAtPlayer(bool away)
+        {
+            return (boss, player, run) => SwingAtPlayerRun(boss, player, away);
+        }
+
+        private static IEnumerator SwingAtPlayerRun(HubYi boss, Player player, bool away)
+        {
+            player.Facing = away ? Facings.Left : Facings.Right;
+            boss.Face(-1f);
+            boss.Combo(1f);
+            yield return new WaitForSeconds(1.2f);
         }
 
         /// <summary>The player's swing, and Yi parrying facing the player or away from him.</summary>

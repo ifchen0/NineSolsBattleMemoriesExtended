@@ -299,6 +299,9 @@ namespace NineSolsMemoryPractice
             dd.type = DamageType.MonsterAttack;
             dd.parriable = canParry;
             dd.bindingParry = parry;
+            // As every boss body attack and projectile in the game: a ground parry must face the hit (or hold
+            // toward it). The field's default, IgnoreFacing, let a parry with the back to Yi block too.
+            dd.facingDetectionRule = FacingDetectionRule.FaceToFace;
             dd.effectDealer = ed;
             var td = go.AddComponent<TriggerDetector>();
             InitEvents(ed);

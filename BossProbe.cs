@@ -52,7 +52,43 @@ namespace NineSolsMemoryPractice
                 var other = m.GetComponentsInChildren<MonoBehaviour>(true).Select(b => b.GetType().Name)
                     .GroupBy(n => n).OrderByDescending(gr => gr.Count()).Select(gr => $"{gr.Key}x{gr.Count()}");
                 Plugin.Log.LogInfo("[BossProbe]   components: " + string.Join(", ", other));
+                foreach (var d in m.GetComponentsInChildren<DamageDealer>(true))
+                {
+                    LogFacing("  dealer", d, m.transform);
+                }
             }
+            // Dealers not under a monster: pooled bullets in the scene and prefab assets (projectiles)
+            var seen = new System.Collections.Generic.HashSet<string>();
+            foreach (var d in Resources.FindObjectsOfTypeAll<DamageDealer>())
+            {
+                if (d.GetComponentInParent<MonsterBase>(true) != null || (player != null && d.transform.IsChildOf(player.transform)))
+                {
+                    continue;
+                }
+                string where = d.gameObject.scene.IsValid() ? "scene" : "asset";
+                if (seen.Add(where + "|" + d.transform.root.name + "|" + d.name))
+                {
+                    LogFacing(" other " + where, d, d.transform.root);
+                }
+            }
+        }
+
+        /// <summary>A damage dealer's facing rule, attack direction and parry binding.</summary>
+        private static void LogFacing(string tag, DamageDealer d, Transform root)
+        {
+            Plugin.Log.LogInfo($"[BossProbe] {tag} facing={d.facingDetectionRule} dir={d.GlobalAttackDir} parriable={d.parriable} "
+                + $"bindParry={(d.bindingParry != null)} dmg={d.damageAmount} {Rel(d.transform, root)}");
+        }
+
+        private static string Rel(Transform t, Transform root)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            for (var x = t; x != null && x != root.parent; x = x.parent)
+            {
+                parts.Add(x.name);
+            }
+            parts.Reverse();
+            return string.Join("/", parts);
         }
 
         private static void DumpAnimator(string owner, Animator animator)
