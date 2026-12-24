@@ -8,9 +8,10 @@ namespace NineSolsMemoryPractice
     {
         // ---- Homing arrows on their way ----
         //
-        // 追蹤箭 Lv3 lets several arrows go with one shot, arriving 0.4, 1.4 and 2 s after it (test A-28). The
-        // shot is read once, when the player starts it; the arrows after the first came in unseen, and the shot's
-        // end was read as a whiff and run at. Each arrow that chases Yi is now watched as it comes.
+        // A 追蹤箭 Lv3 arrow circles back at Yi after each hit, about once a second (test A-28: one arrow, hits at
+        // 0.1, 0.9 and 1.9 s), and shots fired one after another stay on screen together. The shot is read once,
+        // when the player starts it; the returns came in unseen, and the shot's end was read as a whiff and run
+        // at. Each arrow that chases Yi is now watched as it comes.
 
         /// <summary>Homing arrows that took Yi as their target (ArrowFollowPatch).</summary>
         private static readonly List<PlayerArrowProjectileFollower> chasingArrows = new List<PlayerArrowProjectileFollower>();
@@ -22,6 +23,16 @@ namespace NineSolsMemoryPractice
         /// early enough for the frame steps (the arrow flies near 950 a second).
         /// </summary>
         private const float HomingParryLead = 0.12f;
+
+        /// <summary>
+        /// Arrows from both sides within this of each other are met with one air parry, which takes every side
+        /// and blocks for 0.35 s (from the first arrow's parry the second still lands in it). Further apart, the
+        /// ground parry turns to each in its turn (it starts 0.12 s ahead, after the first one's deflect).
+        /// </summary>
+        private const float CrossfireGap = 0.2f;
+
+        /// <summary>How soon the first of the two arrows is looked at for the jump: the jump plus the parry lead.</summary>
+        private const float CrossfireLook = 0.25f;
 
         /// <summary>Homing arrows still chasing Yi.</summary>
         private bool ArrowsChasing
@@ -63,6 +74,7 @@ namespace NineSolsMemoryPractice
             var target = arrowTarget;
             PlayerArrowProjectileFollower soonest = null;
             float soonestEta = float.MaxValue;
+            var etas = new List<(float eta, float side)>();
             foreach (var a in chasingArrows)
             {
                 var pos = a.transform.position;
@@ -82,17 +94,31 @@ namespace NineSolsMemoryPractice
                     continue;
                 }
                 float eta = d.magnitude / closing;
+                etas.Add((eta, pos.x - transform.position.x));
                 if (eta < soonestEta)
                 {
                     soonestEta = eta;
                     soonest = a;
                 }
             }
-            if (soonest == null || soonestEta > HomingParryLead || IsBlocking)
+            if (soonest == null || IsBlocking)
             {
                 return;
             }
             float side = soonest.transform.position.x - transform.position.x;
+            if (!Airborne && soonestEta <= CrossfireLook && HomingParryFree && Crossfire(etas, soonestEta, side))
+            {
+                Think($"air parry the homing arrows from both sides ({soonestEta:F2}s off)");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing crossfire: {string.Join(", ", etas.ConvertAll(e => $"{e.eta:F2}s at {e.side:F0}"))}");
+                hurtVel = 0f;
+                Face(side);
+                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = Mathf.Max(0.02f, soonestEta - HomingParryLead) });
+                return;
+            }
+            if (soonestEta > HomingParryLead)
+            {
+                return;
+            }
             if (Airborne)
             {
                 if (mode == Mode.Air && segment == null && airAction == null)
@@ -103,16 +129,44 @@ namespace NineSolsMemoryPractice
                 }
                 return;
             }
-            bool free = mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space || mode == Mode.Parry
-                // A parry's own deflect is parried out of at once, as the player parries again from it
-                || (mode == Mode.Hurt && lie == Lie.None && (modeTime >= HurtCancelAt || (hurtAnim != null && hurtAnim.StartsWith("ParryDeflect"))));
-            if (!free)
+            if (!HomingParryFree)
             {
                 return;
             }
             Think($"parry the homing arrow from the {(Mathf.Sign(side) == puppet.Facing ? "front" : "back")} ({soonestEta:F2}s off)");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing parry: {chasingArrows.Count} chasing, soonest {HomingArrowWhere(soonest)}");
             hurtVel = 0f;
             StartParry(side);
+        }
+        /// <summary>On the ground, free to parry a homing arrow.</summary>
+        private bool HomingParryFree => mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space || mode == Mode.Parry
+            // A parry's own deflect is parried out of at once, as the player parries again from it
+            || (mode == Mode.Hurt && lie == Lie.None && (modeTime >= HurtCancelAt || (hurtAnim != null && hurtAnim.StartsWith("ParryDeflect"))));
+
+        /// <summary>Another arrow coming from the other side soon after the first.</summary>
+        private static bool Crossfire(List<(float eta, float side)> etas, float firstEta, float firstSide)
+        {
+            foreach (var (eta, side) in etas)
+            {
+                if (Mathf.Abs(side) >= FrontSlack && Mathf.Sign(side) != Mathf.Sign(firstSide) && eta - firstEta <= CrossfireGap)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Log: which homing arrow, where it is from Yi and which way it flies (facing and the arrow's step this frame).</summary>
+        private string HomingArrowWhere(Component c)
+        {
+            var a = c != null ? c.GetComponentInParent<PlayerArrowProjectileFollower>() : null;
+            if (a == null)
+            {
+                return "arrow ?";
+            }
+            var pos = a.transform.position;
+            string step = arrowLastPos.TryGetValue(a, out var last) && Time.deltaTime > 0f ? $"{(pos.x - last.x) / Time.deltaTime:F0},{(pos.y - last.y) / Time.deltaTime:F0}" : "?";
+            return $"arrow #{a.GetInstanceID()} at {pos.x - transform.position.x:F0},{pos.y - transform.position.y:F0} v {step} facing {puppet.Facing}";
         }
     }
 }

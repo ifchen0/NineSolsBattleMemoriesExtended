@@ -150,6 +150,8 @@ namespace NineSolsMemoryPractice
             yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
             yield return M("FooHold", 2.5f).At(0f, Op.Hold, "Foo").At(2.0f, Op.Release, "Foo");
             yield return M("Arrow", 1.8f).At(0f, Op.Tap, "Arrow");
+            // Shots one after another: the homing arrows stay on screen together
+            yield return M("ArrowRapid", 2.6f).At(0f, Op.Tap, "Arrow").At(0.4f, Op.Tap, "Arrow").At(0.8f, Op.Tap, "Arrow").At(1.2f, Op.Tap, "Arrow");
             // A roll at the boss cut into the palm at 0.22 s, as fast as the player's rules allow
             yield return M("RollFoo", 1.8f).At(0f, Op.Hold, "Right").At(0.02f, Op.Tap, "Dodge").At(0.24f, Op.Tap, "Foo").At(0.3f, Op.Release, "Right");
             yield return M("Parry", 1.0f).At(0f, Op.Tap, "Parry");

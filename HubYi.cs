@@ -500,7 +500,7 @@ namespace NineSolsMemoryPractice
             bool arrow = IsPlayerArrow(data.dealer);
             if (arrow)
             {
-                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking}");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking} {HomingArrowWhere(data.dealer)}");
             }
             // The exploding arrow's blast hurts as the ground does: nothing stops it
             unblockable |= IsArrowBlast(data.dealer);
