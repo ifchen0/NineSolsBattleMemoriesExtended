@@ -442,6 +442,7 @@ namespace NineSolsMemoryPractice
         /// <summary>The two air slashes of a jump; the hit boxes come from the clips, the physics goes on.</summary>
         private void AirAttack()
         {
+            DropHold("air slash");
             airAction = airHits == 0 ? "AirAttack" : "AirAttack2";
             airHits++;
             puppet.MoveScale = 1f;
@@ -528,6 +529,12 @@ namespace NineSolsMemoryPractice
             vel = Vector2.zero;
             // The player's landing sound is not in the landing clip; its own player needs a script the copy lacks
             PlaySfx("Player_SFX_Land");
+            // Player.ResetJumpAndDash: the landing clears the roll cooldown
+            yiRollReadyAt = 0f;
+            if (BlitzLanded())
+            {
+                return;
+            }
             var player = Player.i;
             if (plan != null && plan.FaceBack && player != null)
             {

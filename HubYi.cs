@@ -859,6 +859,7 @@ namespace NineSolsMemoryPractice
 
         private void SetMode(Mode m)
         {
+            BlitzModeChange(m);
             // The charge kept through a parry is lost to anything but the parry and the charge itself (a hurt)
             if (m != Mode.Parry && m != Mode.ChargeUp)
             {
@@ -920,6 +921,12 @@ namespace NineSolsMemoryPractice
                 ToIdle(0.1f);
                 return;
             }
+            // A rhythm pattern runs its beats from the stand (an approach that arrives mid pattern called this)
+            if (InPattern)
+            {
+                ToIdle(0f);
+                return;
+            }
             var ps = Player.i != null ? Player.i.CurrentStateType : PlayerStateType.Normal;
             // A detonation seen but not yet acted on (the reaction time): nothing else is started meanwhile
             if (seen == Read.Detonate)
@@ -939,6 +946,11 @@ namespace NineSolsMemoryPractice
                 {
                     return;
                 }
+            }
+            // Attack held (full strength): let go in reach, else closed in on
+            if (HoldDecide(dx))
+            {
+                return;
             }
             // A charge glowing: kept out of its reach, or broken from close by; just outside it, waited out
             if (Player.i != null && ChargeShows(Player.i))
@@ -976,6 +988,11 @@ namespace NineSolsMemoryPractice
             {
                 healEscapeUsed = true;
                 Escape(dx, "to heal");
+                return;
+            }
+            // Full strength: a charge held from beyond close range, a blitz from far
+            if (FullStrengthDecide(dx))
+            {
                 return;
             }
             if (TryStartPattern(dx))
@@ -1268,6 +1285,11 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void StartCharge(bool air)
         {
+            if (ChargeAlreadyHeld())
+            {
+                return;
+            }
+            chargeFromHold = false;
             SetMode(Mode.ChargeUp);
             chargeAir = air;
             chargeStage = 0;
@@ -1293,6 +1315,8 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void StartMove(string name, float xScale, float after, bool faceBack = false)
         {
+            string asked = name;
+            name = DashAttackWhileHolding(name);
             var c = GetCurve(name);
             if (c == null)
             {
@@ -1313,6 +1337,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             SetAttackDir();
             SetMode(Mode.Move);
+            AfterDashForHold(asked);
             StepMove();
         }
 
@@ -1346,6 +1371,11 @@ namespace NineSolsMemoryPractice
                     parryStart = Time.time;
                     parryRoll = null;
                 }
+            }
+            // A blitz roll is cut into its next step
+            if (BlitzRollTick(t))
+            {
+                return;
             }
             // Through the player: the roll's recovery is cut by an attack on its back, as the player cancels one
             if (rollThenAttack && t >= RollCutAt)
@@ -1473,6 +1503,11 @@ namespace NineSolsMemoryPractice
                 ToIdle(Rhythm() + EaseRecover * Ease);
                 return;
             }
+            // Attack held: the swing is the charged attack when it is full
+            if (queue.Peek() != "AttackCharged" && SwingWhileHolding())
+            {
+                return;
+            }
             // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in
             if (queue.Peek() != "AttackCharged" && CloseIn())
             {
@@ -1517,6 +1552,7 @@ namespace NineSolsMemoryPractice
             {
                 dodgeUntil = Time.time + 0.05f;
             }
+            BlitzUpdate(Time.deltaTime);
             // PlayerRollState switches the receivers off for the roll: nothing lands, a talisman neither
             bool open = Time.time >= dodgeUntil;
             if (hurtCol != null && hurtCol.enabled != open)
@@ -1606,6 +1642,11 @@ namespace NineSolsMemoryPractice
                         chargeStage = 1;
                         puppet.MoveScale = 0f;
                         puppet.Play("Idle");
+                        // Full strength: the charge is held on the move from here
+                        if (MayTakeHold())
+                        {
+                            break;
+                        }
                     }
                     if (chargeStage >= 1)
                     {
@@ -1629,10 +1670,20 @@ namespace NineSolsMemoryPractice
                         }
                         else if (HoldsChargeForLanding(player, dx))
                         {
+                            if (!chargeWaitLogged)
+                            {
+                                chargeWaitLogged = true;
+                                Think($"charge waits for the player's landing (dy {player.transform.position.y - transform.position.y:F0})");
+                            }
                             // The player is up in the air close by: the swing waits for it to come down
                         }
                         else if (!HeldChargeGoes(player, dx))
                         {
+                            if (!chargeWaitLogged)
+                            {
+                                chargeWaitLogged = true;
+                                Think($"charge waits: player at {Mathf.Abs(dx):F0} in {player.CurrentStateType}");
+                            }
                             // Out of reach: the full charge is held for its moment
                         }
                         else
@@ -2309,6 +2360,11 @@ namespace NineSolsMemoryPractice
             {
                 yield return PlayerComboTest(boss, player);
             }
+            // Movement chains (roll, jump, roll, palm / charged attack) through the pad; "chains=+R+h+R" picks one
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("chains")))
+            {
+                yield return PlayerChainTest(boss, player);
+            }
             // A talisman on a low boss set off by the player through the pad (palm, then the talisman button
             // held): without 無懼玉 the boss breaks it, with it he takes the blast
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "detonate"))
@@ -2422,6 +2478,11 @@ namespace NineSolsMemoryPractice
             }
             // Rhythm patterns against a player who parries every hit (each accurate parry knocks the boss back),
             // and the roll punish against a player who rolls at the explosion, through the boss and away from it
+            // Full strength movement chains and the held charge (explicit only)
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "blitz"))
+            {
+                yield return BlitzTest(boss, player, parry);
+            }
             if (Current == boss && Phase("rhythm"))
             {
                 Plugin.Log.LogInfo("[HubYi] ===== test phase rhythm");

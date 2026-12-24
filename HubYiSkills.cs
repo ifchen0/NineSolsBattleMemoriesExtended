@@ -57,6 +57,8 @@ namespace NineSolsMemoryPractice
         /// <summary>The spin kick: the clip plays while the jump physics go on, as PlayerJumpKickState does.</summary>
         private void Kick()
         {
+            // The kick is down + attack: attack cannot be held through it
+            DropHold("kick");
             airAction = KickClip;
             // The real kick has no drift of its own: the jump physics alone move it
             puppet.MoveScale = 0f;

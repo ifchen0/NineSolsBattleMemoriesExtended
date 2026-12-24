@@ -5,7 +5,7 @@ namespace NineSolsMemoryPractice
     /// <summary>
     /// Yi's health sets how loose he plays: at full health he reacts later, lets some moves come, rests after
     /// his attacks and does not chase every opening; as it runs down he tightens up, to his full strength at
-    /// 30% and under.
+    /// half health and under.
     /// The potions he still has do not count (he seldom gets the time to drink them). Once he has been killed
     /// (the revive used), he plays at full strength for the rest of the fight.
     /// </summary>
@@ -24,7 +24,7 @@ namespace NineSolsMemoryPractice
         private const float EaseSkipPursue = 0.5f;
 
         /// <summary>Health share under which he is at full strength.</summary>
-        private const float EaseFloorHp = 0.3f;
+        private const float EaseFloorHp = 0.5f;
 
         /// <summary>1 at full health down to 0 at EaseFloorHp and under; 0 once the revive is used.</summary>
         private float Ease

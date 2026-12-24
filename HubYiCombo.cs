@@ -114,7 +114,8 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private const float MoveRollGap = 3f;
         private float lastMoveRollAt = -99f;
-        private bool MoveRollReady => Time.time - lastMoveRollAt >= MoveRollGap;
+        // At full strength the player's own rule instead: the roll cooldown (cleared on landing)
+        private bool MoveRollReady => Ease <= 0f ? RollCooled : Time.time - lastMoveRollAt >= MoveRollGap;
         private void MoveRolled() => lastMoveRollAt = Time.time;
 
         /// <summary>
