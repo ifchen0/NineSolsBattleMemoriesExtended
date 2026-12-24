@@ -16,7 +16,7 @@ namespace NineSolsMemoryPractice
     {
         public const string PluginGuid = "ninesols.memorypractice";
         public const string PluginName = "Battle Memories Extended";
-        public const string PluginVersion = "0.9.3";
+        public const string PluginVersion = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
