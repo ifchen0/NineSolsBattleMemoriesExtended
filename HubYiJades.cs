@@ -329,6 +329,7 @@ namespace NineSolsMemoryPractice
                 PlayHitFx(ChargedExplodeFx(), dealer.GetComponent<Collider2D>(), go == bigSwordDealer ? "big sword" : "wave swing");
             }
             dealer.GetComponentInParent<YiBlade>()?.Spend("hit");
+            HitRecover(dealer);
         }
 
         /// <summary>Plays a hit effect where a hit box meets the player's body, facing the way Yi does.</summary>
@@ -505,8 +506,13 @@ namespace NineSolsMemoryPractice
 
         private void SetBodyColor(Color c)
         {
-            var m = bodySprite != null ? bodySprite.sharedMaterial : null;
-            if (m == null)
+            SetTint(bodySprite != null ? bodySprite.sharedMaterial : null, c);
+        }
+
+        /// <summary>The body's _2dxFX_ColorRGB tint; (0, 0, 0, 1) is none, where a blink fades back to.</summary>
+        private static void SetTint(Material m, Color c)
+        {
+            if (m == null || !m.HasProperty("_ColorR"))
             {
                 return;
             }
@@ -607,6 +613,151 @@ namespace NineSolsMemoryPractice
                 }
             }
             Plugin.Log.LogInfo($"[HubYi] internal injury heals {internalPerSecond:F1}/s after {internalStartAfter:F1}s");
+        }
+
+        // ---- 快攻玉 and hit recovery (NormalAttackHitRecoverInternalInjury) ----
+
+        /// <summary>
+        /// 快攻玉 (PlayerAttackState: melee cooldown 0.3332 -> 0.2499 s, each swing 5 recoverable damage). Measured
+        /// on the player (test "chains", 0AAA / Q0AAA): next swing at 0.34-0.35 s without, 0.25 s with; the
+        /// third swing frees at 0.67 s either way. Yi chained only at each clip's end before (Attack1 0.6 s).
+        /// </summary>
+        private const float QuickSwingGap = 0.25f;
+        private const float QuickSwingCost = 5f;
+
+        /// <summary>The player's hit recovery per swing hit (PlayerAttackState.AttackChipDamageRecovery), the third x2.</summary>
+        private static float hitRecovery = -1f;
+
+        private static float HitRecovery
+        {
+            get
+            {
+                if (hitRecovery < 0f && Player.i != null)
+                {
+                    var atk = Player.i.GetComponentsInChildren<PlayerAttackState>(true).FirstOrDefault();
+                    hitRecovery = atk != null && atk.AttackChipDamageRecovery != null ? atk.AttackChipDamageRecovery.Value : 7f;
+                    Plugin.Log.LogInfo($"[HubYi] swing hit recovery {hitRecovery:F1} (player health)");
+                }
+                return hitRecovery < 0f ? 7f : hitRecovery;
+            }
+        }
+
+        /// <summary>The next ground swing of a combo may start now (快攻玉), before the clip ends.</summary>
+        private bool QuickChainReady => (playing == "Attack1" || playing == "Attack2") && modeTime >= QuickSwingGap
+            && queue.Count > 0 && queue.Peek() != "AttackCharged";
+
+        /// <summary>快攻玉's price at each swing: internal injury, in player health scaled to Yi's.</summary>
+        private void QuickSwingPaid()
+        {
+            TakeInternal(QuickSwingCost / PlayerScale);
+        }
+
+        private static bool UnderNode(Transform t, string name)
+        {
+            for (; t != null; t = t.parent)
+            {
+                if (t.name == name)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A sword hit on the player gives internal injury back, as PlayerAttackState.Hitted with the jade: the
+        /// swings and the charged attack, the third swing twice. Only hits the player took (no parried ones).
+        /// </summary>
+        private void HitRecover(DamageDealer dealer)
+        {
+            var t = dealer.transform;
+            bool third = UnderNode(t, "Third Attack") || UnderNode(t, "Third Attack withFooCharge");
+            if (internalInjury <= 0f || dealer.GetComponentInParent<YiBlade>() != null
+                || !(third || UnderNode(t, "AttackFront") || UnderNode(t, "ChargedAttackFront")))
+            {
+                return;
+            }
+            float back = Mathf.Min(internalInjury, HitRecovery * (third ? 2f : 1f) / PlayerScale);
+            internalInjury -= back;
+            hp = Mathf.Min(MaxHp, hp + back);
+            PlayLayer1("Internal Injury Healing", false);
+        }
+
+        // ---- 刺蝟玉 ----
+
+        /// <summary>
+        /// 刺蝟玉 (ReflectJade), as HubYiParry does it for the player: an accurate parry sends the player's reflect
+        /// damage (Player.parryReflectDealer) back as internal injury; not for arrows.
+        /// </summary>
+        private void ReflectOnParry(EffectHitData data)
+        {
+            var player = Player.i;
+            var reflect = player != null ? player.parryReflectDealer : null;
+            if (reflect == null || player.health.IsDead || (data.dealer != null && data.dealer.detailType == EffectDetailType.Ranged))
+            {
+                return;
+            }
+            float value = reflect.FinalValue;
+            player.health.ReceiveRecoverableDamage(value);
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} REFLECT (刺蝟玉) internal {value:F0} player hp={player.health.CurrentHealthValue:F0}");
+        }
+
+        // ---- 奉還玉 ----
+
+        /// <summary>
+        /// Share of the parries Yi turns into the counter stance while his internal injury is worth moving: its
+        /// first 0.333 s parry as the plain parry does, and the counter that follows carries the injury over.
+        /// </summary>
+        private const float CounterForParryRate = 0.7f;
+
+        /// <summary>The counter stance from the decision at 40-100 (8% without injury to move).</summary>
+        private const float CounterStanceRateInjured = 0.3f;
+
+        /// <summary>The player's health per boss health: internal injury is moved in the player's units.</summary>
+        private float PlayerScale => Player.i != null ? Player.i.health.maxHealth.Value / MaxHp : 1f;
+
+        /// <summary>The most a counter moves over (PlayerStatData.JadeTransferChipDamage), in player health.</summary>
+        private float TransferCap => Player.i != null && Player.i.statData.JadeTransferChipDamage != null ? Player.i.statData.JadeTransferChipDamage.Value : 0f;
+
+        /// <summary>What a counter now would move over, in player health.</summary>
+        private float TransferNow => Mathf.Min(internalInjury * PlayerScale, TransferCap);
+
+        /// <summary>Internal injury worth a counter, in player health: a tenth of the player's, or the cap if lower.</summary>
+        private const float InternalHighShare = 0.1f;
+
+        private bool InternalHigh => TransferCap > 0f && Player.i != null
+            && TransferNow >= Mathf.Min(TransferCap, Player.i.health.maxHealth.Value * InternalHighShare);
+
+        /// <summary>
+        /// 奉還玉 (CounterTransferInternalDamageJade), as HubYiParry does it for the player: the counter takes Yi's
+        /// own internal injury along, up to the cap, and that much comes back to his health. Returns the amount
+        /// added to the counter's injury on the player.
+        /// </summary>
+        private float TransferOnCounter()
+        {
+            float moved = TransferNow;
+            if (moved <= 0f)
+            {
+                return 0f;
+            }
+            float back = moved / PlayerScale;
+            internalInjury = Mathf.Max(0f, internalInjury - back);
+            hp = Mathf.Min(MaxHp, hp + back);
+            PlayLayer1("Internal Injury Healing", false);
+            return moved;
+        }
+
+        /// <summary>A parry taken as the counter stance instead, with internal injury to move over.</summary>
+        private bool CounterForParry(float dx)
+        {
+            if (Airborne || chargeKept || Holding || mode == Mode.Counter || !InternalHigh || YiRandom.Value >= CounterForParryRate)
+            {
+                return false;
+            }
+            Face(dx);
+            Think($"counter stance for 奉還玉 (internal {internalInjury:F0}, moves {TransferNow:F0})");
+            StartCounter();
+            return true;
         }
 
         // ---- 神手玉 ----

@@ -771,6 +771,10 @@ namespace NineSolsMemoryPractice
 
         private void StartParry(float dx)
         {
+            if (CounterForParry(dx))
+            {
+                return;
+            }
             Face(dx);
             SetMode(Mode.Parry);
             puppet.MoveScale = 0f;

@@ -235,6 +235,10 @@ namespace NineSolsMemoryPractice
                 if (sr.sharedMaterial != null)
                 {
                     sr.material = new Material(sr.sharedMaterial) { name = sr.sharedMaterial.name + " (Yi)" };
+                    // Copied mid tint (the player's own hurt or heal look at that moment), it would keep the tint
+                    // until Yi's first flash faded it: started from no tint instead (play: odd colours as the
+                    // second fight began)
+                    SetTint(sr.material, new Color(0f, 0f, 0f, 1f));
                 }
                 YiRecolor.Preload();
                 sprite.gameObject.AddComponent<YiRecolor>();
@@ -752,6 +756,10 @@ namespace NineSolsMemoryPractice
             {
                 TakeInternal(dmg * ChipRatio());
             }
+            else
+            {
+                ReflectOnParry(data);
+            }
             GainChi();
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
             if (mode == Mode.Move || mode == Mode.Air)
@@ -991,6 +999,11 @@ namespace NineSolsMemoryPractice
                     return;
                 }
             }
+            // A potion when there is room for it, ahead of any move that would close the gap again
+            if (HealsNow(dist, ps))
+            {
+                return;
+            }
             // Attack held (full strength): let go in reach, else closed in on
             if (HoldDecide(dx))
             {
@@ -1022,15 +1035,11 @@ namespace NineSolsMemoryPractice
                 Escape(dx, "the wall");
                 return;
             }
-            if (CanHeal && dist > 180f && YiRandom.Value < 0.5f)
-            {
-                StartHeal();
-                return;
-            }
             // Low on health with a potion: make room to drink it, once a potion
-            if (CanHeal && !healEscapeUsed && dist < 180f && !RetreatedRecently && YiRandom.Value < 0.3f)
+            if (CanHeal && !healEscapeUsed && dist < HealFar && !RetreatedRecently && YiRandom.Value < 0.3f)
             {
                 healEscapeUsed = true;
+                healAfterEscape = true;
                 Escape(dx, "to heal");
                 return;
             }
@@ -1047,7 +1056,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            if (dist > 40f && dist < 100f && YiRandom.Value < 0.08f)
+            if (dist > 40f && dist < 100f && YiRandom.Value < (InternalHigh ? CounterStanceRateInjured : 0.08f))
             {
                 StartCounter();
                 return;
@@ -1580,6 +1589,15 @@ namespace NineSolsMemoryPractice
                 PickBigSword();
             }
             SetMode(Mode.Attack);
+            if (playing != "AttackCharged")
+            {
+                QuickSwingPaid();
+                lastSwingAt = Time.time;
+            }
+            if (!string.IsNullOrEmpty(TestOnly))
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} swing {playing} internal={internalInjury:F0} hp={hp:F0}");
+            }
             // As PlayerAttackState scales the clips' root motion: standing attacks 0.55, charged attack 1
             puppet.MoveScale = playing == "AttackCharged" ? 1f : 0.55f;
             SetAttackDir();
@@ -1770,7 +1788,7 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Mode.Attack:
-                    if (puppet.StateDone(playing) || modeTime > 2f)
+                    if (puppet.StateDone(playing) || modeTime > 2f || QuickChainReady)
                     {
                         NextAttack();
                     }

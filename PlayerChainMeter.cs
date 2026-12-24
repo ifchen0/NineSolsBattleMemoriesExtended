@@ -14,7 +14,8 @@ namespace NineSolsMemoryPractice
     /// the palm or a charged attack held from the start. Per frame: state, position, roll cooldown, air roll
     /// count and charge timer, to BepInEx/combos/chains_*.txt; one summary of state changes per chain to the log.
     /// Steps: "+"/"-"/"0" set the stick (right / left / none) for what follows; R roll, h hop, j full jump,
-    /// d double jump, w wait for the landing, H attack pressed and held (the charge), C attack let go, F palm.
+    /// d double jump, w wait for the landing, H attack pressed and held (the charge), C attack let go, F palm,
+    /// A attack mashed until the next swing starts; Q anywhere: the chain is done with 快攻玉 on.
     /// </summary>
     internal partial class HubYi
     {
@@ -36,6 +37,8 @@ namespace NineSolsMemoryPractice
             "+H+R+h+RwC",
             "+H+R+h+R+F",
             "+H+R+j+RwC",
+            "0AAA",
+            "Q0AAA",
         };
 
         private static IEnumerator PlayerChainTest(HubYi boss, Player player)
@@ -51,6 +54,11 @@ namespace NineSolsMemoryPractice
             // 爆劍 on for the charged chains, as it was afterwards
             var big = main.ChargedAttackChiPowerJade.AbilityData;
             bool bigAcq = big.acquired.CurrentValue, bigEq = big.equipped.CurrentValue;
+            // 快攻玉 only for the chains marked Q
+            var quick = main.QuickAttack.AbilityData;
+            bool quickAcq = quick.acquired.CurrentValue, quickEq = quick.equipped.CurrentValue;
+            var atk = player.GetComponentsInChildren<PlayerAttackState>(true).FirstOrDefault();
+            Plugin.Log.LogInfo($"[Chain] 快攻玉 was {quickEq}, hit recovery={(atk != null && atk.AttackChipDamageRecovery != null ? atk.AttackChipDamageRecovery.Value : -1f):F1} player max hp={player.health.maxHealth.Value:F0}");
             string dir = Path.Combine(BepInEx.Paths.BepInExRootPath, "combos");
             Directory.CreateDirectory(dir);
             var file = new StreamWriter(Path.Combine(dir, $"chains_{DateTime.Now:yyyyMMdd_HHmmss}.txt"), false) { AutoFlush = true };
@@ -82,6 +90,7 @@ namespace NineSolsMemoryPractice
                     player.health.GainFull();
                     player.chiContainer.GainFull();
                     big.acquired.CurrentValue = big.equipped.CurrentValue = chain.Contains("H");
+                    quick.acquired.CurrentValue = quick.equipped.CurrentValue = chain.Contains("Q");
                     yield return new WaitForSeconds(0.4f);
                     yield return MeasureChain(boss, player, chain, start, file);
                 }
@@ -93,6 +102,8 @@ namespace NineSolsMemoryPractice
                 file.Close();
                 big.acquired.CurrentValue = bigAcq;
                 big.equipped.CurrentValue = bigEq;
+                quick.acquired.CurrentValue = quickAcq;
+                quick.equipped.CurrentValue = quickEq;
                 standStill = false;
                 Plugin.Log.LogInfo("[Chain] done");
             }
@@ -117,7 +128,7 @@ namespace NineSolsMemoryPractice
                 {
                     return "?";
                 }
-                foreach (var n in new[] { "DashRoll", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "Attack1", "AttackCharged", "AirAttackCharged", "FooInitDash", "FooAttack", "FooAttackHit", "RunStart", "Run", "Idle" })
+                foreach (var n in new[] { "DashRoll", "Jump", "AirJump", "Fall", "FallLoop", "FallToGround", "FallToGround_Forward", "Attack1", "Attack2", "Attack3", "AttackCharged", "AirAttackCharged", "FooInitDash", "FooAttack", "FooAttackHit", "RunStart", "Run", "Idle" })
                 {
                     if (a.GetCurrentAnimatorStateInfo(0).IsName(n))
                     {
@@ -175,6 +186,8 @@ namespace NineSolsMemoryPractice
                         continue;
                     case '0':
                         FakePlayer.Stick(0f);
+                        continue;
+                    case 'Q':
                         continue;
                 }
                 step = s.ToString();
@@ -268,6 +281,25 @@ namespace NineSolsMemoryPractice
                             events.Add($"release charge={(player.AttackChargedTimer >= 999f ? "FULL" : player.AttackChargedTimer.ToString("F2"))}@{Time.time - t0:F2}");
                             FakePlayer.Set(B.Attack, false);
                             yield return null;
+                            break;
+                        }
+                    case 'A':
+                        {
+                            // Mashed until the next swing starts (PlayerAttackState.OnStateEnter)
+                            int seq = swingSeq;
+                            ok = false;
+                            while (Time.time - s0 < 1.5f)
+                            {
+                                if (swingSeq != seq)
+                                {
+                                    ok = true;
+                                    events.Add($"swing {swingClip}@{swingAt - t0:F2}");
+                                    break;
+                                }
+                                FakePlayer.Set(B.Attack, !FakePlayer.IsDown(B.Attack));
+                                yield return null;
+                            }
+                            FakePlayer.Set(B.Attack, false);
                             break;
                         }
                     case 'F':

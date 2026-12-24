@@ -48,6 +48,14 @@ namespace NineSolsMemoryPractice
         private const float DashTime = 0.46f;
         // Further than this a queued swing is given up
         private const float CloseInMax = 320f;
+
+        /// <summary>A swing this recent makes the next one part of the same combo.</summary>
+        private const float ComboChaseFor = 0.8f;
+
+        /// <summary>How far a combo goes after the player at full strength (the held charge takes over beyond).</summary>
+        private const float ComboChaseMax = 130f;
+
+        private float lastSwingAt = -99f;
         // The player's roll (fight records: the Roll state lasts 0.22-0.28 s; MoveAnalyzer: dash 85-102)
         private const float PlayerRollTime = 0.25f;
         private const float PlayerRollDistance = 95f;
@@ -345,7 +353,10 @@ namespace NineSolsMemoryPractice
                 StartApproach(SwingStand + 5f, Then.Queue);
                 return true;
             }
-            if (Ease <= 0f)
+            // Mid combo, the player only pushed out of reach by the last hit: the run or dash attack follows it
+            // at full strength too (play: the quick swings stopped at every push to about 100)
+            bool chasing = Time.time - lastSwingAt < ComboChaseFor && gap <= ComboChaseMax;
+            if (Ease <= 0f && !chasing)
             {
                 // Full strength: swings are for close fighting; from further the held charge closes the gap
                 // instead (Decide starts one), not a dash in for a swing

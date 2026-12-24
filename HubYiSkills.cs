@@ -51,7 +51,7 @@ namespace NineSolsMemoryPractice
             {
                 kickDealer.name = "YiKick";
             }
-            Plugin.Log.LogInfo($"[HubYi] skills: kick={kickDealer != null} potions={potions} heal={HealAmount:F0} counterChi={CounterChi} counterInjury={CounterInjury:F1}");
+            Plugin.Log.LogInfo($"[HubYi] skills: kick={kickDealer != null} potions={potions} heal={HealAmount:F0} counterChi={CounterChi} counterInjury={CounterInjury:F1} transferCap={TransferCap:F0}");
         }
 
         // ---- Spin kick ----
@@ -165,11 +165,13 @@ namespace NineSolsMemoryPractice
             GainChi(CounterChi);
             var player = Player.i;
             float injury = CounterInjury;
+            float moved = TransferOnCounter();
+            injury += moved;
             if (player != null && injury > 0f && !player.health.IsDead)
             {
                 player.health.ReceiveRecoverableDamage(injury);
             }
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} (奉還玉 moved {moved:F0}, Yi hp={hp:F0} internal={internalInjury:F0}) player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
             KnockBack(CounterKnock, 0f, "ParryCounterDeflectAttack");
             multiCounter = true;
         }
@@ -212,6 +214,29 @@ namespace NineSolsMemoryPractice
 
         // One break away to drink per potion: a boss that keeps running to drink is no fight
         private bool healEscapeUsed;
+
+        /// <summary>Far enough to drink at once (play: a coin toss here let him close in again and never drink).</summary>
+        private const float HealFar = 180f;
+
+        /// <summary>After the break away made for it, the drink needs only this much room (the escape ends near 160).</summary>
+        private const float HealAfterEscapeMin = 120f;
+
+        /// <summary>The break away was made to drink: the next decision drinks if it can.</summary>
+        private bool healAfterEscape;
+
+        /// <summary>Drinks when there is room: far from the player, or right after breaking away for it; never into an attack.</summary>
+        private bool HealsNow(float dist, PlayerStateType ps)
+        {
+            bool after = healAfterEscape;
+            healAfterEscape = false;
+            if (!CanHeal || IsThreat(ps) || dist < (after ? HealAfterEscapeMin : HealFar))
+            {
+                return false;
+            }
+            Think($"drink at {dist:F0}{(after ? " after the break away" : "")}");
+            StartHeal();
+            return true;
+        }
 
         private void StartHeal()
         {
