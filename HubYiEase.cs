@@ -7,7 +7,7 @@ namespace NineSolsMemoryPractice
     /// his attacks and does not chase every opening; as it runs down he tightens up, to his full strength at
     /// half health and under.
     /// The potions he still has do not count (he seldom gets the time to drink them). Once he has been killed
-    /// (the revive used), he plays at full strength for the rest of the fight.
+    /// (the revive used) or has drunk all his potions, he plays at full strength for the rest of the fight.
     /// </summary>
     internal partial class HubYi
     {
@@ -26,14 +26,14 @@ namespace NineSolsMemoryPractice
         /// <summary>Health share under which he is at full strength.</summary>
         private const float EaseFloorHp = 0.5f;
 
-        /// <summary>1 at full health down to 0 at EaseFloorHp and under; 0 once the revive is used.</summary>
+        /// <summary>1 at full health down to 0 at EaseFloorHp and under; 0 once the revive is used or the potions are gone.</summary>
         private float Ease
         {
             get
             {
-                // Killed once, he is at full strength from then on; tests measure him at full strength, unless they
-                // ask for the ease
-                if (reviveUsed || (!string.IsNullOrEmpty(TestOnly) && !TestOnly.Contains("ease") && !testEase))
+                // Killed once or out of potions, he is at full strength from then on; tests measure him at full
+                // strength, unless they ask for the ease
+                if (reviveUsed || potions <= 0 || (!string.IsNullOrEmpty(TestOnly) && !TestOnly.Contains("ease") && !testEase))
                 {
                     return 0f;
                 }

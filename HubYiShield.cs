@@ -159,18 +159,45 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
+        /// A charge the player holds stops the raise only this close: the charged attack's reach (200) and the
+        /// ground the player covers in the 0.8 s the raise takes. Farther out the shield is up before the charge
+        /// can reach it (play: a player charging while backing off never saw the shield).
+        /// </summary>
+        private const float ShieldChargeNear = 300f;
+
+        /// <summary>The last refusal logged and when, so a run of idle decisions logs it once.</summary>
+        private string shieldNoWhy;
+        private float shieldNoAt = -1f;
+
+        /// <summary>
         /// Raises the shield when there is room to drink but no need to (the drink comes first when it is needed).
-        /// Full strength only (half health and under, or revived), so the early fight stays fair. Not against a
-        /// charge the player holds (answered as before: the charged attack would break it as it rose), nor
-        /// while Yi holds his own (raising it would drop the charge).
+        /// Full strength only (half health and under, revived, or the potions all drunk), so the early fight
+        /// stays fair. Not against a charge the player holds near enough to break
+        /// it as it rose, nor while Yi holds his own (raising it would drop the charge).
         /// </summary>
         private bool RaisesShield(float dist, PlayerStateType ps)
         {
-            if (shieldUp || !ShieldAllowed || Ease > 0f || IsThreat(ps) || dist < HealFar || ChargeShows(Player.i) || Player.i.IsCharging || Holding)
+            if (shieldUp || !ShieldAllowed || Ease > 0f || dist < HealFar)
             {
                 return false;
             }
-            Think($"raise the shield at {dist:F0}");
+            bool charging = ChargeShows(Player.i) || Player.i.IsCharging;
+            string why = IsThreat(ps) ? $"player in {ps}"
+                : charging && dist < ShieldChargeNear ? "player charging"
+                : Holding ? "own charge held"
+                : null;
+            if (why != null)
+            {
+                // Logged once per reason and second: the decisions come every tenth of a second at the stand
+                if (why != shieldNoWhy || Time.time - shieldNoAt >= 1f)
+                {
+                    Think($"no shield at {dist:F0}: {why}");
+                    shieldNoWhy = why;
+                    shieldNoAt = Time.time;
+                }
+                return false;
+            }
+            Think($"raise the shield at {dist:F0}{(charging ? " (player charging, out of reach)" : "")}");
             StartShield();
             return true;
         }

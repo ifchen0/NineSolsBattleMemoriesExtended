@@ -31,7 +31,8 @@ namespace NineSolsMemoryPractice
         private const float HealDone = 0.833f;
         // 速藥玉 (PlayerDrinkPotionState.SpeedUpHealJade): the drink clip plays at this speed, so it is done at 0.5 s
         private const float QuickHealSpeed = 1.66666f;
-        private const int Potions = 3;
+        // As many as the player's full set of potions
+        private const int Potions = 8;
 
         private CounterPhase counterPhase;
         private float counterPhaseAt;

@@ -34,7 +34,7 @@ Story states
 Yi boss
 - A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the mod, in Eigong's arena. The arena's own intro plays first, with Yi standing in Eigong's place; the music is either Eigong's third phase or the village battle, at random. It uses the player's own moves: sword combos, charged slashes, dashes, jumps and air attacks, parries, the talisman palm, the kick and potions. Beating it returns you to the hub.
 - The lower its health, the more rhythm combos it mixes in.
-- At high health it plays loosely and leaves openings; it tightens up as its health drops, and fights at full strength from half health and once its revive jade has been used. At full strength it plays like a skilled player: a charge held while moving, the charged slash from range, roll and jump chains into the charged slash or the palm.
+- At high health it plays loosely and leaves openings; it tightens up as its health drops, and fights at full strength from half health, once its revive jade has been used, and once its potions are all drunk. At full strength it plays like a skilled player: a charge held while moving, the charged slash from range, roll and jump chains into the charged slash or the palm.
 - A move the original Yi never had: at full strength, when you keep your distance and it does not need a potion, it makes hand signs and raises a shield like the monsters' shields (Jiequan's). While the shield is up, only shield-breaking attacks get through: the charged slash, the piercing arrow from level 2, and the Unbounded Counter. They break the shield and deal their normal damage; every other attack only clinks off it. A hit during the hand signs stops the shield, and it raises the shield again whenever it is safe. Its own parries and counters still work behind the shield.
 - It wears jades as a player would: quicker sword combos, quicker potions, a counter that turns its internal injury into yours, and damage reflected by an accurate parry.
 - The game's rules apply to both sides: the talisman palm and the first two arrows cannot be parried, a talisman explosion cannot be rolled away from (only interrupting the move that sets it off stops it), and a talisman explosion or the piercing arrow knocks the target down.
@@ -104,7 +104,7 @@ All rights reserved. You may download and use this mod for personal play. Re-upl
 羿 boss 戰
 - 地圖上多一個 boss 挑戰「羿」：在易公的 boss 房和 mod 操控的另一個羿對戰。先播 boss 房原本的開場，由羿站在易公的位置；音樂隨機為易公第三階段或村莊戰鬥的曲子。對手使用和玩家相同的招式：劍招連段、蓄力斬、衝刺、跳躍與空中攻擊、格擋、貼符、踢擊和喝藥。打贏後回到起點。
 - 對手的血量越低，會混入越多節奏型連招。
-- 對手血量高時打法較鬆、會露出破綻；血量越低越認真，血量一半以下或用掉復活玉後就以全力應戰。全力時打法接近熟練的玩家：邊移動邊保留蓄力、遠距離用蓄力斬、翻滾和跳躍連接蓄力斬或貼符。
+- 對手血量高時打法較鬆、會露出破綻；血量越低越認真，血量一半以下、用掉復活玉或藥喝完後就以全力應戰。全力時打法接近熟練的玩家：邊移動邊保留蓄力、遠距離用蓄力斬、翻滾和跳躍連接蓄力斬或貼符。
 - 原版羿沒有的招式：全力時，如果玩家保持距離、對手又不需要喝藥，會結手印張開像怪物那樣的護盾（參考截全）。護盾在時只有破盾攻擊有效：蓄力斬、2 級以上的穿雲箭、無量反擊，打中會破盾並造成原本的傷害；其他攻擊只會發出「咖」的一聲。結手印途中被打中就張不開；只要安全就會再張開。護盾在時，對手照樣能格擋和反擊。
 - 對手像玩家一樣裝備玉石：連斬更快、喝藥更快、無量反擊時把自己的內傷轉給玩家、精準格擋時反彈傷害。
 - 雙方都遵守遊戲規則：貼符和前兩種箭無法格擋；符咒引爆無法用翻滾躲開，只能打斷對方的引爆動作；被符咒引爆或穿雲箭打中會倒地。

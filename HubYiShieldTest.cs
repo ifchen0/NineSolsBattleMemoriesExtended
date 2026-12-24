@@ -209,24 +209,37 @@ namespace NineSolsMemoryPractice
                 results.Add($"guard {name}: {(ok ? "PASS" : "FAIL")} hp {hp0:F0}->{boss.hp:F0} up={boss.shieldUp}");
             }
 
-            // 5c. Not raised against a charge the player holds
-            if (Current == boss)
+            // 5c/5d. A charge the player holds: not raised against it near, raised against it out of reach
+            // (past ShieldChargeNear). Yi decides only once the hold has begun: the charge starts with a swing,
+            // and a decision in that swing is held back for the swing (player in Attack), not for the charge.
+            foreach (var (gap, want) in new[] { (275f, false), (400f, true) })
             {
-                yield return ShieldReset(boss, player, 275f);
+                if (Current != boss)
+                {
+                    break;
+                }
+                yield return ShieldReset(boss, player, gap);
                 boss.DropShield(false);
-                standStill = false;
-                boss.ToIdle(0.2f);
                 boss.StartCoroutine(PlayerMoveMeter.Perform("Charge"));
                 float h0 = Time.time;
-                bool raised = false;
-                while (Time.time - h0 < 2f)
+                while (!(player.IsCharging && player.CurrentStateType == PlayerStateType.Normal) && Time.time - h0 < 1.2f)
                 {
-                    raised |= boss.mode == Mode.Shield;
+                    yield return null;
+                }
+                float holdAt = Time.time - h0;
+                standStill = false;
+                boss.ToIdle(0f);
+                float w0 = Time.time;
+                bool raised = false;
+                while (Time.time - w0 < 1f)
+                {
+                    raised |= boss.mode == Mode.Shield || boss.shieldUp;
                     yield return null;
                 }
                 standStill = true;
-                results.Add($"no raise at a held charge: {(!raised ? "PASS" : "FAIL")}");
-                yield return new WaitForSeconds(1f);
+                bool ok = raised == want;
+                results.Add($"{(want ? "raise at a far held charge" : "no raise at a held charge")} {gap:F0}: {(ok ? "PASS" : "FAIL")} raised={raised} hold seen at {holdAt:F2}s");
+                yield return new WaitForSeconds(1.5f);
             }
 
             // 6. Raised again after the breaks, it still shows
@@ -239,6 +252,34 @@ namespace NineSolsMemoryPractice
                 bool seen = ShieldSeen(boss, out string why);
                 AttackAnalyzer.Shot("yishield_after_break");
                 results.Add($"seen after breaks: {(seen ? "PASS" : "FAIL")} {why}");
+            }
+
+            // 7. At ease (full health): not raised while potions are left, raised once they are all drunk
+            foreach (var (left, want) in new[] { (Potions, false), (0, true) })
+            {
+                if (Current != boss)
+                {
+                    break;
+                }
+                yield return ShieldReset(boss, player, 220f);
+                boss.DropShield(false);
+                testEase = true;
+                boss.potions = left;
+                standStill = false;
+                boss.ToIdle(0.2f);
+                float e0 = Time.time;
+                bool raised = false;
+                while (Time.time - e0 < 1.5f && !raised)
+                {
+                    raised |= boss.mode == Mode.Shield || boss.shieldUp;
+                    yield return null;
+                }
+                standStill = true;
+                bool ok = raised == want;
+                results.Add($"at ease with {left} potions: {(ok ? "PASS" : "FAIL")} raised={raised} ease={boss.Ease:F2}");
+                testEase = false;
+                boss.potions = Potions;
+                yield return new WaitForSeconds(1f);
             }
 
             if (savedWeapon != null)
