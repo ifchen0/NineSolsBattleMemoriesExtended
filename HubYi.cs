@@ -994,6 +994,12 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>A running clip, which only RunTick should be showing.</summary>
+        private static bool RunClipOn(AnimatorStateInfo info)
+        {
+            return info.IsName("Run") || info.IsName("RunStart") || info.IsName("TurnAround");
+        }
+
         private void Face(float dx)
         {
             if (Mathf.Abs(dx) > 1f)
@@ -1724,7 +1730,11 @@ namespace NineSolsMemoryPractice
                 case Mode.Idle:
                     {
                         var info = puppet.Animator.GetCurrentAnimatorStateInfo(0);
-                        if (!info.IsName("Idle") && info.normalizedTime >= 1f)
+                        // The copied controller goes on from a landing (FallToGround_Forward) into Run by itself,
+                        // where the player's state picks the clip each frame: standing, that is a run on the spot
+                        // (play: after a forward landing, up to one Run loop)
+                        if ((!info.IsName("Idle") && info.normalizedTime >= 1f) || RunClipOn(info)
+                            || (puppet.Animator.IsInTransition(0) && RunClipOn(puppet.Animator.GetNextAnimatorStateInfo(0))))
                         {
                             puppet.MoveScale = 0f;
                             puppet.Play("Idle");
