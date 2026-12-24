@@ -220,6 +220,10 @@ namespace NineSolsMemoryPractice
             BuildJades(rig);
             BuildShield(rig);
             BuildShadow(rig);
+            if (SpriteWatchOn)
+            {
+                gameObject.AddComponent<SpriteWatch>().Init(this, rig);
+            }
 
             var player = Player.i;
             if (player != null && player.chargeAttackParticleAnim != null)

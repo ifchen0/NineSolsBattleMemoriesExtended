@@ -45,6 +45,8 @@ namespace NineSolsMemoryPractice
                 "The Yi boss: the boss challenge \"羿\" on the Battle Memories map").Value;
             HubYi.TestOnly = Config.Bind("Debug", "HubYiTestOnly", "",
                 "Comma list of Hub Yi auto test phases to run (moves, wall, talisman, answers, idle, parry, attack, kill); empty runs all").Value;
+            HubYi.SpriteWatchOn = Config.Bind("Debug", "YiSpriteWatch", false,
+                "Log (and screenshot to BepInEx/mapshots/yiwatch) each time a sprite on the Yi boss leaves his body's frame or place, to find drawing glitches").Value;
             HubYi.SpawnKey = Config.Bind("Debug", "HubYiKey", UnityEngine.KeyCode.None,
                 "Key that spawns the Yi boss where you stand in the Battle Memories hub, e.g. F9 (F8 is the game's bug report); None turns it off").Value;
             if (HubYi.Enabled)
