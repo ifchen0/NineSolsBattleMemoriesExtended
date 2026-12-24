@@ -699,6 +699,11 @@ namespace NineSolsMemoryPractice
         private bool Pursue(float dx, string why)
         {
             float dist = Mathf.Abs(dx);
+            // Knocked down: waited for (Decide), not chased
+            if (PlayerDown(Player.i))
+            {
+                return false;
+            }
             if (dist > PursueRange || EaseSkips(EaseSkipPursue, $"does not chase the {why}"))
             {
                 return false;

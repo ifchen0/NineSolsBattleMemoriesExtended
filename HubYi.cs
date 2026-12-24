@@ -107,7 +107,7 @@ namespace NineSolsMemoryPractice
         private PlayerStateType lastPlayerState;
 
         public AllianceType allianceType => AllianceType.Enemy;
-        public ParriableAttackEffect GetParriable => parriable;
+        public ParriableAttackEffect GetParriable => StrongHitNow ? strongParriable : parriable;
         public MonsterBase BindMonster => null;
 
         internal string ModeName => mode == Mode.Attack ? playing : mode == Mode.Move ? "Move:" + move : mode == Mode.Air ? "Air:" + AirName : mode.ToString();
@@ -934,6 +934,10 @@ namespace NineSolsMemoryPractice
                 ToIdle(Mathf.Max(0.02f, seenAt - Time.time));
                 return;
             }
+            if (WaitsForGetUp(dx))
+            {
+                return;
+            }
             if (IsOpen(ps) && Pursue(dx, ps.ToString()))
             {
                 return;
@@ -1505,6 +1509,11 @@ namespace NineSolsMemoryPractice
             }
             // Attack held: the swing is the charged attack when it is full
             if (queue.Peek() != "AttackCharged" && SwingWhileHolding())
+            {
+                return;
+            }
+            // A player knocked down is not hit on the ground
+            if (queue.Peek() != "AttackCharged" && Player.i != null && WaitsForGetUp(Player.i.transform.position.x - transform.position.x))
             {
                 return;
             }
@@ -2594,6 +2603,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("jades"))
             {
                 yield return JadeTest(boss, player, parry);
+            }
+            if (Current == boss && Phase("strong"))
+            {
+                yield return StrongHitTest(boss, player, parry);
             }
             if (Current == boss && Phase("arrows"))
             {

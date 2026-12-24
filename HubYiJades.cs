@@ -68,6 +68,7 @@ namespace NineSolsMemoryPractice
         {
             plainChargeDealer = rig.Find("HitBoxManager/ChargedAttackFront/Posture Decrease/YiDamage")?.gameObject;
             bigSwordDealer = AddDealer(rig, "HitBoxManager/ChargedAttackFront/[Dealer]蓄力斬 符爆", ChargedDamage);
+            strongParriable = MakeStrongParriable();
             SetBigSword(false);
             swordWaveDealer = AddDealer(rig, "HitBoxManager/Third Attack withFooCharge", ThirdDamage);
             // The copy keeps the jade nodes as the player's jades left them when it was made
@@ -201,6 +202,62 @@ namespace NineSolsMemoryPractice
             }
             return false;
         }
+
+        /// <summary>
+        /// 爆劍 as a strong attack (強擊) when it is not parried: the player is knocked away and down, as the
+        /// game's Player.OnTakeDamage does for HurtType.HurtLarge (back 320, up 100, HurtLargeBackflip, then
+        /// PlayerLieDownState). A parry is as before: PlayerParryState reads only the knock back value and the
+        /// lift, never hurtLiftType. Yi's dealers take the parriable from Yi (DamageDealer.bindParriable goes
+        /// through the owner), so Yi hands this one out while the big sword swing is under way (StrongHitNow).
+        /// </summary>
+        private ParriableAttackEffect strongParriable;
+
+        private ParriableAttackEffect MakeStrongParriable()
+        {
+            var go = new GameObject("YiParriableStrong");
+            go.SetActive(false);
+            go.transform.SetParent(transform, false);
+            var pa = go.AddComponent<ParriableAttackEffect>();
+            InitEvents(pa);
+            AccessTools.Field(typeof(ParriableAttackEffect), "_parriableOwner").SetValue(pa, this);
+            var param = parriable.param;
+            param.hurtLiftType = HurtType.HurtLarge;
+            pa.param = param;
+            go.SetActive(true);
+            parts.Add(go);
+            return pa;
+        }
+
+        /// <summary>
+        /// The player knocked down (HurtType.HurtLarge: flying back, then lying until it gets up or rolls out):
+        /// Yi does not hit a player on the ground, he waits for the get up (a held charge may be started).
+        /// </summary>
+        private static bool PlayerDown(Player p)
+        {
+            return p != null && (p.CurrentStateType == PlayerStateType.LieDown || (p.CurrentStateType == PlayerStateType.Hurt && p.IsHurtLieDown));
+        }
+
+        /// <summary>From Decide and NextAttack: with the player down, nothing is started at it.</summary>
+        private bool WaitsForGetUp(float dx)
+        {
+            if (!PlayerDown(Player.i))
+            {
+                return false;
+            }
+            queue.Clear();
+            if (Ease <= 0f && !Holding && mode != Mode.ChargeUp && YiRandom.Value < HoldStartRate)
+            {
+                Think($"player down at {Mathf.Abs(dx):F0}: holds a charge for the get up");
+                StartCharge(false);
+                return true;
+            }
+            ToIdle(0.1f);
+            return true;
+        }
+
+        /// <summary>The big sword's swing is under way: the ground charged attack or the air one, with the chi spent on it.</summary>
+        private bool StrongHitNow => bigSword && strongParriable != null
+            && ((mode == Mode.Attack && playing == "AttackCharged") || (mode == Mode.Air && segment != null && segmentName == "AirCharge"));
 
         private void SetBigSword(bool on)
         {

@@ -93,6 +93,10 @@ namespace NineSolsMemoryPractice
         private string ChargeHitBlock(Player p, float dx, out Threat first)
         {
             first = null;
+            if (PlayerDown(p))
+            {
+                return "the player is down";
+            }
             float now = Time.time, hitAt = now + ChargedHitLead;
             var th = ThreatNow();
             if (th != null)
