@@ -110,6 +110,112 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        // ---- The counter against arrows ----
+
+        /// <summary>
+        /// 穿雲箭 hits 0.33 s after the shot starts, at any distance (test arrowcounter). The stance takes 0.5 s to
+        /// form, so it is taken ahead, and let go this long into the shot for the 0.333 s window to hold the hit.
+        /// </summary>
+        private const float ArrowReleaseDelay = 0.1f;
+
+        /// <summary>From the shot's start to 穿雲箭's hit.</summary>
+        private const float ArrowHitAfter = 0.33f;
+
+        /// <summary>Not closer: the shot comes from a distance, and near by the swing is what to wait for.</summary>
+        private const float ArrowStanceMin = 150f;
+
+        /// <summary>A player shooting this recently is one who keeps away to shoot.</summary>
+        private const float ArrowStanceMemory = 5f;
+
+        private const float ArrowStanceRate = 0.5f;
+
+        /// <summary>
+        /// A shot this recent is still on its way: too late for a stance, which is left to the shot's ordinary
+        /// answer (test: a stance dropped for an early shot was taken again in the same frame, and hit).
+        /// </summary>
+        private const float ArrowInFlight = 0.6f;
+
+        private float lastPlayerArrowAt = -99f;
+
+        /// <summary>The player keeps shooting from afar: the counter stance waits for the next arrow.</summary>
+        private bool ArrowStance(float dx)
+        {
+            var p = Player.i;
+            float dist = Mathf.Abs(dx);
+            bool facingBoss = p != null && (p.Facing == Facings.Right ? 1f : -1f) == -Mathf.Sign(dx);
+            if (p == null || Airborne || Holding || dist < ArrowStanceMin || !PiercingInHand || p.ammo.Value <= 0
+                || Time.time - lastPlayerArrowAt > ArrowStanceMemory || Time.time - lastPlayerArrowAt < ArrowInFlight || !facingBoss || YiRandom.Value >= ArrowStanceRate)
+            {
+                return false;
+            }
+            queue.Clear();
+            Face(dx);
+            Think($"counter stance for the arrow at {dist:F0}");
+            StartCounter();
+            // Kept until the shot comes (or the stance runs out)
+            counterHoldFor = 99f;
+            return true;
+        }
+
+        /// <summary>
+        /// 穿雲箭 shot at the stance: let go for the window to meet the arrow. False when the window cannot meet it:
+        /// shot too early in the stance (it lands before the window can open; bot: a shot 0.13 s in hit him), or
+        /// too late (the stance can no longer be let go).
+        /// </summary>
+        private bool CounterSeesArrow(float dist)
+        {
+            if (counterReleaseAt >= 0f)
+            {
+                return true;
+            }
+            // Still in the parry it starts with: the time is counted into the prepare that follows
+            if (counterPhase == CounterPhase.Prepare)
+            {
+                if (PhaseTime + ArrowReleaseDelay >= PrepareLockAt)
+                {
+                    return false;
+                }
+                counterReleaseAt = Mathf.Max(PreparedAt, PhaseTime + ArrowReleaseDelay);
+            }
+            else if (counterPhase == CounterPhase.Parry)
+            {
+                if (modeTime + ArrowHitAfter < CounterEnterAt + PreparedAt)
+                {
+                    return false;
+                }
+                counterReleaseAt = Mathf.Max(0f, modeTime + ArrowReleaseDelay - CounterEnterAt);
+            }
+            else
+            {
+                return true;
+            }
+            Think($"let the counter go for the arrow at {dist:F0}");
+            return true;
+        }
+
+        /// <summary>
+        /// A shot the stance cannot take (the exploding arrow, or 穿雲箭 out of the window's time): the stance is
+        /// dropped and the shot rolled from at once, as the arrow's own answer rolls.
+        /// </summary>
+        private void CounterRollsFromArrow(float dx, string why)
+        {
+            Think($"drop the counter stance and roll: {why}");
+            ToIdle(0f);
+            if (GuardPredicted(Read.Arrow, dx, (Guard.RollThrough, 1f)))
+            {
+                return;
+            }
+            if (Mathf.Abs(dx) < 150f)
+            {
+                RollThrough(dx);
+            }
+            else
+            {
+                Face(dx);
+                StartMove("Dash", 1f, 0.1f);
+            }
+        }
+
         private void StepCounter(float dx)
         {
             switch (counterPhase)
@@ -164,9 +270,15 @@ namespace NineSolsMemoryPractice
             PlayRouter(accurateRouter, data);
             GainChi(CounterChi);
             var player = Player.i;
-            float injury = CounterInjury;
-            float moved = TransferOnCounter();
+            // An arrow countered from afar: the counter blocks it, and the shooter is out of its reach
+            bool afar = FromAfar(data.dealer);
+            float injury = afar ? 0f : CounterInjury;
+            float moved = afar ? 0f : TransferOnCounter();
             injury += moved;
+            if (afar)
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER from afar: {data.dealer.name} at {Mathf.Abs(player != null ? player.transform.position.x - transform.position.x : 0f):F0}");
+            }
             if (player != null && injury > 0f && !player.health.IsDead)
             {
                 player.health.ReceiveRecoverableDamage(injury);

@@ -34,7 +34,33 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        /// <summary>A hit from one of the player's arrows (the arrow itself, or what it sets off).</summary>
+        /// <summary>
+        /// 穿雲箭 in hand: the counter stance is taken ahead for it. It hits 0.33 s after the shot starts from 150 as
+        /// from 450 (test arrowcounter), so a fixed release meets it. The counter stops 追蹤箭 too, as every direct
+        /// attack but the talisman, but that one flies 0.47-0.94 s and in a spread: an ordinary parry as it comes
+        /// takes it. The exploding arrow hurts as the ground does (its blast) and nothing stops it.
+        /// </summary>
+        private static bool PiercingInHand
+        {
+            get
+            {
+                var w = Player.i != null && Player.i.weaponDataCollection != null ? Player.i.weaponDataCollection.currentWeapon : null;
+                return w != null && w.name.Contains("穿雲");
+            }
+        }
+
+        /// <summary>The exploding arrow's paralysing blast: environment damage, never parried nor countered.</summary>
+        private static bool IsArrowBlast(EffectDealer d)
+        {
+            return d != null && (d.type & EffectType.BlueArrowParalyze) != 0;
+        }
+
+        /// <summary>A hit that came from afar: a projectile, or one of the player's arrows.</summary>
+        private static bool FromAfar(EffectDealer d)
+        {
+            return d != null && (d.detailType == EffectDetailType.Ranged || IsPlayerArrow(d) || IsArrowBlast(d));
+        }
+
         /// <summary>A hit of 穿雲箭 (its shot's object is named for it).</summary>
         private static bool IsPiercingArrow(EffectDealer d)
         {
@@ -48,6 +74,7 @@ namespace NineSolsMemoryPractice
             return false;
         }
 
+        /// <summary>A hit from one of the player's arrows (the arrow itself, or what it sets off).</summary>
         private static bool IsPlayerArrow(EffectDealer d)
         {
             if (d.detailType == EffectDetailType.PlayerArrow)

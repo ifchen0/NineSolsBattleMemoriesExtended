@@ -17,6 +17,7 @@
 | 71863da 之後（"charged slash as the long range tool"） | 蓄力斬改為遠距離工具：100 以內不放；玩家保持距離才存氣；近身連段（翻滾 → 小跳 → 翻滾 → 符咒）；bot kite 打法 |
 | 接著（"roll out of a knock down when the player comes close"） | Yi 被打倒後多躺時，玩家走進 140 內就立刻翻滾離開 |
 | 接著（"the player's big sword knocks Yi down"） | 玩家的爆劍打中 Yi 也會把 Yi 打倒（跟 Yi 的爆劍對稱） |
+| 接著（"counter 穿雲箭 from a stance taken ahead"） | 無量反擊擋穿雲箭（遠距離不給玩家內傷）；玩家遠距離射穿雲箭時提前擺架式，接不到就翻滾；爆裂箭只翻滾、爆炸不能格擋；測試 `arrowcounter` |
 | 接著（"palm dodge only after an accurate parry"） | 預判翻滾只在精準格擋後；節奏連段的下一拍也檢查 |
 | 接著（"counter stance of his own for 奉還玉"） | 內傷高時主動擺無量反擊架式、連斬後接架式；測試 `transfer` |
 | 接著（"quick attack jade set, drinking when there is room"） | 快攻玉、擊中回血、奉還玉、刺蝟玉；遠距離一定喝藥；連斬被推開 130 內也追；開場顏色歸零 |

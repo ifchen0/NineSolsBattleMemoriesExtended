@@ -18,6 +18,7 @@ namespace NineSolsMemoryPractice
     /// - random: every legal action alike, to find what Yi has no answer for.
     /// - tank: as skilled, with Yi's health kept high (he trades hits on 無懼玉 there).
     /// - kite: as skilled, keeping away from Yi (the charge and the arrow from range), for the sniping.
+    /// "piercing" in the test items puts 穿雲箭 in hand for the run.
     /// Logs "[Bot] act" per action and "[Bot] STUCK" when Yi stays in one mode too long; health is topped up on
     /// both sides so the play goes on (Yi kept at full strength, never killed).
     /// </summary>
@@ -50,6 +51,17 @@ namespace NineSolsMemoryPractice
             }
             FakePlayer.Attach();
             var home = player.transform.position;
+            // "piercing": 穿雲箭 in hand for the whole run (the counter stance Yi takes for it)
+            var weapons = player.weaponDataCollection;
+            var savedWeapon = weapons != null ? weapons.current : null;
+            if (items.Contains("piercing") && weapons != null)
+            {
+                var piercing = weapons.currentAcquiredList.FirstOrDefault(w => w != null && w.name.Contains("穿雲"));
+                if (piercing != null)
+                {
+                    weapons.SetCurrent(piercing);
+                }
+            }
             try
             {
                 foreach (var style in styles)
@@ -123,6 +135,10 @@ namespace NineSolsMemoryPractice
             {
                 ReleaseAll();
                 FakePlayer.Detach();
+                if (savedWeapon != null)
+                {
+                    weapons.SetCurrent(savedWeapon);
+                }
                 if (parry != null)
                 {
                     parry.AutoParry = oldAuto;

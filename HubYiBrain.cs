@@ -170,7 +170,27 @@ namespace NineSolsMemoryPractice
                 }
                 // Reads that need no reaction: a counter stance releases on the attack itself, and a guess goes
                 // before the attack is seen
-                if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < 110f)
+                if (r == Read.Arrow)
+                {
+                    lastPlayerArrowAt = Time.time;
+                }
+                // In the stance: 穿雲箭 is let go for from any distance; the exploding arrow, or 穿雲箭 the window
+                // cannot meet, is rolled from (answered here, not again once seen); 追蹤箭 from afar drops the
+                // stance for its ordinary answer (it flies 0.47-0.94 s), from close it is any attack
+                if (r == Read.Arrow && mode == Mode.Counter && !ArrowParriable)
+                {
+                    if (!PiercingInHand || !CounterSeesArrow(dist))
+                    {
+                        CounterRollsFromArrow(dx, PiercingInHand ? $"穿雲箭 out of the window at {dist:F0}" : $"the exploding arrow at {dist:F0}");
+                        r = Read.None;
+                    }
+                }
+                else if (r == Read.Arrow && mode == Mode.Counter && dist >= 110f)
+                {
+                    Think($"drop the counter stance for the homing arrow at {dist:F0}");
+                    ToIdle(0f);
+                }
+                else if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < 110f)
                 {
                     CounterSeesAttack();
                 }

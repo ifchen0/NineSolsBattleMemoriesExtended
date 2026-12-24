@@ -501,8 +501,12 @@ namespace NineSolsMemoryPractice
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking}");
             }
+            // The exploding arrow's blast hurts as the ground does: nothing stops it
+            unblockable |= IsArrowBlast(data.dealer);
+            // The counter takes every direct attack but the talisman: 穿雲箭 too, which a parry does not stop
+            bool counterable = !unblockable && (!arrow || ArrowParriable || IsPiercingArrow(data.dealer));
             unblockable |= arrow && !ArrowParriable;
-            if (!unblockable && InCounterWindow)
+            if (counterable && InCounterWindow)
             {
                 Countered(data);
                 return;
@@ -1008,6 +1012,11 @@ namespace NineSolsMemoryPractice
             }
             // Internal injury to move over (奉還玉): the counter stance waits for the player's next attack
             if (CounterStanceForTransfer(dx, CounterStanceRateDecide, "at the decision"))
+            {
+                return;
+            }
+            // A player keeping away to shoot: the counter stance waits for the arrow
+            if (ArrowStance(dx))
             {
                 return;
             }
@@ -2694,6 +2703,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("arrows"))
             {
                 yield return ArrowTest(boss, player);
+            }
+            if (Current == boss && Phase("arrowcounter"))
+            {
+                yield return ArrowCounterTest(boss, player);
             }
             if (Current == boss && TestOnly.Contains("idle"))
             {

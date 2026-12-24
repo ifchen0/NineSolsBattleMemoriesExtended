@@ -693,7 +693,7 @@ namespace NineSolsMemoryPractice
         {
             var player = Player.i;
             var reflect = player != null ? player.parryReflectDealer : null;
-            if (reflect == null || player.health.IsDead || (data.dealer != null && data.dealer.detailType == EffectDetailType.Ranged))
+            if (reflect == null || player.health.IsDead || FromAfar(data.dealer))
             {
                 return;
             }
