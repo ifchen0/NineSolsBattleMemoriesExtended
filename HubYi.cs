@@ -95,6 +95,12 @@ namespace NineSolsMemoryPractice
         private Curve curve;
         private float moveXScale = 1f;
         private Vector3 moveOrigin;
+        /// <summary>
+        /// The facing the move set off with: its path is mirrored by this, not by the facing now, so a turn in
+        /// the middle of it (to the player behind at the roll's end) turns him round without throwing him to
+        /// the mirrored spot (play: he jumped back to where the roll started).
+        /// </summary>
+        private int moveFacing = 1;
         private int moveIdx;
         private int moveHash;
         private float moveAfter = 0.3f;
@@ -1357,6 +1363,7 @@ namespace NineSolsMemoryPractice
             moveAfter = name == "DashAttack" ? after + EaseRecover * Ease : after;
             turnBack = faceBack;
             moveOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
+            moveFacing = puppet.Facing;
             rollThenAttack = false;
             moveIdx = 0;
             moveHash = 0;
@@ -1384,7 +1391,7 @@ namespace NineSolsMemoryPractice
                 x = Mathf.Lerp(x, c.X[i + 1], f);
                 y = Mathf.Lerp(y, c.Y[i + 1], f);
             }
-            transform.position = new Vector3(moveOrigin.x + puppet.Facing * moveXScale * x, moveOrigin.y + y, moveOrigin.z);
+            transform.position = new Vector3(moveOrigin.x + moveFacing * moveXScale * x, moveOrigin.y + y, moveOrigin.z);
             if (c.H[i] != moveHash)
             {
                 moveHash = c.H[i];

@@ -17,6 +17,7 @@
 | 71863da 之後（"charged slash as the long range tool"） | 蓄力斬改為遠距離工具：100 以內不放；玩家保持距離才存氣；近身連段（翻滾 → 小跳 → 翻滾 → 符咒）；bot kite 打法 |
 | 接著（"roll out of a knock down when the player comes close"） | Yi 被打倒後多躺時，玩家走進 140 內就立刻翻滾離開 |
 | 接著（"the player's big sword knocks Yi down"） | 玩家的爆劍打中 Yi 也會把 Yi 打倒（跟 Yi 的爆劍對稱） |
+| 接著（"keep a move's path when he turns mid-move"） | 修翻滾瞬移：翻滾中轉身（看到玩家在背後）時，路徑仍照起步時的面向，不再鏡射回起點 |
 
 ## 使用者給的設計原則
 
@@ -147,6 +148,13 @@ kite 打法（bot 刻意保持距離）：
 每輪的隨機變異很大，單輪數字只能看大方向。
 
 Yi 受傷來源（第 3-4 輪）最大宗是玩家的符咒掌本身（FooEffect），其次是劈砍和爆劍。bot 出掌被打中約 30%，有一部分是 bot 補氣太頻繁，所以沒有另外加針對符咒的對策。
+
+### 翻滾瞬移（舊 bug，0.8.2 就有）
+
+- 現象（12:20 實玩）：玩家翻滾到 Yi 背後，Yi 向左翻滾後瞬間回到翻滾前的位置。
+- 原因：翻滾的位置是「起點 + 目前面向 × 曲線距離」。翻滾中看到玩家在背後會先轉身（`Face`），但在悠閒程度高時不追擊（log：`at ease 0.95: does not chase the from behind`），翻滾繼續跑，面向已經反了，位置就鏡射到起點另一側。
+- 修正：起步時記下面向（地面 `moveFacing`、空中 `segmentFacing`，含空中動作結束時的速度方向），路徑照它算；中途轉身只改外觀。
+- 驗證：build 過、bot `skilled,ease` 跑完沒有錯誤；這輪轉身後翻滾都立刻結束，沒有走到「轉身後翻滾繼續」的出錯情況，所以沒有實際重現驗證。
 
 ## 未解決／待決定
 

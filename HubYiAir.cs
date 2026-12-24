@@ -112,6 +112,8 @@ namespace NineSolsMemoryPractice
         private string segmentName;
         private float segmentTime;
         private Vector3 segmentOrigin;
+        /// <summary>The facing the air action set off with: its path and exit speed follow it (as moveFacing).</summary>
+        private int segmentFacing = 1;
         private int segmentIdx;
         private float airStartX;
         private float peakY;
@@ -499,6 +501,7 @@ namespace NineSolsMemoryPractice
             segmentTime = 0f;
             segmentIdx = 0;
             segmentOrigin = transform.position;
+            segmentFacing = puppet.Facing;
             moveHash = 0;
             puppet.MoveScale = 0f;
             SetAttackDir();
@@ -522,7 +525,7 @@ namespace NineSolsMemoryPractice
                 x = Mathf.Lerp(x, c.X[i + 1], f);
                 y = Mathf.Lerp(y, c.Y[i + 1], f);
             }
-            var pos = new Vector3(segmentOrigin.x + puppet.Facing * x, segmentOrigin.y + y, segmentOrigin.z);
+            var pos = new Vector3(segmentOrigin.x + segmentFacing * x, segmentOrigin.y + y, segmentOrigin.z);
             if (pos.y < groundY)
             {
                 pos.y = groundY;
@@ -541,7 +544,7 @@ namespace NineSolsMemoryPractice
             if (segmentTime >= c.Length)
             {
                 var v = YiMoveData.SegmentEndVelocity.TryGetValue(segmentName, out var ev) ? ev : Vector2.zero;
-                vel = new Vector2(v.x * puppet.Facing, v.y);
+                vel = new Vector2(v.x * segmentFacing, v.y);
                 jumpPhase = JumpPhase.Falling;
                 segment = null;
                 moveHash = 0;
