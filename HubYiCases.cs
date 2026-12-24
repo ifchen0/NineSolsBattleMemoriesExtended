@@ -93,6 +93,8 @@ namespace NineSolsMemoryPractice
             /// <summary>Yi decides freely (his own moves too), not only answering.</summary>
             internal bool Free;
             internal bool NoPotion;
+            /// <summary>Yi with internal injury enough for 奉還玉's stance (InternalHigh).</summary>
+            internal bool Injured;
             /// <summary>At the ease his health gives (full health: loose).</summary>
             internal bool Ease;
             /// <summary>The player's move (PlayerMoveMeter), pressed 0.1 s after the case starts.</summary>
@@ -122,7 +124,9 @@ namespace NineSolsMemoryPractice
             internal int Potions0, PotionsEnd;
             internal bool Has(string s) => Events.Any(e => e.Contains(s));
             /// <summary>Something between the first event with the anchor in it and the next one with the end in it.</summary>
-            internal bool Between(string anchor, string end, string s)
+            internal bool Between(string anchor, string end, string s) => Between(anchor, end, e => e.Contains(s));
+
+            internal bool Between(string anchor, string end, Func<string, bool> match)
             {
                 int i = Events.FindIndex(e => e.Contains(anchor));
                 if (i < 0)
@@ -130,7 +134,7 @@ namespace NineSolsMemoryPractice
                     return false;
                 }
                 int j = Events.FindIndex(i + 1, e => e.Contains(end));
-                return Events.Skip(i + 1).Take((j < 0 ? Events.Count : j) - i - 1).Any(e => e.Contains(s));
+                return Events.Skip(i + 1).Take((j < 0 ? Events.Count : j) - i - 1).Any(match);
             }
             internal int Count(string s) => Events.Count(e => e.Contains(s));
             /// <summary>The first mode Yi went into ("-> Approach" gives "Approach"), or "".</summary>
@@ -453,6 +457,12 @@ namespace NineSolsMemoryPractice
                         if (c.Setup != null)
                         {
                             yield return c.Setup(boss, player, run);
+                        }
+                        if (c.Injured)
+                        {
+                            boss.internalInjury = boss.TransferCap / boss.PlayerScale * 1.5f;
+                            boss.internalSince = Time.time;
+                            run.Events.Add($"NOTE internal high={boss.InternalHigh}");
                         }
                         // ---- Recorded ----
                         testGuard = c.Force;

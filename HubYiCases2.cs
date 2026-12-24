@@ -36,7 +36,7 @@ namespace NineSolsMemoryPractice
             // B-05 (the detonation read with Yi hurt) cannot be set up: the talisman drops once the palm is over, so
             // no swing comes between, and the palm's own hurt is over before the detonation is read
             yield return new Case { Id = "B-06", Gap = 50f, Setup = TalismanStuck, Input = DrinkThenDetonate, Watch = 2.5f, Check = r => Need((r.Has("read Detonate"), "no detonation read"), (r.Has("break the detonation") || r.Has("cannot be broken"), "no decision on it"), (r.Has("break the detonation") ? !r.Has("HURT FooExplode") : r.Has("HURT FooExplode"), "broken but blasted, or not broken and not blasted")) };
-            yield return new Case { Id = "B-07", Gap = 200f, Free = true, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("read Detonate"), "no detonation read"), (!r.Between("read Detonate", "detonation", "-> "), "started a move before the answer"), (r.Has("break the detonation") || r.Has("cannot be broken"), "no decision on it")) };
+            yield return new Case { Id = "B-07", Gap = 200f, Free = true, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("read Detonate"), "no detonation read"), (!r.Between("read Detonate", "detonation", e => e.StartsWith("-> ") && e != "-> Idle"), "started a move before the answer"), (r.Has("break the detonation") || r.Has("cannot be broken"), "no decision on it")) };
 
             // ---- C. In the air ----
             yield return new Case { Id = "C-02", Gap = 150f, Weapon = Bow.Homing, Force = Guard.Parry, Input = JumpThen("Arrow", 0.05f), Watch = 2.5f, Check = r => Need((r.Has("air parry the Arrow"), "no air parry"), (r.YiClean, "Yi hurt")) };
@@ -50,6 +50,9 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "D-01", Gap = 60f, Move = "Combo2", Force = Guard.Parry, Check = r => Need((r.Has("parry out of the hurt"), "no parry out of the hurt"), (r.Has("PARRY"), "the parry met nothing"), (r.YiHurt == 1, "the second swing landed")) };
             yield return new Case { Id = "D-02", Gap = 60f, PlayerChi = true, Pick = "palmdodge", Input = HitThenPalm, Check = r => Need((r.Has("palm feared out of the hurt"), "no roll for the palm out of the hurt"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "D-03", Gap = 60f, Move = "Combo2", Force = Guard.RollBack, Check = r => Need((r.Has("escape") || r.Has("back from"), "no break away"), (r.Has("out of the hurt"), "not out of the hurt")) };
+            // A homing arrow out of the hurt, the player with the chi: parried, not rolled (it follows a roll). The
+            // hurt is put on directly: a swing's own read, which comes first, already rolls for the palm (D-02)
+            yield return new Case { Id = "D-02-arrow", Gap = 60f, PlayerChi = true, Weapon = Bow.Homing, Pick = "palmdodge", Force = Guard.Parry, Input = HurtThenArrow, Watch = 2.5f, Check = r => Need((r.Has("read Arrow"), "no arrow read"), (r.Has("out of the hurt"), "not answered out of the hurt"), (!r.Has("palm feared"), "rolled for a palm with a homing arrow coming"), (r.YiClean, "hit by the arrow")) };
             yield return new Case { Id = "D-06", Gap = 60f, Input = ComboIntoEarlyParry, Watch = 2f, Check = r => Need((r.Has("PARRIED accurate=False"), "no late parry"), (!r.Has("palm feared"), "rolled for a palm after a late parry")) };
 
             // ---- E. Decide ----
@@ -68,12 +71,16 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "G-04", Gap = 200f, YiHp = 0.45f, YiChi = 2, Free = true, Input = WaveFirst, Watch = 2f, Check = r => Need((r.Has("-> Attack"), "no attack"), (!r.Between("-> Attack", "-> Idle", "-> Heal"), "drank in the attack")) };
 
             // ---- H. Jades ----
+            // 奉還玉's stance never taken for homing arrows: its window holds one, the next comes in its prepare
+            yield return new Case { Id = "A-28-injured", Gap = 120f, Weapon = Bow.Homing, Move = "ArrowRapid", Force = Guard.Parry, Jades = true, Injured = true, Watch = 5f, Check = r => Need((r.Has("internal high=True"), "internal injury not high"), (!r.Has("counter stance for 奉還玉"), "counter stance against the homing arrows"), (r.Has("PARRY"), "arrow not parried"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "H-06", Gap = 120f, Weapon = Bow.Homing, Move = "Arrow", Force = Guard.Parry, Pick = "accurate", Jades = true, Watch = 2.5f, Check = r => Need((r.Has("PARRY accurate"), "no accurate parry"), (!r.PlayerHit, "the arrow parried hurt the player")) };
 
             // ---- I. The counter against arrows ----
             yield return new Case { Id = "I-06", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Setup = ShotAgo(2f), Watch = 1f, Check = r => Need((r.Has("counter stance for the arrow"), "no stance")) };
             // Past 0.6 s since the shot the stance may come: only the first 0.25 s are watched
             yield return new Case { Id = "I-07", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Setup = ShotAgo(0.3f), Watch = 0.25f, Check = r => Need((!r.Has("counter stance for the arrow"), "stance with the arrow in flight")) };
+            // A homing shot from afar into the counter let go: dropped too (its attack blocks nothing), the arrow parried
+            yield return new Case { Id = "I-05-released", Gap = 150f, Weapon = Bow.Homing, Input = ArrowAtRelease, Watch = 3f, Check = r => Need((r.Has("read Arrow"), "no arrow read"), (r.Has("drop the counter stance"), "the counter kept"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "I-08", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Force = Guard.RollThrough, Setup = ShotAgo(2f), Input = JumpThen("Arrow", 0.05f), Check = r => Need((!r.Between("read Arrow", "-> Idle", "counter stance"), "stance in the air"), (r.Has("air roll away from the Arrow"), "no air roll"), (r.YiClean, "Yi hurt")) };
         }
 
@@ -188,6 +195,32 @@ namespace NineSolsMemoryPractice
             boss.StartCoroutine(PlayerMoveMeter.Perform("Attack1"));
             yield return new WaitForSeconds(0.3f);
             yield return PlayerMoveMeter.Perform("FooTap");
+        }
+
+        /// <summary>Yi knocked back as by a swing (no read of it), and a homing shot while he is hurt.</summary>
+        private static IEnumerator HurtThenArrow(HubYi boss, Player player, CaseRun run)
+        {
+            boss.KnockBack(120f, 0f, "HurtOnGroundKnockBack");
+            yield return PlayerMoveMeter.Perform("Arrow");
+        }
+
+        /// <summary>Yi's counter stance let go by itself (no attack), and the player shoots as the counter goes.</summary>
+        private static IEnumerator ArrowAtRelease(HubYi boss, Player player, CaseRun run)
+        {
+            boss.StartCounter();
+            boss.counterHoldFor = 0.3f;
+            float t0 = Time.time;
+            while (!(boss.mode == Mode.Counter && boss.counterPhase == CounterPhase.Defense) && Time.time - t0 < 2f)
+            {
+                yield return null;
+            }
+            if (boss.mode != Mode.Counter)
+            {
+                run.Events.Add("SETUP the counter was not let go");
+                yield break;
+            }
+            run.Events.Add("MARK counter let go");
+            yield return PlayerMoveMeter.Perform("Arrow");
         }
 
         /// <summary>The player's parry pressed early, then Yi's combo (its first hit 0.1 s in): not accurate.</summary>

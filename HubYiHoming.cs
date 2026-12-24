@@ -43,6 +43,9 @@ namespace NineSolsMemoryPractice
         /// <summary>How soon the first of the two arrows is looked at for the jump: the jump plus the parry lead.</summary>
         private const float CrossfireLook = 0.25f;
 
+        /// <summary>A homing shot this recent may not be chasing yet (the read comes as the shot starts).</summary>
+        private const float HomingShotFresh = 1f;
+
         /// <summary>Homing arrows still chasing Yi.</summary>
         private bool ArrowsChasing
         {

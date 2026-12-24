@@ -773,10 +773,17 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        /// <summary>A parry taken as the counter stance instead, with internal injury to move over.</summary>
+        /// <summary>
+        /// A parry taken as the counter stance instead, with internal injury to move over. Not against homing
+        /// arrows: they come one after another, and past the stance's parry no arrow is blocked (test A-28-injured).
+        /// </summary>
         private bool CounterForParry(float dx)
         {
-            if (Airborne || chargeKept || Holding || mode == Mode.Counter || !InternalHigh || YiRandom.Value >= CounterForParryRate)
+            if (Airborne || chargeKept || Holding || mode == Mode.Counter || !InternalHigh || (!forceJades && YiRandom.Value >= CounterForParryRate))
+            {
+                return false;
+            }
+            if (ArrowParriable && (ArrowsChasing || Time.time - lastPlayerArrowAt < HomingShotFresh))
             {
                 return false;
             }

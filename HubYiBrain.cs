@@ -188,6 +188,8 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r == Read.Arrow && mode == Mode.Counter && dist >= 110f)
                 {
+                    // Also a counter already let go: its attack blocks nothing and reaches no one that far (test
+                    // I-05-released: kept, the arrow hit him in it)
                     Think($"drop the counter stance for the homing arrow at {dist:F0}");
                     ToIdle(0f);
                 }
@@ -419,8 +421,9 @@ namespace NineSolsMemoryPractice
                 {
                     // Still in the combo: parry the next hit or break away. A player with the chi for the palm
                     // may throw it next, which no parry stops (test D-02: a swing, the palm 0.3 s after it,
-                    // stuck in the parry): rolled from, as after an accurately parried swing
-                    if (DodgesPalm(dx, "out of the hurt"))
+                    // stuck in the parry): rolled from, as after an accurately parried swing. Not a homing arrow:
+                    // it follows a roll back (test D-02-arrow)
+                    if (!(s == Read.Arrow && ArrowParriable) && DodgesPalm(dx, "out of the hurt"))
                     {
                     }
                     else if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
