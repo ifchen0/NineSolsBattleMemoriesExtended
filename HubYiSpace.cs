@@ -48,6 +48,10 @@ namespace NineSolsMemoryPractice
         private void StepSpace(float dx)
         {
             float dist = Mathf.Abs(dx);
+            if (ReleaseHoldInReach(dist))
+            {
+                return;
+            }
             // The player stepping in is answered a reaction time later
             bool near = dist < SpaceAnswer;
             if (near && !playerWasNear && answerAt < 0f)
@@ -83,6 +87,11 @@ namespace NineSolsMemoryPractice
             }
             if (modeTime >= spaceFor)
             {
+                // With attack held the wait ends as the held charge says (a step in would drop it for the swings)
+                if (HoldDecide(dx))
+                {
+                    return;
+                }
                 StepIn(dx);
                 return;
             }

@@ -108,11 +108,16 @@ namespace NineSolsMemoryPractice
             internal bool PlayerHit;
             internal bool Stuck;
             internal bool Has(string s) => Events.Any(e => e.Contains(s));
-            /// <summary>Something after the first event with the anchor in it.</summary>
-            internal bool After(string anchor, string s)
+            /// <summary>Something between the first event with the anchor in it and the next one with the end in it.</summary>
+            internal bool Between(string anchor, string end, string s)
             {
                 int i = Events.FindIndex(e => e.Contains(anchor));
-                return i >= 0 && Events.Skip(i + 1).Any(e => e.Contains(s));
+                if (i < 0)
+                {
+                    return false;
+                }
+                int j = Events.FindIndex(i + 1, e => e.Contains(end));
+                return Events.Skip(i + 1).Take((j < 0 ? Events.Count : j) - i - 1).Any(e => e.Contains(s));
             }
             internal int Count(string s) => Events.Count(e => e.Contains(s));
             internal int YiHurt => Count("HURT ");
@@ -147,6 +152,8 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-11", NoPursue = true, Gap = 120f, Move = "Charge", Break = "swing", Watch = 2.2f, Check = r => Need((r.Has("think: break the charge"), "no break"), (r.PlayerHit, "player not hit"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-12", NoPursue = true, Move = "Charge", Pick = "nobreak", Watch = 2.2f, Setup = WallBehindYi, Check = r => Need((r.Has("think: break the charge"), "no break with the wall behind")) };
             yield return new Case { Id = "A-13", NoPursue = true, Gap = 160f, Move = "ChargeLong", Pick = "outrange", Watch = 3.6f, Check = r => Need((r.Has("think: outrange the charge"), "no charged attack"), (r.PlayerHit, "player not hit")) };
+            // The same with the wait for the full charge spent in the spacing band
+            yield return new Case { Id = "A-13-space", NoPursue = true, Gap = 160f, Move = "ChargeLong", Pick = "outrange-space", Watch = 3.6f, Check = r => Need((r.Has("think: space charge not full"), "no spacing"), (r.Has("in reach while spacing"), "not let go in the spacing"), (r.PlayerHit, "player not hit")) };
             yield return new Case { Id = "A-14", NoPursue = true, Gap = 160f, Move = "Charge", Pick = "step", Watch = 2.2f, Check = r => Need((r.Has("think: step into the charge"), "no step in")) };
             yield return new Case { Id = "A-16", NoPursue = true, Gap = 110f, Move = "Charge", Pick = "ignorehold", Force = Guard.RollThrough, Watch = 2.8f, Check = r => Need((r.Took("think: roll through the", Guard.RollThrough), "no roll through"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-17", NoPursue = true, Gap = 160f, Move = "Charge", Pick = "ignorehold", Force = Guard.Jump, Watch = 2.8f, Check = r => Need((r.Took("think: jump the", Guard.Jump), "no jump"), (r.YiClean, "Yi hurt")) };
@@ -164,8 +171,8 @@ namespace NineSolsMemoryPractice
             // ---- B. Detonation (never rolled from: broken, or taken) ----
             yield return new Case { Id = "B-01", Gap = 50f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
             yield return new Case { Id = "B-02", Gap = 120f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("think: break the detonation"), "no break"), (!r.Has("HURT FooExplode"), "blasted")) };
-            yield return new Case { Id = "B-03", Gap = 50f, Endure = true, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.After("detonation", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
-            yield return new Case { Id = "B-04", Gap = 250f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.After("detonation", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
+            yield return new Case { Id = "B-03", Gap = 50f, Endure = true, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.Between("detonation", "HURT FooExplode", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
+            yield return new Case { Id = "B-04", Gap = 250f, Endure = false, Setup = TalismanStuck, Input = Detonate, Check = r => Need((r.Has("cannot be broken"), "tried to break it"), (!r.Between("detonation", "HURT FooExplode", "think: roll"), "rolled"), (r.Has("HURT FooExplode"), "not blasted")) };
 
             // ---- D. Hurt: the bounce of an accurately parried swing, the palm feared ----
             yield return new Case { Id = "D-04", Gap = 60f, PlayerChi = true, AutoParry = true, Pick = "palmdodge", Input = PalmAfterBounce(60f), Watch = 3f, Jitter = true, Check = r => Need((r.Has("roll through the palm feared out of the parried swing"), "no roll through out of the bounce"), (!r.Stuck, "talisman stuck")) };

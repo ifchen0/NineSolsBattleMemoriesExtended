@@ -401,8 +401,9 @@ namespace NineSolsMemoryPractice
                 }
                 return true;
             }
-            // In reach but not full yet (or the player parrying): wait it out, or keep moving in the band
-            if (YiRandom.Value < 0.5f)
+            // In reach but not full yet (or the player parrying): wait it out, or keep moving in the band (the
+            // spacing lets it go once full, ReleaseHoldInReach)
+            if (testPick == "outrange-space" || (testPick != "outrange" && YiRandom.Value < 0.5f))
             {
                 StartSpace(dx, "charge not full");
             }
@@ -410,6 +411,23 @@ namespace NineSolsMemoryPractice
             {
                 ToIdle(0.15f);
             }
+            return true;
+        }
+
+        /// <summary>From the spacing, every frame: a full charge in reach goes at once instead of waiting out the band.</summary>
+        private bool ReleaseHoldInReach(float dist)
+        {
+            var p = Player.i;
+            if (!HoldFull || p == null || dist < SnipeMin || p.CurrentStateType == PlayerStateType.Parry)
+            {
+                return false;
+            }
+            float reach = chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
+            if (dist > reach)
+            {
+                return false;
+            }
+            ReleaseHold("in reach while spacing");
             return true;
         }
 
