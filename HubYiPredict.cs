@@ -65,6 +65,11 @@ namespace NineSolsMemoryPractice
         // A ground swing steps about 6 forward (11 with the stick held), the third about 8
         private const float SwingStep = 8f;
         private const float SwingFree = 0.36f, ThirdFree = 0.64f;
+        // 劍氣玉's chi blade off the third swing (Attack3Charged), measured (case M-blade): seen 0.31 s after the
+        // swing's start with its box's front 68 ahead, flying 700/s with a box 49 long and 52 high on the
+        // ground, gone at 0.55 s with the front at 234
+        private const float BladeOn = 0.31f, BladeOff = 0.55f, BladeFront = 68f, BladeSpeed = 700f, BladeLength = 49f, BladeHeight = 52f;
+        private const int BladeParts = 6;
         // The charged slash, from the release: reaches 182 with the big sword (any chi), 162 without; the
         // player slides about 50 in
         private const float ChargedOn = 0.18f, ChargedOff = 0.37f, ChargedFree = 0.60f, ChargedStep = 50f;
@@ -212,6 +217,17 @@ namespace NineSolsMemoryPractice
                     break;
                 case PMove.Swing3:
                     th.Wins.Add(Win(start + ThirdOn, start + ThirdOff, x + f * SwingStep, groundY, f, ThirdBox));
+                    // The swing with the chi blade sends it on along the ground (test A-35-blade: from 150 the
+                    // swing alone was out of reach, and the blade hit)
+                    if (swingClip == "Attack3Charged")
+                    {
+                        for (int i = 0; i < BladeParts; i++)
+                        {
+                            float a = Mathf.Lerp(BladeOn, BladeOff, i / (float)BladeParts), b = Mathf.Lerp(BladeOn, BladeOff, (i + 1) / (float)BladeParts);
+                            float front0 = BladeFront + BladeSpeed * (a - BladeOn), front1 = BladeFront + BladeSpeed * (b - BladeOn);
+                            th.Wins.Add(Win(start + a, start + b, x, groundY, f, new[] { front0 - BladeLength, front1, 0f, BladeHeight }));
+                        }
+                    }
                     th.FreeAt = start + ThirdFree;
                     th.FreeX = x + f * SwingStep;
                     break;

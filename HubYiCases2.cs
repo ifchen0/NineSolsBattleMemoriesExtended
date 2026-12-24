@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using B = NineSolsMemoryPractice.FakePlayer.Button;
 
@@ -82,7 +83,11 @@ namespace NineSolsMemoryPractice
             // A homing shot from afar into the counter let go: dropped too (its attack blocks nothing), the arrow parried
             yield return new Case { Id = "I-05-released", Gap = 150f, Weapon = Bow.Homing, Input = ArrowAtRelease, Watch = 3f, Check = r => Need((r.Has("read Arrow"), "no arrow read"), (r.Has("drop the counter stance"), "the counter kept"), (r.YiClean, "Yi hurt")) };
             // The player's chi blade into Yi's counter window: the counter injury and 奉還玉 reach the player
-            yield return new Case { Id = "I-11-blade", NoPursue = true, Gap = 150f, PlayerChi = true, PlayerWave = true, Injured = true, Input = BladeIntoCounter, Watch = 2.5f, Check = r => Need((r.Has("MARK counter for the blade"), "no blade came"), (r.Has("COUNTER"), "blade not countered"), (r.Has("TRANSFER moved"), "nothing moved by 奉還玉"), (r.PlayerInternal, "no counter injury on the player"), (!r.PlayerHurt, "player hurt"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "I-11-blade", NoPursue = true, Gap = 150f, PlayerChi = true, PlayerWave = true, Injured = true, Input = BladeAt(true), Watch = 2.5f, Check = r => Need((r.Has("MARK counter for the blade"), "no blade came"), (r.Has("COUNTER"), "blade not countered"), (r.Has("TRANSFER moved"), "nothing moved by 奉還玉"), (r.PlayerInternal, "no counter injury on the player"), (!r.PlayerHurt, "player hurt"), (r.YiClean, "Yi hurt")) };
+            // The player's chi blade from out of the swing's reach, Yi left to answer it himself
+            yield return new Case { Id = "A-35-blade", NoPursue = true, Gap = 150f, PlayerChi = true, PlayerWave = true, Input = BladeAt(false), Watch = 2.5f, Check = r => Need((r.Has("MARK blade near"), "no blade came"), (r.YiClean, "Yi hurt by the blade")) };
+            // Measurement, not a check: the player's chi blade flying free (Yi far off), logged every frame
+            yield return new Case { Id = "M-blade", NoPursue = true, Gap = 600f, PlayerChi = true, PlayerWave = true, Input = BladeMeter, Watch = 2.5f, Check = r => Need((r.Has("MARK blade seen"), "no blade")) };
             yield return new Case { Id = "I-08", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Force = Guard.RollThrough, Setup = ShotAgo(2f), Input = JumpThen("Arrow", 0.05f), Check = r => Need((!r.Between("read Arrow", "-> Idle", "counter stance"), "stance in the air"), (r.Has("air roll away from the Arrow"), "no air roll"), (r.YiClean, "Yi hurt")) };
         }
 
@@ -210,7 +215,12 @@ namespace NineSolsMemoryPractice
         /// The player's three swings from out of reach, the third shooting the chi blade; as the blade comes near,
         /// Yi is put in the counter window (the window itself is tested here, not when he would let go for it).
         /// </summary>
-        private static IEnumerator BladeIntoCounter(HubYi boss, Player player, CaseRun run)
+        private static Func<HubYi, Player, CaseRun, IEnumerator> BladeAt(bool counter)
+        {
+            return (boss, player, run) => BladeRun(boss, run, counter);
+        }
+
+        private static IEnumerator BladeRun(HubYi boss, CaseRun run, bool counter)
         {
             // Attack pressed every 0.3 s until the blade flies (a press landing between swings is dropped)
             bool found = false;
@@ -224,11 +234,72 @@ namespace NineSolsMemoryPractice
                         && Mathf.Abs(t.position.x - boss.transform.position.x) < 70f)
                     {
                         found = true;
-                        run.Events.Add($"MARK counter for the blade at {Mathf.Abs(t.position.x - boss.transform.position.x):F0}");
-                        boss.CounterWindowNow();
+                        run.Events.Add($"MARK {(counter ? "counter for the blade" : "blade near")} at {Mathf.Abs(t.position.x - boss.transform.position.x):F0}");
+                        if (counter)
+                        {
+                            boss.CounterWindowNow();
+                        }
                         yield return new WaitForSeconds(1f);
                         yield break;
                     }
+                }
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// The player's third swing with 劍氣玉: from the Attack3Charged clip's start, every frame the blade's
+        /// position (from the player at the swing), its hit box and whether its dealer is live, until it goes.
+        /// </summary>
+        private static IEnumerator BladeMeter(HubYi boss, Player player, CaseRun run)
+        {
+            bool swung = false;
+            boss.StartCoroutine(PressUntil(B.Attack, 0.3f, 8, () => swung));
+            float t0 = Time.time, start = -1f, x0 = player.transform.position.x;
+            int f = player.Facing == Facings.Right ? 1 : -1;
+            while (start < 0f && Time.time - t0 < 3f)
+            {
+                if (player.animator.GetCurrentAnimatorStateInfo(0).IsName("Attack3Charged"))
+                {
+                    swung = true;
+                    start = Time.time;
+                    x0 = player.transform.position.x;
+                    f = player.Facing == Facings.Right ? 1 : -1;
+                }
+                yield return null;
+            }
+            if (start < 0f)
+            {
+                run.Events.Add("SETUP no third swing with the wave");
+                yield break;
+            }
+            Plugin.Log.LogInfo($"[BladeMeter] swing start, player x={x0:F1} facing {f} y={player.transform.position.y:F1}");
+            Transform blade = null;
+            bool seen = false;
+            while (Time.time - start < 1.5f)
+            {
+                if (blade == null)
+                {
+                    blade = UnityEngine.Object.FindObjectsOfType<Transform>().FirstOrDefault(t => t.name.Contains("氣刃 chi blade") && t.GetComponentInParent<YiBlade>() == null);
+                }
+                if (blade != null)
+                {
+                    if (!seen)
+                    {
+                        seen = true;
+                        run.Events.Add("MARK blade seen");
+                    }
+                    if (!blade.gameObject.activeInHierarchy)
+                    {
+                        Plugin.Log.LogInfo($"[BladeMeter] {Time.time - start:F3} blade inactive");
+                        break;
+                    }
+                    var det = blade.Find("Projectile FSM/FSM Animator/LogicRoot/HitFXProvider/rayCastDetector");
+                    var box = det != null ? det.GetComponent<BoxCollider2D>() : null;
+                    var pd = det != null ? det.Find("Posture Dealer") : null;
+                    var ed = pd != null ? pd.GetComponent<EffectDealer>() : null;
+                    string b = box != null ? $"box x[{(box.bounds.min.x - x0) * f:F1},{(box.bounds.max.x - x0) * f:F1}] y[{box.bounds.min.y - player.transform.position.y:F1},{box.bounds.max.y - player.transform.position.y:F1}] on={box.enabled && box.gameObject.activeInHierarchy}" : "no box";
+                    Plugin.Log.LogInfo($"[BladeMeter] {Time.time - start:F3} root {(blade.position.x - x0) * f:F1} {b} dealer={(ed != null ? $"{ed.isActiveAndEnabled}" : "-")} player x {(player.transform.position.x - x0) * f:F1}");
                 }
                 yield return null;
             }
