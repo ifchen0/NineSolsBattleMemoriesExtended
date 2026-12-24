@@ -205,14 +205,18 @@ namespace NineSolsMemoryPractice
             try
             {
                 int n = 0;
-                foreach (float gap in new[] { 90f, 90f, 90f, 400f, 400f, 400f })
+                foreach (float gap in new[] { 90f, 90f, 90f, 400f, 400f, 400f, -400f })
                 {
+                    // The last case (-400): Yi stays down far away, then the player is put close to him
+                    bool approach = gap < 0f;
+                    forceStayDown = approach;
+                    bool moved = false;
                     standStill = true;
                     boss.ToIdle(999f);
                     yield return new WaitForSeconds(0.8f);
                     player.health.GainFull();
                     int face = player.Facing == Facings.Right ? 1 : -1;
-                    boss.transform.position = new Vector3(player.transform.position.x + face * gap, boss.groundY, boss.transform.position.z);
+                    boss.transform.position = new Vector3(player.transform.position.x + face * Mathf.Abs(gap), boss.groundY, boss.transform.position.z);
                     boss.Face(-face);
                     yield return null;
                     standStill = false;
@@ -230,6 +234,13 @@ namespace NineSolsMemoryPractice
                             Plugin.Log.LogInfo($"[HubYi] knockdown {Time.time - t0:F2} {now} t={info.normalizedTime:F2} y={boss.transform.position.y - boss.groundY:F0}");
                             last = now;
                         }
+                        if (approach && !moved && boss.lie == Lie.Down && boss.lieChosen && boss.modeTime - boss.hurtAnimAt > 0.3f)
+                        {
+                            moved = true;
+                            float side = player.transform.position.x < boss.transform.position.x ? -1f : 1f;
+                            player.transform.position = new Vector3(boss.transform.position.x + side * 100f, player.transform.position.y, player.transform.position.z);
+                            Plugin.Log.LogInfo($"[HubYi] knockdown {Time.time - t0:F2} player put 100 from Yi lying down");
+                        }
                         yield return null;
                     }
                     Plugin.Log.LogInfo($"[HubYi] knockdown case end {Time.time - t0:F2}s in {boss.ModeName}");
@@ -242,6 +253,7 @@ namespace NineSolsMemoryPractice
             finally
             {
                 standStill = false;
+                forceStayDown = false;
             }
         }
 

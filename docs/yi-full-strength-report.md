@@ -15,6 +15,7 @@
 | 1c8a898 | 蓄力斬放招前預測命中時的狀況；玩家在空中時不對空揮砍，改跳起迎擊或等落地；無懼玉硬扛；bot 連段模板 |
 | 71863da | 爆劍沒擋住就把玩家打飛倒地；玩家倒地時 Yi 不出手 |
 | 71863da 之後（"charged slash as the long range tool"） | 蓄力斬改為遠距離工具：100 以內不放；玩家保持距離才存氣；近身連段（翻滾 → 小跳 → 翻滾 → 符咒）；bot kite 打法 |
+| 接著（"roll out of a knock down when the player comes close"） | Yi 被打倒後多躺時，玩家走進 140 內就立刻翻滾離開 |
 
 ## 使用者給的設計原則
 

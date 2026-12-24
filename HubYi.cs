@@ -604,21 +604,27 @@ namespace NineSolsMemoryPractice
                         lieChosen = true;
                         float dist = Mathf.Abs(dx);
                         float r = YiRandom.Value;
-                        if (dist < 140f ? r < 0.6f : r < 0.15f)
+                        if (forceStayDown)
                         {
-                            lie = Lie.None;
-                            int back = dx > 0f ? -1 : 1;
-                            puppet.Facing = WallWithin(back, 110f) ? -back : back;
-                            Think($"roll out of the knock down at {dist:F0}");
-                            StartMove("Dash", 1f, 0.15f, true);
+                            r = 1f;
+                        }
+                        if (dist < LieNear ? r < 0.6f : r < 0.15f)
+                        {
+                            RollOutOfLie(dx, "");
                             return true;
                         }
-                        if (dist < 140f || r < 0.7f)
+                        if (dist < LieNear || (r < 0.7f && !forceStayDown))
                         {
                             GetUp(dist);
                             return true;
                         }
                         Think($"stay down at {dist:F0}");
+                    }
+                    // Staying down: a player coming close is rolled away from at once
+                    if (lieChosen && Mathf.Abs(dx) < LieNear)
+                    {
+                        RollOutOfLie(dx, ", the player came close");
+                        return true;
                     }
                     if (lieChosen && ClipOver(hurtAnim))
                     {
@@ -634,6 +640,22 @@ namespace NineSolsMemoryPractice
                     return true;
             }
             return false;
+        }
+
+        /// <summary>Test: a knock down far from the player is always stayed in (to see the roll when it comes close).</summary>
+        private static bool forceStayDown;
+
+        /// <summary>A player this close to Yi lying down: he rolls out or gets up, never stays down.</summary>
+        private const float LieNear = 140f;
+
+        /// <summary>Out of the knock down with a roll away from the player (past it with a wall behind).</summary>
+        private void RollOutOfLie(float dx, string why)
+        {
+            lie = Lie.None;
+            int back = dx > 0f ? -1 : 1;
+            puppet.Facing = WallWithin(back, 110f) ? -back : back;
+            Think($"roll out of the knock down at {Mathf.Abs(dx):F0}{why}");
+            StartMove("Dash", 1f, 0.15f, true);
         }
 
         private void GetUp(float dist)
