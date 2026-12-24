@@ -763,7 +763,7 @@ namespace NineSolsMemoryPractice
         /// <summary>
         /// Whether Yi's guard covers the side a hit comes from: the ground parry and the counter stance face one
         /// way (a hit from behind lands), the air parry takes every side. The side of a melee hit is the
-        /// player's; of a projectile, its own.
+        /// player's; of a projectile, the one it flies in from (ProjectileFrom).
         /// </summary>
         private bool GuardsFrom(EffectDealer d)
         {
@@ -772,8 +772,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             var player = Player.i;
-            float from = player != null && d.GetComponentInParent<Player>() != null ? player.transform.position.x : d.transform.position.x;
-            float side = from - transform.position.x;
+            float side = player != null && d.GetComponentInParent<Player>() != null ? player.transform.position.x - transform.position.x : ProjectileFrom(d);
             return Mathf.Abs(side) < FrontSlack || Mathf.Sign(side) == puppet.Facing;
         }
 

@@ -18,6 +18,15 @@ namespace NineSolsMemoryPractice
 
         private readonly Dictionary<PlayerArrowProjectileFollower, Vector3> arrowLastPos = new Dictionary<PlayerArrowProjectileFollower, Vector3>();
 
+        /// <summary>Each chasing arrow's velocity, from its last two frames (kept apart from the position, which a later look in the same frame overwrites).</summary>
+        private readonly Dictionary<PlayerArrowProjectileFollower, Vector3> arrowVel = new Dictionary<PlayerArrowProjectileFollower, Vector3>();
+
+        /// <summary>
+        /// An arrow is taken as coming from the side it flies in from while it flies across at least this
+        /// share of its speed; one falling nearly straight down comes from the side it is on.
+        /// </summary>
+        private const float CrossFlightShare = 0.3f;
+
         /// <summary>
         /// The parry is started this long before the arrow's hit: inside the accurate window (0.133 s), and
         /// early enough for the frame steps (the arrow flies near 950 a second).
@@ -55,6 +64,7 @@ namespace NineSolsMemoryPractice
                     if (a != null)
                     {
                         arrowLastPos.Remove(a);
+                        arrowVel.Remove(a);
                     }
                     chasingArrows.RemoveAt(i);
                 }
@@ -88,13 +98,14 @@ namespace NineSolsMemoryPractice
                 d.z = 0f;
                 var v = (pos - last) / Time.deltaTime;
                 v.z = 0f;
+                arrowVel[a] = v;
                 float closing = d.sqrMagnitude > 0.01f ? Vector3.Dot(v, d.normalized) : 0f;
                 if (closing <= 1f)
                 {
                     continue;
                 }
                 float eta = d.magnitude / closing;
-                etas.Add((eta, pos.x - transform.position.x));
+                etas.Add((eta, ArrowFrom(a)));
                 if (eta < soonestEta)
                 {
                     soonestEta = eta;
@@ -105,7 +116,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            float side = soonest.transform.position.x - transform.position.x;
+            float side = ArrowFrom(soonest);
             if (!Airborne && soonestEta <= CrossfireLook && HomingParryFree && Crossfire(etas, soonestEta, side))
             {
                 Think($"air parry the homing arrows from both sides ({soonestEta:F2}s off)");
@@ -138,6 +149,40 @@ namespace NineSolsMemoryPractice
             hurtVel = 0f;
             StartParry(side);
         }
+        /// <summary>
+        /// The side a homing arrow comes at Yi from: against its flight across (an arrow passing through him is
+        /// still in front once past his middle, as it hits again on the way out), or where it is when it falls
+        /// nearly straight; a far side stands for the flight one.
+        /// </summary>
+        private float ArrowFrom(PlayerArrowProjectileFollower a)
+        {
+            float at = a.transform.position.x - transform.position.x;
+            if (arrowVel.TryGetValue(a, out var v) && v.sqrMagnitude > 1f && Mathf.Abs(v.x) >= CrossFlightShare * v.magnitude)
+            {
+                return v.x > 0f ? -50f : 50f;
+            }
+            return at;
+        }
+
+        /// <summary>
+        /// The side a projectile hit comes from: a homing arrow's flight (ArrowFrom); the player's other arrows
+        /// fly straight from the player; anything else, where it is.
+        /// </summary>
+        private float ProjectileFrom(EffectDealer d)
+        {
+            var a = d.GetComponentInParent<PlayerArrowProjectileFollower>();
+            if (a != null)
+            {
+                return ArrowFrom(a);
+            }
+            var player = Player.i;
+            if (player != null && IsPlayerArrow(d))
+            {
+                return player.transform.position.x - transform.position.x;
+            }
+            return d.transform.position.x - transform.position.x;
+        }
+
         /// <summary>On the ground, free to parry a homing arrow.</summary>
         private bool HomingParryFree => mode == Mode.Idle || mode == Mode.Approach || mode == Mode.Space || mode == Mode.Parry
             // A parry's own deflect is parried out of at once, as the player parries again from it
@@ -166,7 +211,7 @@ namespace NineSolsMemoryPractice
             }
             var pos = a.transform.position;
             string step = arrowLastPos.TryGetValue(a, out var last) && Time.deltaTime > 0f ? $"{(pos.x - last.x) / Time.deltaTime:F0},{(pos.y - last.y) / Time.deltaTime:F0}" : "?";
-            return $"arrow #{a.GetInstanceID()} at {pos.x - transform.position.x:F0},{pos.y - transform.position.y:F0} v {step} facing {puppet.Facing}";
+            return $"arrow #{a.GetInstanceID()} at {pos.x - transform.position.x:F0},{pos.y - transform.position.y:F0} v {step} from {(ArrowFrom(a) > 0f ? "right" : "left")} facing {puppet.Facing}";
         }
     }
 }
