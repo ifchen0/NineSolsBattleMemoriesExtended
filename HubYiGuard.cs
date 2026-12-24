@@ -52,8 +52,11 @@ namespace NineSolsMemoryPractice
         /// <summary>Closer than this the roll goes through the player (ends behind it); further it goes back.</summary>
         private const float PalmRollThroughMax = 90f;
 
-        /// <summary>How long after a parried swing the next one counts as walking into the palm.</summary>
-        private const float ParriedSwingFor = 0.6f;
+        /// <summary>
+        /// How long after an accurate parry of a swing the next one counts as walking into the palm: the 0.7 s
+        /// bounce and a little after it.
+        /// </summary>
+        private const float ParriedSwingFor = 1f;
 
         private float lastParriedAt = -99f;
 

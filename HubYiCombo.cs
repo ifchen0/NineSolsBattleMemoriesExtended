@@ -465,6 +465,12 @@ namespace NineSolsMemoryPractice
                 Pursue(dx, "out of the pattern");
                 return;
             }
+            // The beat after an accurate parry walks into the palm as a combo's next swing does (play 13:12: the
+            // pattern's third swing went on and the talisman stuck)
+            if (Time.time - lastParriedAt < ParriedSwingFor && DodgesPalm(dx, "before the pattern's next beat"))
+            {
+                return;
+            }
             Think($"rhythm {pattern} beat {beat} {clip} target {target - x:F0} (player at {p.transform.position.x - x:F0}) lead {lead:F2}");
             LaunchBeat(clip, target);
             // The talisman takes as long as its charge: the strike after it is timed from its end

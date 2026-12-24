@@ -849,7 +849,9 @@ namespace NineSolsMemoryPractice
         {
             bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
-            if (mode == Mode.Attack)
+            // Only the accurate parry (the bounce) opens the palm's window: a swing blocked without it goes on, as
+            // the player's does (play 13:12: 24 of 34 palm dodges came after plain blocks and broke the combos)
+            if (mode == Mode.Attack && parryResult.isAccurate)
             {
                 lastParriedAt = Time.time;
             }
