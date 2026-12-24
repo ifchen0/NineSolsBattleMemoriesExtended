@@ -1508,6 +1508,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // A ground swing at a player up in the air passes under it: met in the air or the landing waited for
+            if (queue.Peek() != "AttackCharged" && SwingUnderAir())
+            {
+                return;
+            }
             // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in
             if (queue.Peek() != "AttackCharged" && CloseIn())
             {
@@ -1680,6 +1685,10 @@ namespace NineSolsMemoryPractice
                                 Think($"charge waits for the player's landing (dy {player.transform.position.y - transform.position.y:F0})");
                             }
                             // The player is up in the air close by: the swing waits for it to come down
+                        }
+                        else if (ChargeWaits(player, dx))
+                        {
+                            // The player's move lands first, or it passes or rolls through: held a moment
                         }
                         else if (!HeldChargeGoes(player, dx))
                         {

@@ -227,8 +227,29 @@ namespace NineSolsMemoryPractice
                 BackOff(dx, $"the {s}", s == Read.Swing || s == Read.AirSwing || s == Read.Other || s == Read.GroundPalm || s == Read.AirPalm);
                 return true;
             }
+            if (Tanks(dx))
+            {
+                DoGuard(Guard.Palm, dx, $"{s} on 無懼玉 (hp {hp / MaxHp:P0})");
+                return true;
+            }
             DoGuard(PickGuard(th, dx, table), dx, s.ToString());
             return true;
+        }
+
+        // With health to spare the palm is a choice too, not only the last resort: 無懼玉 keeps the palm from
+        // being knocked out of and turns every hit in the detonation into internal injury, so the boss takes
+        // the move to stick the talisman. From this share at TradeHp up to the next at full health.
+        private const float TankRateLow = 0.12f, TankRateHigh = 0.3f;
+
+        /// <summary>Whether this guard is the palm taken through the move (health over TradeHp, by chance).</summary>
+        private bool Tanks(float dx)
+        {
+            if (!Trades || !CanFoo || Airborne || Mathf.Abs(dx) >= TradePalmReach)
+            {
+                return false;
+            }
+            float k = Mathf.InverseLerp(TradeHp, 1f, hp / MaxHp);
+            return YiRandom.Value < Mathf.Lerp(TankRateLow, TankRateHigh, k);
         }
 
         /// <summary>Whether the move just started reaches the boss where it stands (true with no prediction).</summary>

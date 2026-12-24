@@ -167,7 +167,10 @@ namespace NineSolsMemoryPractice
         {
             bool must = bigSwordForReach;
             bigSwordForReach = false;
-            bigSword = chi >= BigSwordChi && (must || forceJades || YiRandom.Value < BigSwordRate);
+            // With health to trade, the last chi is kept for the palm taken through a move on 無懼玉 (Tanks)
+            // unless the reach needs the big sword: high health plays the talisman, low health the big sword
+            float spare = Trades && !must && !forceJades ? 1f : 0f;
+            bigSword = chi >= BigSwordChi + spare && (must || forceJades || YiRandom.Value < BigSwordRate);
             if (bigSword)
             {
                 chi -= BigSwordChi;

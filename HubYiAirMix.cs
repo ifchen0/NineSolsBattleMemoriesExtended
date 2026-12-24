@@ -318,11 +318,55 @@ namespace NineSolsMemoryPractice
                 }
                 Think($"meet the jump: slash at {ts:F2}s, player then at {pp.x - yiX:F0},{pp.y - groundY:F0} (now {dx:F0}), Yi {JumpHeightAt(st, th):F0} up, steer to {target - yiX:F0}");
                 Face(dx);
-                StartAir(new AirPlan { Name = "JumpMeet", Steer = Steer.Point, TargetX = target, Act = AirAct.Attack, ActAt = ts, After = 0.4f });
+                StartAir(new AirPlan { Name = "JumpMeet", Steer = Steer.Point, TargetX = target, Act = AirAct.Attack, ActAt = ts, After = 0.4f, AirJumpFollow = Ease <= 0f });
                 return true;
             }
             Think($"no meeting point on the jump from {dx:F0}");
             return false;
+        }
+
+        /// <summary>
+        /// From NextAttack, before a ground swing: one at a player still up in the air at its hit passes under it
+        /// (bot test: Yi started 31 ground swings at a player 30 or more up and only 3 jumps; 16 swings missed).
+        /// The swings are dropped for a jump that meets the player's arc (at full strength most of the time,
+        /// less at ease), a held charge is kept for the air (HoldDecide), else the landing is waited for.
+        /// </summary>
+        private bool SwingUnderAir()
+        {
+            var p = Player.i;
+            if (p == null || p.IsOnGround || Airborne)
+            {
+                return false;
+            }
+            float gap = Mathf.Abs(PredictPlayerX(SwingLead) - transform.position.x);
+            float lead = Mathf.Min(LeadFor(gap), 0.5f);
+            if (!PlayerHighFor(lead))
+            {
+                return false;
+            }
+            float dx = p.transform.position.x - transform.position.x;
+            queue.Clear();
+            if (InPattern)
+            {
+                EndPattern("player up in the air");
+            }
+            if (Holding)
+            {
+                Think($"swing dropped: player up in the air at {dx:F0}, the charge kept for it");
+                ToIdle(0.05f);
+                return true;
+            }
+            // Bot test: meeting jumps hit 7 of 26 (the player turns in the air after the take off), waits for
+            // the landing 10 of 20: both, so neither is a habit to read
+            float meet = Mathf.Lerp(0.6f, 0.3f, Ease);
+            if (YiRandom.Value < meet && MeetJump(dx))
+            {
+                return true;
+            }
+            Think($"swing dropped: player up in the air at {dx:F0}, waits for the landing");
+            punishLandingUntil = Time.time + 1.2f;
+            ToIdle(0.1f);
+            return true;
         }
 
         /// <summary>The boss's own jump, jump held: its height t seconds in (StepAir's rules, without the air jump).</summary>

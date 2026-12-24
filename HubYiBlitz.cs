@@ -81,7 +81,8 @@ namespace NineSolsMemoryPractice
         private const float BlitzMin = 150f;
         private const float BlitzMax = 480f;
         // How far past its reach the charged attack still goes as the chain's last move
-        private const float BlitzLungeExtra = 40f;
+        // Bot test: finishers let go from 167 and 178 (plain reach 166) missed; the slide is about 15 by the hit
+        private const float BlitzLungeExtra = 15f;
 
         private bool BlitzReady => Ease <= 0f && !blitzOn && Time.time >= blitzReadyAt && RollCooled;
 
@@ -209,6 +210,17 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private void BlitzModeChange(Mode m)
         {
+            // The charge let go from the hold, left for a dodge or a parry before its swing: held on, as the
+            // player keeps attack down through a roll (a parry keeping it with chargeKept comes back by itself)
+            if (mode == Mode.ChargeUp && m != Mode.ChargeUp && chargeFromHold && chargeStage >= 2 && !chargeAir
+                && (m == Mode.Move || m == Mode.Air || m == Mode.Space || m == Mode.Idle || m == Mode.Approach || (m == Mode.Parry && !chargeKept)))
+            {
+                holdT = Mathf.Min(modeTime, ChargedAt + 0.1f);
+                holdFx = -1;
+                HoldFx();
+                chargeFromHold = false;
+                Think($"charge held on into the {m}");
+            }
             if (Holding && (m == Mode.Hurt || m == Mode.Dead || m == Mode.Heal || m == Mode.Counter || m == Mode.Attack))
             {
                 DropHold(m.ToString());
