@@ -269,11 +269,19 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             Face(dx);
             float reach = chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
-            if (HoldFull && p != null && !p.IsOnGround && dist < AirChargeMeetRange)
+            if (HoldFull && p != null && !p.IsOnGround && dist < AirChargeMeetRange + 60f)
             {
-                // The player up in the air: the release waits for the landing
-                ToIdle(0.1f);
-                return true;
+                // The player up in the air: met there with a jump, or the release waits for the landing
+                if (Ease <= 0f && !blitzOn && Time.time >= blitzReadyAt && PredictPlayerAir(0.4f, out _) >= AirMeetMinH && YiRandom.Value < 0.6f)
+                {
+                    StartBlitz(jumpFirst: true);
+                    return true;
+                }
+                if (dist < AirChargeMeetRange)
+                {
+                    ToIdle(0.1f);
+                    return true;
+                }
             }
             if (HoldFull && dist <= reach && p != null && p.CurrentStateType != PlayerStateType.Parry)
             {
@@ -332,7 +340,7 @@ namespace NineSolsMemoryPractice
             return false;
         }
 
-        private void StartBlitz(char jump = '\0', int away = -1)
+        private void StartBlitz(char jump = '\0', int away = -1, bool jumpFirst = false)
         {
             var p = Player.i;
             if (p == null)
@@ -340,14 +348,27 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float dx = p.transform.position.x - transform.position.x;
-            float r = YiRandom.Value;
-            blitzJump = jump != '\0' ? jump : r < 0.6f ? 'h' : r < 0.85f ? 'j' : 'd';
+            // The jump is picked at each take off from where the player is going (a test may force one)
+            blitzJump = jump;
             int back = dx > 0f ? -1 : 1;
             blitzAway = away >= 0 ? away == 1 : Mathf.Abs(dx) < 260f && YiRandom.Value < 0.2f && !WallWithin(back, 120f);
             blitzOn = true;
             blitzMoves = 0;
             blitzLast = '\0';
-            Think($"blitz starts from {Mathf.Abs(dx):F0}: jump {blitzJump}{(blitzAway ? ", first roll away" : "")}{(Holding ? $", charge held {holdT:F2}s" : "")}, chi {chi:F0}");
+            Think($"blitz starts from {Mathf.Abs(dx):F0}{(jump != '\0' ? $": jump {jump}" : "")}{(jumpFirst ? ", jump first (player in the air)" : blitzAway ? ", first roll away" : "")}{(Holding ? $", charge held {holdT:F2}s" : "")}, chi {chi:F0}");
+            if (jumpFirst)
+            {
+                blitzLaunching = true;
+                try
+                {
+                    BlitzJumpStep(dx > 0f ? 1 : -1);
+                }
+                finally
+                {
+                    blitzLaunching = false;
+                }
+                return;
+            }
             BlitzNext();
         }
 
@@ -470,28 +491,131 @@ namespace NineSolsMemoryPractice
 
         private void BlitzJumpStep(int dir)
         {
+            var p = Player.i;
+            float dist = p != null ? Mathf.Abs(p.transform.position.x - transform.position.x) : 0f;
+            // Where the player will be about when Yi gets there: a guess only (good players drift about in the
+            // air in ways no curve follows), so it picks the jump and the air finisher; the air jump, the
+            // steering and the strike itself follow the player frame by frame
+            float lead = Mathf.Clamp((dist - 50f) / 190f, 0.2f, 0.9f);
+            float h = PredictPlayerAir(lead, out float px);
+            bool canRise = p != null && !p.IsOnGround && p.airJumpCount == 0 && p.mainAbilities.AirJumpAbility.IsActivated;
+            bool air = p != null && !p.IsOnGround && (h >= AirMeetMinH || canRise);
+            char kind = blitzJump;
+            if (kind == '\0')
+            {
+                kind = air ? 'j' : dist > 320f && YiRandom.Value < 0.3f ? 'j' : 'h';
+            }
             puppet.Facing = dir;
             blitzMoves++;
             blitzLast = 'J';
-            var plan = new AirPlan { Name = "Blitz" + blitzJump, Steer = Steer.Forward, MoveFor = 99f, After = 0.1f };
-            if (blitzJump == 'h')
+            var plan = new AirPlan { Name = "Blitz" + kind, Steer = Steer.Forward, MoveFor = 99f, After = 0.1f };
+            string act = "";
+            if (kind == 'h')
             {
                 plan.Hold = 0f;
             }
             else
             {
                 plan.Hold = 1f;
-                if (blitzJump == 'd')
+                if (kind == 'd')
                 {
                     plan.AirJumpAt = 0.3f;
                 }
+                // The air jump goes when the player is above (it may still be going up)
+                plan.AirJumpFollow = kind == 'j' && air;
+            }
+            if (air && kind != 'h' && (HoldFull || CanFoo))
+            {
+                // Met in the air: the air big sword (or charged attack) or the air palm, when the player is
+                // close and level, tracking where it goes
+                // The air palm takes 0.24 s to its hit and missed a falling or drifting player 2 times in 3 (test
+                // "blitz"): with a full charge the wide charged strike nearly always
+                bool charge = HoldFull && (!CanFoo || YiRandom.Value < 0.85f);
+                plan.Act = charge ? AirAct.Charge : AirAct.Foo;
+                plan.ActAt = ActInRange;
+                plan.ActRange = charge ? AirChargeRange : AirPalmRange;
+                plan.ActMaxDy = AirMeetMaxDy;
+                plan.ActFrom = 0.1f;
+                // Both strikes land about 0.24 s after they start (air charged attack hit 0.24 s in, the
+                // player's air palm box is live from 0.24 s)
+                plan.ActLead = 0.24f;
+                plan.Steer = Steer.Track;
+                act = charge ? ", air charged attack when met" : ", air palm when met";
+            }
+            else if (kind != 'h')
+            {
                 // The air roll once the cooldown is over (it is not, at the take off)
                 plan.Act = AirAct.Dash;
                 plan.ActAt = Mathf.Max(0.25f, yiRollReadyAt - Time.time);
+                act = $", air roll at {plan.ActAt:F2}s";
             }
-            Think($"blitz {(blitzJump == 'h' ? "hop" : blitzJump == 'j' ? "jump" : "double jump")} {(dir > 0 ? "right" : "left")}{(plan.Act == AirAct.Dash ? $", air roll at {plan.ActAt:F2}s" : "")}");
+            Think($"blitz {(kind == 'h' ? "hop" : kind == 'j' ? "jump" : "double jump")} {(dir > 0 ? "right" : "left")}: player {(air ? $"in the air, about {h:F0} up in {lead:F2}s{(canRise ? ", can still jump" : "")}" : "on the ground")}{act}");
             StartAir(plan);
             vel.x = dir * BlitzJumpVx;
+        }
+
+        // A player at least this high is met in the air
+        private const float AirMeetMinH = 30f;
+        // The air strikes go when the player is this close: across, and in height
+        private const float AirChargeRange = 100f;
+        private const float AirPalmRange = 100f;
+        private const float AirMeetMaxDy = 32f;
+
+        /// <summary>
+        /// The player's height above the floor in lead seconds, falling by the player's own gravity from its
+        /// present speed (its later air jumps or rolls cannot be known); px = its x then.
+        /// </summary>
+        private float PredictPlayerAir(float lead, out float px)
+        {
+            var p = Player.i;
+            px = p != null ? p.transform.position.x : transform.position.x;
+            var st = Air;
+            if (p == null || st == null || p.IsOnGround)
+            {
+                return 0f;
+            }
+            float y = p.transform.position.y - groundY;
+            float vy = p.Velocity.y, vx = Mathf.Clamp(p.Velocity.x, -250f, 250f);
+            const float dt = 1f / 60f;
+            for (float t = 0f; t < lead; t += dt)
+            {
+                vy = Approach(vy, st.MaxFall, st.Gravity * dt);
+                y += vy * dt;
+                px += vx * dt;
+                if (y <= 0f)
+                {
+                    y = 0f;
+                    break;
+                }
+            }
+            px = ClampToArena(px);
+            return y;
+        }
+
+        /// <summary>The player high enough that a ground strike passes under it.</summary>
+        private bool PlayerHighFor(float lead)
+        {
+            var p = Player.i;
+            return p != null && !p.IsOnGround && PredictPlayerAir(lead, out _) > AirMeetMaxDy;
+        }
+
+        /// <summary>From AirActCheck: the air charged attack uses the held charge, and ends a blitz.</summary>
+        private void AirChargeFromHold()
+        {
+            if (Holding)
+            {
+                holdT = -1f;
+                holdFx = 0;
+                if (chi >= BigSwordChi)
+                {
+                    bigSwordForReach = true;
+                }
+                Think("air charged attack with the held charge");
+            }
+            if (blitzOn)
+            {
+                EndBlitz("air charged attack");
+            }
         }
 
         /// <summary>
@@ -506,6 +630,11 @@ namespace NineSolsMemoryPractice
             bool last = blitzMoves >= BlitzMoves;
             var p = Player.i;
             if (p == null)
+            {
+                return false;
+            }
+            // Up in the air the ground strikes pass under it: a jump step meets it instead
+            if (PlayerHighFor(0.2f))
             {
                 return false;
             }
@@ -563,7 +692,7 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Test hook: a blitz by jump kind, first roll away or not, with a full charge held or not.</summary>
-        internal void DemoBlitz(char jump, bool away, bool charge)
+        internal void DemoBlitz(char jump, bool away, bool charge, bool jumpFirst = false)
         {
             EndBlitz("test reset");
             DropHold("test reset");
@@ -577,7 +706,7 @@ namespace NineSolsMemoryPractice
             blitzReadyAt = 0f;
             yiRollReadyAt = 0f;
             ToIdle(0f);
-            StartBlitz(jump, away ? 1 : 0);
+            StartBlitz(jump, away ? 1 : 0, jumpFirst);
         }
 
         /// <summary>
@@ -589,16 +718,24 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo("[HubYi] ===== test phase blitz");
             bool oldAuto = parry != null && parry.AutoParry;
             var home = player.transform.position;
-            var cases = new (string id, char jump, bool away, bool charge, float gap)[]
+            // air: the player's own air moves through the pad, started just before the blitz ("" = stands);
+            // j full jump, d double jump, r air roll away from Yi, w drifting left and right
+            var cases = new (string id, char jump, bool away, bool charge, float gap, string air, bool jumpFirst)[]
             {
-                ("hop", 'h', false, false, 300f),
-                ("hop charge", 'h', false, true, 300f),
-                ("jump charge", 'j', false, true, 400f),
-                ("double charge", 'd', false, true, 380f),
-                ("away charge", 'h', true, true, 180f),
-                ("far charge", 'h', false, true, 470f),
-                ("near", 'h', false, false, 160f),
+                ("hop", 'h', false, false, 300f, "", false),
+                ("hop charge", 'h', false, true, 300f, "", false),
+                ("jump charge", 'j', false, true, 400f, "", false),
+                ("double charge", 'd', false, true, 380f, "", false),
+                ("away charge", 'h', true, true, 180f, "", false),
+                ("far charge", 'h', false, true, 470f, "", false),
+                ("near", 'h', false, false, 160f, "", false),
+                ("air meet charge", '\0', false, true, 200f, "j", true),
+                ("air meet double", '\0', false, true, 220f, "dw", true),
+                ("air chain charge", '\0', false, true, 300f, "dr", false),
+                ("air chain palm", '\0', false, false, 280f, "dw", false),
+                ("air drift charge", '\0', false, true, 260f, "jw", false),
             };
+            FakePlayer.Attach();
             try
             {
                 foreach (var c in cases)
@@ -631,7 +768,12 @@ namespace NineSolsMemoryPractice
                     float hp0 = player.health.currentValue;
                     Plugin.Log.LogInfo($"[HubYi] blitz test {c.id} start gap={c.gap:F0}");
                     standStill = true;
-                    boss.DemoBlitz(c.jump, c.away, c.charge);
+                    if (c.air != "")
+                    {
+                        boss.StartCoroutine(PlayerAirScript(player, c.air));
+                        yield return new WaitForSeconds(0.12f);
+                    }
+                    boss.DemoBlitz(c.jump, c.away, c.charge, c.jumpFirst);
                     float t0 = Time.time;
                     bool shot = false;
                     while (Current == boss && Time.time - t0 < 5f)
@@ -640,6 +782,11 @@ namespace NineSolsMemoryPractice
                         {
                             shot = true;
                             AttackAnalyzer.Shot("hubyi_blitz_charged_roll");
+                        }
+                        // Once the chain is over Yi plays on, so a charge it still holds is let go as it would be
+                        if (Time.time - t0 > 0.3f && !boss.BlitzBusy)
+                        {
+                            standStill = false;
                         }
                         // Over once the chain and what it let go are done
                         if (Time.time - t0 > 0.5f && !boss.BlitzBusy && boss.mode == Mode.Idle && !boss.FooPending && !boss.HoldingCharge)
@@ -686,11 +833,59 @@ namespace NineSolsMemoryPractice
             finally
             {
                 standStill = false;
+                FakePlayer.Stick(0f);
+                FakePlayer.Detach();
                 if (parry != null)
                 {
                     parry.AutoParry = oldAuto;
                 }
             }
+        }
+
+        /// <summary>The player's air moves for a blitz test case (see BlitzTest's air letters).</summary>
+        private static System.Collections.IEnumerator PlayerAirScript(Player player, string air)
+        {
+            float t0 = Time.time;
+            FakePlayer.Set(FakePlayer.Button.Jump, true);
+            yield return null;
+            yield return null;
+            while (Time.time - t0 < 0.8f && (player.IsOnGround || player.Velocity.y > 0f))
+            {
+                yield return null;
+            }
+            FakePlayer.Set(FakePlayer.Button.Jump, false);
+            yield return null;
+            if (air.Contains("d"))
+            {
+                FakePlayer.Set(FakePlayer.Button.Jump, true);
+                yield return null;
+                yield return null;
+                float j0 = Time.time;
+                while (Time.time - j0 < 0.8f && player.Velocity.y > 0f)
+                {
+                    yield return null;
+                }
+                FakePlayer.Set(FakePlayer.Button.Jump, false);
+            }
+            if (air.Contains("r"))
+            {
+                // Away from Yi (on the right at the start)
+                FakePlayer.Stick(-1f);
+                yield return FakePlayer.Press(FakePlayer.Button.Dodge);
+            }
+            float d0 = Time.time;
+            int side = -1;
+            while (Time.time - t0 < 3f && !player.IsOnGround)
+            {
+                if (air.Contains("w") && Time.time - d0 >= 0.25f)
+                {
+                    d0 = Time.time;
+                    side = -side;
+                    FakePlayer.Stick(side);
+                }
+                yield return null;
+            }
+            FakePlayer.Stick(0f);
         }
 
         internal bool BlitzBusy => blitzOn;

@@ -13,7 +13,7 @@ namespace NineSolsMemoryPractice
     {
         private enum JumpPhase { Jumping, PrepareToFall, Falling }
 
-        internal enum Steer { None, Forward, Toward, Over, Away, Point }
+        internal enum Steer { None, Forward, Toward, Over, Away, Point, Track }
 
         internal enum AirAct { None, Attack, Dash, Parry, Charge, Foo, Kick }
 
@@ -42,6 +42,10 @@ namespace NineSolsMemoryPractice
             internal bool FaceBack;
             /// <summary>For Steer.Point: the x steered to.</summary>
             internal float TargetX;
+            /// <summary>The air jump goes once the player is above Yi (instead of at AirJumpAt).</summary>
+            internal bool AirJumpFollow;
+            /// <summary>For ActInRange: the player's place this many seconds ahead (the strike's own delay) is checked, not its place now.</summary>
+            internal float ActLead;
         }
 
         internal const float ActAtApex = -2f;
@@ -211,6 +215,13 @@ namespace NineSolsMemoryPractice
                 case Steer.Point:
                     target = plan.TargetX;
                     break;
+                case Steer.Track:
+                    {
+                        // Just short of where the player is about to be, from whichever side it is now
+                        float ahead = PredictPlayerX(0.15f);
+                        target = ahead - (ahead >= x ? 1f : -1f) * 40f;
+                        break;
+                    }
                 default:
                     return 0;
             }
@@ -255,6 +266,16 @@ namespace NineSolsMemoryPractice
                 vel.x = Approach(vel.x, st.MaxRun * airMoveX, rate * dt);
             }
 
+            // Following the player up: the air jump once it is above (and Yi is no longer rising fast)
+            if (plan.AirJumpFollow && !airJumpUsed && airAction == null && airTime >= 0.15f && plan.AirJumpAt < 0f)
+            {
+                var pl = Player.i;
+                if (pl != null && pl.transform.position.y - transform.position.y > 30f && vel.y < 150f)
+                {
+                    plan.AirJumpAt = airTime;
+                    Think($"air jump after the player ({pl.transform.position.y - transform.position.y:F0} above)");
+                }
+            }
             // Player.AirJump: the jump itself comes after a short delay
             if (plan.AirJumpAt >= 0f && !airJumpUsed && airAction == null && airTime >= plan.AirJumpAt)
             {
@@ -384,7 +405,22 @@ namespace NineSolsMemoryPractice
             }
             var player = Player.i;
             float dx = player != null ? player.transform.position.x - transform.position.x : 99f;
-            bool go = plan.ActAt >= 0f ? airTime >= plan.ActAt
+            if (plan.ActAt == ActInRange && plan.ActLead > 0f && player != null)
+            {
+                // Where the player will be when the strike lands (falling by its own gravity); Yi hovers through
+                // the air strike, so his own height stays
+                float h = PredictPlayerAir(plan.ActLead, out float px);
+                float pdx = px - (transform.position.x + vel.x * plan.ActLead);
+                float pdy = groundY + h - transform.position.y;
+                bool goAhead = Mathf.Abs(pdx) <= plan.ActRange && airTime >= plan.ActFrom && Mathf.Abs(pdy) <= plan.ActMaxDy;
+                if (!goAhead)
+                {
+                    return;
+                }
+                Think($"air strike aimed {plan.ActLead:F2}s ahead: player then at dx {pdx:F0} dy {pdy:F0} (now {dx:F0}, {player.transform.position.y - transform.position.y:F0})");
+                dx = pdx;
+            }
+            bool go = plan.ActLead > 0f && plan.ActAt == ActInRange ? true : plan.ActAt >= 0f ? airTime >= plan.ActAt
                 : plan.ActAt == ActAtApex ? apexAt >= 0f
                 : Mathf.Abs(dx) <= plan.ActRange && airTime >= plan.ActFrom
                     && (plan.ActMaxDy < 0f || player == null || Mathf.Abs(transform.position.y - player.transform.position.y) <= plan.ActMaxDy);
@@ -421,6 +457,7 @@ namespace NineSolsMemoryPractice
                     break;
                 case AirAct.Charge:
                     Face(dx);
+                    AirChargeFromHold();
                     ChargeFx(false, false);
                     PickBigSword();
                     StartSegment("AirCharge");
