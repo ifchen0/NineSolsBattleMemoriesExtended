@@ -122,11 +122,13 @@ namespace NineSolsMemoryPractice
                     }
                     float scale = parryResultData.isDangerAttack ? 1f : 0.75f;
                     int value = (int)(dealer.FinalValue * scale + moved);
+                    // The counter's strike is one of the game's shield breakers (CounterAttack/ShieldBreak Dealer)
+                    yi.CounterBreaksShield();
                     yi.TakeInternal(value);
                     player.health.RecoverInternalInjury(moved);
                     Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTERED by the player: internal {value} (x{scale:F2}, moved {moved:F0}) hp={yi.hp:F0} internal={yi.internalInjury:F0}");
                 }
-                else if (player.mainAbilities.ReflectJade.IsActivated && player.parryReflectDealer != null)
+                else if (player.mainAbilities.ReflectJade.IsActivated && player.parryReflectDealer != null && !yi.shieldUp)
                 {
                     int value = (int)player.parryReflectDealer.FinalValue;
                     yi.TakeInternal(value);

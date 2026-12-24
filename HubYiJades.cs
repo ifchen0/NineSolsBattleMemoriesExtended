@@ -1223,6 +1223,294 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
+        /// Auto test phase "shieldlook" (explicit only): the shield node the game never shows, switched on on Yi
+        /// with all its parts, to see how it looks standing, in the talisman and when hit. Logs the node's parts
+        /// (renderers, sprites, animators and their clips) first.
+        /// </summary>
+        private static IEnumerator ShieldLookTest(HubYi boss, Player player, PlayerParryState parry)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase shieldlook");
+            var root = boss.puppet.Animator.transform.Find("Foo Endure Jade");
+            if (root == null)
+            {
+                Plugin.Log.LogInfo("[HubYi] shieldlook: no Foo Endure Jade node on Yi");
+                yield break;
+            }
+            DumpShield(root, "as built");
+            bool oldAuto = parry != null && parry.AutoParry;
+            if (parry != null)
+            {
+                parry.AutoParry = false;
+            }
+            boss.ToIdle(999f);
+            player.health.GainFull();
+            player.Facing = Facings.Right;
+            boss.transform.position = new Vector3(player.transform.position.x + 120f, boss.groundY, boss.transform.position.z);
+            yield return new WaitForSeconds(0.5f);
+            AttackAnalyzer.Shot("shieldlook_0_off");
+            // The rig copy lost the shield's sprites (no material at clone time), and the clips key the node off
+            // every frame: a fresh copy of the player's node, renamed so no clip binds to it, look only
+            var src = player.animator.transform.Find("Foo Endure Jade");
+            if (src == null)
+            {
+                Plugin.Log.LogInfo("[HubYi] shieldlook: no Foo Endure Jade node on the player");
+                yield break;
+            }
+            DumpShield(src, "player's");
+            var rigRoot = root.parent;
+            foreach (var variant in new[] { "small" })
+            {
+                if (Current != boss)
+                {
+                    break;
+                }
+                yield return ShieldVariant(boss, player, src, rigRoot, variant);
+                yield return new WaitForSeconds(0.5f);
+            }
+            if (parry != null)
+            {
+                parry.AutoParry = oldAuto;
+            }
+            boss.hp = MaxHp;
+        }
+
+        /// <summary>
+        /// Auto test phase "shieldprobe" (explicit only): which loaded dealers break shields, what the shield
+        /// receivers play when hit, the monster shields loaded, and the player's hack clips played on Yi.
+        /// </summary>
+        private static IEnumerator ShieldProbe(HubYi boss, Player player)
+        {
+            Plugin.Log.LogInfo("[HubYi] ===== test phase shieldprobe");
+            string Where(Component c) => (c.gameObject.scene.IsValid() ? c.gameObject.scene.name : "prefab") + ":" + FullPath(c.transform);
+            foreach (var d in Resources.FindObjectsOfTypeAll<EffectDealer>())
+            {
+                if ((d.type & EffectType.ShieldBreak) != 0 || d.detailType == EffectDetailType.ShieldBreaker)
+                {
+                    Plugin.Log.LogInfo($"[ShieldProbe] breaker {Where(d)} type={d.type} detail={d.detailType} value={d.FinalValue:F0}");
+                }
+            }
+            foreach (var d in player.GetComponentsInChildren<EffectDealer>(true).Where(d => d.name.Contains("蓄力") || d.transform.parent != null && d.transform.parent.name.Contains("Charged")))
+            {
+                Plugin.Log.LogInfo($"[ShieldProbe] charged dealer {Where(d)} type={d.type} detail={d.detailType}");
+            }
+            foreach (var s in Resources.FindObjectsOfTypeAll<MonsterShield>())
+            {
+                Plugin.Log.LogInfo($"[ShieldProbe] monster shield {Where(s)} normalHit={s.BreakWithNormalHit} hp={s.ShieldMaxHP} extraDmg={s.BreakShieldDealExtraDamageToOwner} breaker={(s.shieldBreakerReceiver != null ? s.shieldBreakerReceiver.effectType.ToString() : "-")} parry={(s.parryReceiver != null ? s.parryReceiver.effectType.ToString() : "-")} brokenSFX={(s.brokenSFX != null ? s.brokenSFX.SoundName : "-")}");
+                foreach (var r in new[] { s.shieldBreakerReceiver, s.parryReceiver })
+                {
+                    if (r != null)
+                    {
+                        DumpSounds(r.transform, "  " + r.name);
+                    }
+                }
+            }
+            var endure = player.animator.transform.Find("Foo Endure Jade");
+            if (endure != null)
+            {
+                foreach (var r in endure.GetComponentsInChildren<EffectReceiver>(true))
+                {
+                    Plugin.Log.LogInfo($"[ShieldProbe] endure receiver {r.name} type={r.effectType} comps=[{string.Join(",", r.GetComponents<Component>().Select(c => c.GetType().Name))}]");
+                    DumpSounds(r.transform, "  " + r.name);
+                }
+            }
+            // The hack clips
+            var ctrl = player.animator.runtimeAnimatorController;
+            var clips = ctrl.animationClips.Where(c => c != null && new[] { "hack", "qte", "interact", "absorb", "unlock" }.Any(k => c.name.ToLower().Contains(k))).Distinct().ToList();
+            foreach (var c in clips)
+            {
+                Plugin.Log.LogInfo($"[ShieldProbe] clip {c.name} len={c.length:F2} loop={c.isLooping} state={player.animator.HasState(0, Animator.StringToHash(c.name))}");
+            }
+            foreach (var s in new[] { "HackInteract", "HackEnd", "HackCancel", "HackStart", "HackLoop", "Hack", "HackSuccess", "YeeHack", "YeeHackStart", "YeeHackEnd", "YeeHackLoop", "Interact", "InteractStart", "InteractEnd" })
+            {
+                if (player.animator.HasState(0, Animator.StringToHash(s)))
+                {
+                    Plugin.Log.LogInfo($"[ShieldProbe] state {s}");
+                }
+            }
+            player.Facing = Facings.Right;
+            boss.transform.position = new Vector3(player.transform.position.x + 120f, boss.groundY, boss.transform.position.z);
+            foreach (var c in clips.Where(c => player.animator.HasState(0, Animator.StringToHash(c.name))))
+            {
+                if (Current != boss)
+                {
+                    yield break;
+                }
+                boss.ToIdle(999f, c.name);
+                float len = Mathf.Min(c.length, 4f);
+                float t0 = Time.time;
+                foreach (var f in new[] { 0.1f, 0.35f, 0.6f, 0.9f })
+                {
+                    yield return new WaitForSeconds(f * len - (Time.time - t0));
+                    var st = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
+                    Plugin.Log.LogInfo($"[ShieldProbe] yi plays {c.name} at {f:F2}: {(st.IsName(c.name) ? "on" : "OFF")} t={st.normalizedTime:F2}");
+                    AttackAnalyzer.Shot($"hackclip_{c.name}_{f:F2}");
+                }
+                yield return new WaitForSeconds(0.3f);
+            }
+            boss.ToIdle(999f);
+        }
+
+        private static string FullPath(Transform t)
+        {
+            var names = new List<string>();
+            for (var x = t; x != null; x = x.parent)
+            {
+                names.Add(x.name);
+            }
+            names.Reverse();
+            return string.Join("/", names);
+        }
+
+        private static void DumpSounds(Transform root, string label)
+        {
+            foreach (var sp in root.GetComponentsInChildren<SoundPlayer>(true))
+            {
+                Plugin.Log.LogInfo($"[ShieldProbe] {label} sound {RelPath(sp.transform, root) ?? "."} = {sp.SoundName} onEnable={sp.playOnEnable}");
+            }
+            foreach (var c in root.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.GetType().Name.Contains("Material") || c.GetType().Name.Contains("Tag") || c.GetType().Name.Contains("FxPlayer"))))
+            {
+                Plugin.Log.LogInfo($"[ShieldProbe] {label} comp {RelPath(c.transform, root) ?? "."} {c.GetType().Name} {(c is Object o ? o.name : "")}");
+            }
+        }
+
+        /// <summary>One size of the shield sphere switched on, then left to its own clips: start, loop, hit, break.</summary>
+        private static IEnumerator ShieldVariant(HubYi boss, Player player, Transform src, Transform rigRoot, string variant)
+        {
+            Transform root;
+            boss.ToIdle(999f);
+            float w = Time.time;
+            while (player.CurrentStateType != PlayerStateType.Normal && Time.time - w < 3f)
+            {
+                yield return null;
+            }
+            boss.transform.position = new Vector3(player.transform.position.x + 120f, boss.groundY, boss.transform.position.z);
+            yield return new WaitForSeconds(0.3f);
+            var look = Object.Instantiate(src.gameObject, rigRoot, false);
+            look.name = "Yi Shield Look";
+            // The clips only fade colours: what shows has to be switched on (small = character sized, big = wide)
+            var view = look.transform.Find("Foo Shield_dont_key/Animator/View");
+            var small = view != null ? view.Find("ForceShield") : null;
+            var big = view != null ? view.Find("_ForceShield") : null;
+            if (small != null)
+            {
+                small.gameObject.SetActive(variant != "big");
+                foreach (Transform c in small)
+                {
+                    c.gameObject.SetActive(c.name != "Shield Fx");
+                }
+            }
+            if (big != null)
+            {
+                big.gameObject.SetActive(variant != "small");
+            }
+            foreach (var c in look.GetComponentsInChildren<Collider2D>(true))
+            {
+                c.enabled = false;
+            }
+            foreach (var t in look.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("ShieldReceiver")).ToList())
+            {
+                Object.Destroy(t.gameObject);
+            }
+            look.SetActive(true);
+            root = look.transform;
+            var shieldAnim = root.GetComponentInChildren<Animator>(true);
+            foreach (var s in new[] { "ShieldStart", "ShieldLoop", "ShieldHitted", "ShieldDestroy", "Start", "Loop", "Hitted", "Hit", "Destroy", "Idle" })
+            {
+                if (shieldAnim != null && shieldAnim.HasState(0, Animator.StringToHash(s)))
+                {
+                    Plugin.Log.LogInfo($"[HubYi] shieldlook animator state {s}");
+                }
+            }
+            // The shield's own sequence: start, loop, hit, break
+            float s0 = Time.time;
+            foreach (var at in new[] { 0.03f, 0.08f, 0.15f, 0.3f, 0.6f, 1.1f, 2.2f })
+            {
+                yield return new WaitForSeconds(at - (Time.time - s0));
+                ShieldShot(root, shieldAnim, $"shieldlook_{variant}_a_{at:F2}");
+            }
+            // Hit by the player
+            boss.ToIdle(999f);
+            player.health.GainFull();
+            boss.hp = MaxHp;
+            boss.transform.position = new Vector3(player.transform.position.x + 45f, boss.groundY, boss.transform.position.z);
+            player.Facing = Facings.Right;
+            yield return new WaitForSeconds(0.3f);
+            player.ChangeState(PlayerStateType.Attack, true);
+            yield return new WaitForSeconds(0.1f);
+            PlayShield(shieldAnim, "ShieldHitted");
+            s0 = Time.time;
+            foreach (var at in new[] { 0.03f, 0.12f, 0.25f, 0.6f })
+            {
+                yield return new WaitForSeconds(at - (Time.time - s0));
+                ShieldShot(root, shieldAnim, $"shieldlook_{variant}_b_hit_{at:F2}");
+            }
+            // Broken
+            PlayShield(shieldAnim, "ShieldDestroy");
+            // The game's break: MonsterShield.RemoveShield plays the break FX player (a pooled burst)
+            var breakFx = root.GetComponentsInChildren<FxPlayer>(true).FirstOrDefault(f => f.name == "FXPlayer_Break");
+            Plugin.Log.LogInfo($"[HubYi] shieldlook break fx {(breakFx != null ? breakFx.name : "none")}");
+            breakFx?.PlayCustomObject();
+            s0 = Time.time;
+            foreach (var at in new[] { 0.03f, 0.08f, 0.15f, 0.25f, 0.4f, 0.7f })
+            {
+                yield return new WaitForSeconds(at - (Time.time - s0));
+                ShieldShot(root, shieldAnim, $"shieldlook_{variant}_c_break_{at:F2}");
+            }
+            yield return new WaitForSeconds(0.3f);
+            Object.Destroy(root.gameObject);
+        }
+
+        private static void ShieldShot(Transform root, Animator an, string name)
+        {
+            var on = root.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled).Select(r => RelPath(r.transform, root));
+            var st = an != null ? an.GetCurrentAnimatorStateInfo(0) : default;
+            Plugin.Log.LogInfo($"[HubYi] shieldlook shot {name} state={st.shortNameHash}@{st.normalizedTime:F2} shown=[{string.Join(", ", on)}]");
+            AttackAnalyzer.Shot(name);
+        }
+
+        private static void PlayShield(Animator an, string state)
+        {
+            bool has = an != null && an.HasState(0, Animator.StringToHash(state));
+            Plugin.Log.LogInfo($"[HubYi] shieldlook play {state} has={has}");
+            if (has)
+            {
+                an.Play(state, 0, 0f);
+            }
+        }
+
+        private static void DumpShield(Transform root, string when)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                string path = t == root ? "." : RelPath(t, root);
+                var parts = new List<string> { $"active={t.gameObject.activeSelf}/{t.gameObject.activeInHierarchy}", $"scale={t.lossyScale.x:F2}" };
+                var sr = t.GetComponent<SpriteRenderer>();
+                if (sr != null)
+                {
+                    parts.Add($"sprite={(sr.sprite != null ? sr.sprite.name : "-")} on={sr.enabled} color={sr.color} mat={(sr.sharedMaterial != null ? sr.sharedMaterial.name : "-")} order={sr.sortingLayerName}/{sr.sortingOrder} size={(sr.sprite != null ? sr.bounds.size.ToString("F0") : "-")}");
+                }
+                var ps = t.GetComponent<ParticleSystem>();
+                if (ps != null)
+                {
+                    parts.Add($"particles playing={ps.isPlaying} count={ps.particleCount}");
+                }
+                var an = t.GetComponent<Animator>();
+                if (an != null)
+                {
+                    var clips = an.runtimeAnimatorController != null ? string.Join(",", an.runtimeAnimatorController.animationClips.Select(c => $"{c.name}({c.length:F2}{(c.isLooping ? " loop" : "")})").Distinct()) : "-";
+                    var st = an.isActiveAndEnabled ? an.GetCurrentAnimatorStateInfo(0) : default;
+                    parts.Add($"animator on={an.enabled} state={st.shortNameHash}@{st.normalizedTime:F2} clips=[{clips}]");
+                }
+                var others = t.GetComponents<Component>().Where(c => c != null && !(c is Transform) && !(c is SpriteRenderer) && !(c is ParticleSystem) && !(c is ParticleSystemRenderer) && !(c is Animator)).Select(c => c.GetType().Name);
+                if (others.Any())
+                {
+                    parts.Add($"comps=[{string.Join(",", others)}]");
+                }
+                Plugin.Log.LogInfo($"[HubYi] shieldlook {when} {path}: {string.Join(" ", parts)}");
+            }
+        }
+
+        /// <summary>
         /// Auto test phase "playershield": the real player holds a talisman on the boss with 無懼玉, to see what
         /// of the shield the player's own rig shows and when (the ground truth for Yi's).
         /// </summary>

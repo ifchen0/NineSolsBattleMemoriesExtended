@@ -257,7 +257,7 @@ namespace NineSolsMemoryPractice
                 chargeFromHold = false;
                 Think($"charge held on into the {m}");
             }
-            if (Holding && (m == Mode.Hurt || m == Mode.Dead || m == Mode.Heal || m == Mode.Counter || m == Mode.Attack))
+            if (Holding && (m == Mode.Hurt || m == Mode.Dead || m == Mode.Heal || m == Mode.Shield || m == Mode.Counter || m == Mode.Attack))
             {
                 DropHold(m.ToString());
             }

@@ -38,7 +38,7 @@ namespace NineSolsMemoryPractice
         // PushAwayEffect: a blocked attack knocks its owner back 200 (and up 0.3 of that)
         private const float ParriedKnock = 200f;
 
-        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Hurt, Space, Dead }
+        private enum Mode { Idle, Approach, Attack, ChargeUp, Move, Air, Parry, Foo, Counter, Heal, Shield, Hurt, Space, Dead }
 
         /// <summary>What an approach does when it reaches its goal.</summary>
         private enum Then { Decide, Combo, DashAttack, Queue, Wave }
@@ -168,6 +168,8 @@ namespace NineSolsMemoryPractice
             boss.Held = held;
             // Eigong's own sounds (the talisman stuck on the player) are only in his fight's bank
             AkBankManager.LoadBank(YiGongBank, false, false, boss);
+            // The monster shield's raising sound is in the shield totems' bank
+            AkBankManager.LoadBank(ShieldBank, false, false, boss);
             boss.bankLoaded = true;
             boss.Build(puppet);
             Current = boss;
@@ -216,6 +218,7 @@ namespace NineSolsMemoryPractice
             BuildFoo(rig);
             BuildSkills(rig);
             BuildJades(rig);
+            BuildShield(rig);
             BuildShadow(rig);
 
             var player = Player.i;
@@ -494,6 +497,17 @@ namespace NineSolsMemoryPractice
             if (Time.time < reviveUntil)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} REVIVE INVINCIBLE {data.dealer.name}");
+                return;
+            }
+            // The shield: a hit that came round it to the body is still the shield's; the breaking attack's
+            // other hit boxes were taken with the break
+            if (TakenAsBreak(data.dealer))
+            {
+                return;
+            }
+            if (shieldUp)
+            {
+                OnShieldHit(data, false, false);
                 return;
             }
             float dmg = data.dealer.FinalValue;
@@ -916,6 +930,7 @@ namespace NineSolsMemoryPractice
 
         private void Die()
         {
+            DropShield(false);
             if (mode == Mode.Foo)
             {
                 LeaveFoo();
@@ -971,7 +986,7 @@ namespace NineSolsMemoryPractice
                 LeaveFoo();
             }
             // A move of the boss's own choosing (a parry, a jump away, ...) breaks a rhythm pattern
-            if (InPattern && !patternLaunching && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
+            if (InPattern && !patternLaunching && (m == Mode.Parry || m == Mode.Counter || m == Mode.Heal || m == Mode.Shield || m == Mode.Space || (m == Mode.Approach && approachThen != Then.Queue) || m == Mode.Air))
             {
                 EndPattern($"left for {m}");
             }
@@ -1059,6 +1074,11 @@ namespace NineSolsMemoryPractice
             }
             // A potion when there is room for it, ahead of any move that would close the gap again
             if (HealsNow(dist, ps))
+            {
+                return;
+            }
+            // Room to drink but no need to: the shield
+            if (RaisesShield(dist, ps))
             {
                 return;
             }
@@ -1714,6 +1734,7 @@ namespace NineSolsMemoryPractice
                     playerFooBody.enabled = open;
                 }
             }
+            ShieldTick(open);
             float dx = player.transform.position.x - transform.position.x;
             // The player's moves are predicted as they start, even while the boss is held still (the tests)
             var watchedNow = player.CurrentStateType;
@@ -1886,6 +1907,9 @@ namespace NineSolsMemoryPractice
                 case Mode.Heal:
                     StepHeal();
                     break;
+                case Mode.Shield:
+                    StepShield();
+                    break;
                 case Mode.Space:
                     StepSpace(dx);
                     break;
@@ -1971,6 +1995,7 @@ namespace NineSolsMemoryPractice
             SyncShapes();
             SyncPlayerFooAnchor();
             KeepHand();
+            ShieldLate();
             UpdateHpBar();
             if (TestShots)
             {
@@ -2129,6 +2154,7 @@ namespace NineSolsMemoryPractice
             {
                 bankLoaded = false;
                 AkBankManager.UnloadBank(YiGongBank, this);
+                AkBankManager.UnloadBank(ShieldBank, this);
             }
             RemoveTalisman(false);
             ExpirePlayerFoo();
@@ -2380,6 +2406,7 @@ namespace NineSolsMemoryPractice
             }
             SoundLog.On = true;
             TestShots = true;
+            NoShield = true;
             SkillProbe.HitSound();
             var boss = Spawn(player.transform.position + new Vector3(200f, 0f, 0f));
             if (boss == null)
@@ -2650,6 +2677,26 @@ namespace NineSolsMemoryPractice
             {
                 yield return BlitzTest(boss, player, parry);
             }
+            // The unused shield sphere on Yi's rig, for a look at it (explicit only)
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "shieldlook"))
+            {
+                yield return ShieldLookTest(boss, player, parry);
+            }
+            // Yi's shield: raised, interrupted, blocking and broken (explicit only)
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "shield"))
+            {
+                yield return ShieldTest(boss, player, parry);
+            }
+            // The raising clip on Yi next to the player's own (explicit only)
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "hackcmp"))
+            {
+                yield return HackCompare(boss, player);
+            }
+            // What the game's monster shields are made of, and the hack clips on Yi (explicit only)
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "shieldprobe"))
+            {
+                yield return ShieldProbe(boss, player);
+            }
             // The player played by a bot through the pad against the full AI: action chains covered by numbers
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("bot") && !x.Trim().StartsWith("botsec")))
             {
@@ -2853,6 +2900,7 @@ namespace NineSolsMemoryPractice
             player.health.BecomeInvincible(invincibleVoter);
             SoundLog.On = false;
             TestShots = false;
+            NoShield = false;
             Plugin.Log.LogInfo($"[HubYi] ===== test done hp={(Current != null ? Current.hp : -1f):F0}");
             if (Current != null)
             {

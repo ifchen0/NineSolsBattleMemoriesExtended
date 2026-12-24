@@ -791,6 +791,10 @@ namespace NineSolsMemoryPractice
             LogSceneContent(scene, monsters);
             DoorProbe.Probe(scene);
             BossProbe.Probe(scene);
+            if (ShieldProbe.SceneEnabled)
+            {
+                ShieldProbe.Scene(scene);
+            }
             if (JadeOnEnemy.Enabled || JadeOnEnemy.ArrowsEnabled)
             {
                 yield return JadeOnEnemy.Run(scene);
