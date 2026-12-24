@@ -1004,6 +1004,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // Internal injury to move over (奉還玉): the counter stance waits for the player's next attack
+            if (CounterStanceForTransfer(dx, CounterStanceRateDecide, "at the decision"))
+            {
+                return;
+            }
             // Attack held (full strength): let go in reach, else closed in on
             if (HoldDecide(dx))
             {
@@ -1553,6 +1558,11 @@ namespace NineSolsMemoryPractice
             if (queue.Count == 0)
             {
                 closeIns = 0;
+                // The swings ran the injury up (快攻玉): the combo ends in the counter stance (奉還玉)
+                if (Player.i != null && CounterStanceForTransfer(Player.i.transform.position.x - transform.position.x, CounterStanceRateAfterCombo, "after the combo"))
+                {
+                    return;
+                }
                 // At ease he rests after his combo: the player's window to hit back
                 ToIdle(Rhythm() + EaseRecover * Ease);
                 return;
@@ -2674,6 +2684,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("strong"))
             {
                 yield return StrongHitTest(boss, player, parry);
+            }
+            if (Current == boss && Phase("transfer"))
+            {
+                yield return TransferTest(boss, player, parry);
             }
             if (Current == boss && Phase("arrows"))
             {

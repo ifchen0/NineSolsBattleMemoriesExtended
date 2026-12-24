@@ -747,6 +747,28 @@ namespace NineSolsMemoryPractice
             return moved;
         }
 
+        /// <summary>
+        /// With internal injury to move over and the player this close, Yi takes the counter stance of his own
+        /// accord: at a decision, or as his combo ends (bots: the injury ran high only mid combo, never at a
+        /// parry, so the parry swap alone never came).
+        /// </summary>
+        private const float CounterStanceNear = 110f;
+        private const float CounterStanceRateDecide = 0.5f;
+        private const float CounterStanceRateAfterCombo = 0.7f;
+
+        private bool CounterStanceForTransfer(float dx, float rate, string why)
+        {
+            if (Airborne || Holding || !InternalHigh || Mathf.Abs(dx) >= CounterStanceNear || YiRandom.Value >= rate)
+            {
+                return false;
+            }
+            queue.Clear();
+            Face(dx);
+            Think($"counter stance {why} for 奉還玉 at {Mathf.Abs(dx):F0} (internal {internalInjury:F0}, moves {TransferNow:F0})");
+            StartCounter();
+            return true;
+        }
+
         /// <summary>A parry taken as the counter stance instead, with internal injury to move over.</summary>
         private bool CounterForParry(float dx)
         {
