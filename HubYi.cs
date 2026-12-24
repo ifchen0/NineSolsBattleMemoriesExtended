@@ -2807,6 +2807,10 @@ namespace NineSolsMemoryPractice
             {
                 yield return TransferTest(boss, player, parry);
             }
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "followfx"))
+            {
+                yield return FollowFxTest(boss, player, parry);
+            }
             if (Current == boss && Phase("arrows"))
             {
                 yield return ArrowTest(boss, player);

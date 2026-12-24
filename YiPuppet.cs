@@ -199,7 +199,8 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// SpriteFollower's frame copy, onto the copy's own body: the same frame, flip, place and, where the
-        /// original did, scale and colour. Runs after YiRecolor, so it copies the recoloured frame.
+        /// original did, scale and colour. Runs after YiRecolor and copies the game's frame behind the
+        /// recoloured one: the recoloured frames are full rectangles, which these materials draw whole.
         /// </summary>
         [DefaultExecutionOrder(100)]
         private class Follow : MonoBehaviour
@@ -221,7 +222,7 @@ namespace NineSolsMemoryPractice
                 {
                     return;
                 }
-                self.sprite = Target.sprite;
+                self.sprite = YiRecolor.Original(Target.sprite);
                 bool mirrored = Mathf.Sign(Target.transform.lossyScale.x) != Mathf.Sign(self.transform.lossyScale.x);
                 self.flipX = mirrored ? !Target.flipX : Target.flipX;
                 // As SpriteFollower: shown and hidden by its object and its colour, never by the renderer

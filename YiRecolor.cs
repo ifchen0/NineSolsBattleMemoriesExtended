@@ -28,6 +28,17 @@ namespace NineSolsMemoryPractice
         private static readonly Dictionary<Texture2D, Texture2D> textures = new Dictionary<Texture2D, Texture2D>();
         private static readonly Dictionary<Sprite, Sprite> sprites = new Dictionary<Sprite, Sprite>();
         private static readonly HashSet<Sprite> made = new HashSet<Sprite>();
+        private static readonly Dictionary<Sprite, Sprite> originals = new Dictionary<Sprite, Sprite>();
+
+        /// <summary>
+        /// The game's own frame behind a recoloured one (any other sprite as it is). The recoloured frames are
+        /// full rectangles; the effect sprites that copy the body's frame need the game's tight outline, or
+        /// their materials draw the whole rectangle.
+        /// </summary>
+        internal static Sprite Original(Sprite s)
+        {
+            return s != null && originals.TryGetValue(s, out var o) ? o : s;
+        }
 
         private SpriteRenderer target;
 
@@ -54,6 +65,7 @@ namespace NineSolsMemoryPractice
                 if (r != null)
                 {
                     made.Add(r);
+                    originals[r] = s;
                 }
             }
             if (r != null)
