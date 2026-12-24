@@ -2483,6 +2483,11 @@ namespace NineSolsMemoryPractice
             {
                 yield return BlitzTest(boss, player, parry);
             }
+            // The player played by a bot through the pad against the full AI: action chains covered by numbers
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim().StartsWith("bot") && !x.Trim().StartsWith("botsec")))
+            {
+                yield return PlayerBotTest(boss, player, parry);
+            }
             if (Current == boss && Phase("rhythm"))
             {
                 Plugin.Log.LogInfo("[HubYi] ===== test phase rhythm");
