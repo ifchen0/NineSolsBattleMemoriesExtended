@@ -1099,7 +1099,7 @@ namespace NineSolsMemoryPractice
             {
                 healEscapeUsed = true;
                 healAfterEscape = true;
-                Escape(dx, "to heal");
+                Escape(dx, "to heal", true);
                 return;
             }
             // Full strength: a charge held from beyond close range, a blitz from far

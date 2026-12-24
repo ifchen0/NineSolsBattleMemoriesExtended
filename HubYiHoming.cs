@@ -124,7 +124,15 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing crossfire: {string.Join(", ", etas.ConvertAll(e => $"{e.eta:F2}s at {e.side:F0}"))}");
                 hurtVel = 0f;
                 Face(side);
-                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = Mathf.Max(0.02f, soonestEta - HomingParryLead) });
+                float parryAt = soonestEta - HomingParryLead;
+                StartAir(new AirPlan { Name = "AirParry", Steer = Steer.None, Hold = 0.4f, Act = AirAct.Parry, ActAt = Mathf.Max(0.02f, parryAt) });
+                if (parryAt <= 0f)
+                {
+                    // Inside the lead already (seen out of a parry's deflect, test A-28-rapid: 0.03 s left): the
+                    // parry goes up with the jump, in this frame; a frame later the jump had dropped the guard
+                    acted = true;
+                    StartSegment("AirParry");
+                }
                 return;
             }
             if (soonestEta > HomingParryLead)

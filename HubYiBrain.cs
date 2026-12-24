@@ -786,7 +786,8 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Breaks away from the player: back off, or over the player when a wall is behind.</summary>
-        private void Escape(float dx, string why)
+        /// <param name="toHeal">Away to drink: never over the player, which lands next to it again (test G-02), unless a wall leaves no other way.</param>
+        private void Escape(float dx, string why, bool toHeal = false)
         {
             lastRetreatAt = Time.time;
             hitStreak = 0;
@@ -799,7 +800,7 @@ namespace NineSolsMemoryPractice
                 BackOff(dx, why, true);
                 return;
             }
-            if (WallWithin(back, WallCheck) || r >= 0.8f)
+            if (WallWithin(back, WallCheck) || (r >= 0.8f && !toHeal))
             {
                 Think($"escape over {why}");
                 StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
