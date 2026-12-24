@@ -34,7 +34,8 @@ namespace NineSolsMemoryPractice
         private bool HoldFull => holdT >= ChargedAt;
 
         // Chance at full strength that a decision from beyond close range is to start a charge
-        private const float HoldStartRate = 0.55f;
+        // (0.55 left him holding a charge 4 times in 90 s against the bot: most turns are answers, not decisions)
+        private const float HoldStartRate = 0.8f;
 
         // ---- the roll cooldown ----
 
@@ -138,6 +139,14 @@ namespace NineSolsMemoryPractice
         /// <summary>The held charge goes back to the ChargeUp mode, which lets it go when the player is in reach.</summary>
         private void ReleaseHold(string why, bool force = false)
         {
+            // A ground strike passes under a player up in the air (bot test: 7 of 11 releases missed so): held
+            // on, met in the air or let go on the landing (HoldDecide)
+            if (PlayerHighFor(0.25f))
+            {
+                Think($"keeps the charge ({why}): player up in the air");
+                ToIdle(0.05f);
+                return;
+            }
             float t = holdT;
             holdT = -1f;
             holdFx = 0;
@@ -173,6 +182,25 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Idle");
             ChargeFx(chargeStage == 2, chargeStage == 3);
+        }
+
+        /// <summary>
+        /// From the ChargeUp mode let go from the hold: a player gone up in the air sends the charge back to
+        /// being held (instead of the timed out release under it).
+        /// </summary>
+        private bool BackToHold()
+        {
+            if (!chargeFromHold || chargeStage < 3 || !PlayerHighFor(0.25f))
+            {
+                return false;
+            }
+            holdT = modeTime;
+            holdFx = -1;
+            HoldFx();
+            chargeFromHold = false;
+            Think("charge held again: player up in the air");
+            ToIdle(0.05f);
+            return true;
         }
 
         /// <summary>
@@ -313,6 +341,40 @@ namespace NineSolsMemoryPractice
             else
             {
                 ToIdle(0.15f);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Pursue at full strength with attack held: the charged attack at once when full and in reach, else a
+        /// blitz in (its rolls fill the charge twice as fast) or a walk into reach, the release coming there.
+        /// </summary>
+        private bool PursueWithHold(float dx, string why)
+        {
+            if (Ease > 0f || !Holding)
+            {
+                return false;
+            }
+            float dist = Mathf.Abs(dx);
+            float reach = chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
+            if (HoldFull && dist <= reach)
+            {
+                ReleaseHold($"punish the {why}");
+                return true;
+            }
+            if (!blitzOn && Time.time >= blitzReadyAt && RollCooled && dist >= 90f)
+            {
+                StartBlitz();
+                return true;
+            }
+            if (dist > reach - 15f)
+            {
+                StartApproach(reach - 15f, Then.Decide);
+            }
+            else
+            {
+                // In reach, charge not full yet: held on where it stands
+                ToIdle(0.1f);
             }
             return true;
         }

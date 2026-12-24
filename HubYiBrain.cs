@@ -705,6 +705,11 @@ namespace NineSolsMemoryPractice
             }
             Face(dx);
             Think($"pursue {why} at {dist:F0}");
+            // Full strength with attack held: the opening is taken with the held charge
+            if (PursueWithHold(dx, why))
+            {
+                return true;
+            }
             if (dist < ComboRange + 10f)
             {
                 Combo(0.3f + YiRandom.Value * 0.7f);

@@ -1664,6 +1664,10 @@ namespace NineSolsMemoryPractice
                     }
                     if (chargeStage == 3 && modeTime >= chargeRelease)
                     {
+                        if (BackToHold())
+                        {
+                            break;
+                        }
                         if (chargeAir)
                         {
                             StartAir(new AirPlan { Name = "AirCharge", Steer = Steer.Toward, Act = AirAct.Charge, ActAt = ActAtApex, After = 0.6f });

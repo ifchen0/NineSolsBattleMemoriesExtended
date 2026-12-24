@@ -132,6 +132,11 @@ namespace NineSolsMemoryPractice
         {
             float dist = Mathf.Abs(dx);
             float odds = ForcePatterns ? 1f : Mathf.Lerp(PatternOddsFull, PatternOddsLow, Pressure);
+            // At full strength the held charge comes first: the swing patterns half as often
+            if (Ease <= 0f && !ForcePatterns)
+            {
+                odds *= 0.5f;
+            }
             if (Time.time < patternReadyAt || dist > 200f || YiRandom.Value > odds)
             {
                 return false;
@@ -338,6 +343,15 @@ namespace NineSolsMemoryPractice
             {
                 Think($"run in {gap:F0} for {queue.Peek()}");
                 StartApproach(SwingStand + 5f, Then.Queue);
+                return true;
+            }
+            if (Ease <= 0f)
+            {
+                // Full strength: swings are for close fighting; from further the held charge closes the gap
+                // instead (Decide starts one), not a dash in for a swing
+                Think($"swings dropped at full strength: player at {gap:F0}");
+                queue.Clear();
+                ToIdle(Rhythm());
                 return true;
             }
             if (gap <= DashAttackMax)
