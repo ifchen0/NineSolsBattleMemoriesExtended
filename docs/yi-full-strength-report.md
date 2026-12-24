@@ -16,6 +16,7 @@
 | 71863da | 爆劍沒擋住就把玩家打飛倒地；玩家倒地時 Yi 不出手 |
 | 71863da 之後（"charged slash as the long range tool"） | 蓄力斬改為遠距離工具：100 以內不放；玩家保持距離才存氣；近身連段（翻滾 → 小跳 → 翻滾 → 符咒）；bot kite 打法 |
 | 接著（"roll out of a knock down when the player comes close"） | Yi 被打倒後多躺時，玩家走進 140 內就立刻翻滾離開 |
+| 接著（"the player's big sword knocks Yi down"） | 玩家的爆劍打中 Yi 也會把 Yi 打倒（跟 Yi 的爆劍對稱） |
 
 ## 使用者給的設計原則
 
@@ -96,6 +97,8 @@ bot 測試第 1-4 輪逐筆核對 Yi 的蓄力斬（`chargean.py`）：放出 31
 | 爆劍被格 | 照常格開，不倒地 |
 | 普通蓄力斬沒擋 | 一般受傷，位移 17 |
 | 空中爆劍沒擋 | **沒驗到**：Yi 在最高點才砍，打不到站在地上的玩家 |
+| 玩家爆劍打 Yi（Yi 不反應） | Yi 被打倒，之後翻滾離開 |
+| 玩家普通蓄力斬打 Yi | Yi 一般受傷，不倒地 |
 
 ### 蓄力斬改為遠距離工具
 

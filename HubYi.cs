@@ -537,8 +537,9 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            // The talisman's blast and 穿雲箭 throw him down, as they do the player
-            if (undodgeable || IsPiercingArrow(data.dealer))
+            // The talisman's blast and 穿雲箭 throw him down, as they do the player; so does the player's big
+            // sword, a strong attack as Yi's own is (StrongHitNow)
+            if (undodgeable || IsPiercingArrow(data.dealer) || IsPlayerBigSword(data.dealer))
             {
                 HurtLarge();
                 return;

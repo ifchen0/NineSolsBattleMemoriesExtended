@@ -10,7 +10,8 @@ namespace NineSolsMemoryPractice
         /// player standing 120 away and logs what the player went through: the big sword not parried (knocked
         /// away and down), parried (as before), the plain charged attack not parried (no knock down), the air big
         /// sword not parried. After a knock down Yi is let free for 3 s: any hit on the player while it is down
-        /// is logged as a failure.
+        /// is logged as a failure. Then the player's own charged attack on Yi held still: the big sword knocks him
+        /// down, the plain one is a normal hit.
         /// </summary>
         private static IEnumerator StrongHitTest(HubYi boss, Player player, PlayerParryState parry)
         {
@@ -99,6 +100,71 @@ namespace NineSolsMemoryPractice
                     standStill = true;
                     boss.ToIdle(999f);
                 }
+                // The player's charged attack on Yi held still: the big sword knocks him down, the plain one not
+                FakePlayer.Attach();
+                foreach (var what in new[] { "PlayerBig", "PlayerPlain" })
+                {
+                    if (Current != boss)
+                    {
+                        yield break;
+                    }
+                    standStill = true;
+                    boss.ToIdle(999f);
+                    float w = Time.time;
+                    while ((boss.mode != Mode.Idle || player.CurrentStateType != PlayerStateType.Normal) && Time.time - w < 4f)
+                    {
+                        yield return null;
+                    }
+                    yield return new WaitForSeconds(0.4f);
+                    if (parry != null)
+                    {
+                        parry.AutoParry = false;
+                    }
+                    player.health.GainFull();
+                    boss.hp = MaxHp * 0.6f;
+                    if (what == "PlayerBig")
+                    {
+                        player.chiContainer.GainFull();
+                    }
+                    else
+                    {
+                        player.chiContainer.Clear();
+                    }
+                    player.Facing = Facings.Right;
+                    boss.transform.position = new Vector3(player.transform.position.x + 110f, boss.groundY, boss.transform.position.z);
+                    boss.Face(-1f);
+                    Plugin.Log.LogInfo($"[HubYi] strong case {what} start chi={player.chiContainer.Value}");
+                    FakePlayer.Stick(1f);
+                    FakePlayer.Set(FakePlayer.Button.Attack, true);
+                    yield return null;
+                    FakePlayer.Stick(0f);
+                    float t0 = Time.time;
+                    while (player.AttackChargedTimer < 999f && Time.time - t0 < 2.5f)
+                    {
+                        yield return null;
+                    }
+                    FakePlayer.Stick(1f);
+                    FakePlayer.Set(FakePlayer.Button.Attack, false);
+                    yield return null;
+                    FakePlayer.Stick(0f);
+                    float t1 = Time.time;
+                    bool down = false;
+                    string last = "";
+                    var modes = new System.Collections.Generic.List<string>();
+                    while (Current == boss && Time.time - t1 < 2.5f)
+                    {
+                        yield return null;
+                        string m = $"{boss.ModeName} lie={boss.lie}";
+                        if (m != last)
+                        {
+                            last = m;
+                            modes.Add($"{Time.time - t1:F2}:{m}");
+                        }
+                        down |= boss.lie != Lie.None;
+                    }
+                    Plugin.Log.LogInfo($"[HubYi] strong case {what} end: yi down={down} {string.Join(" ", modes)}");
+                }
+                FakePlayer.Detach();
             }
             finally
             {

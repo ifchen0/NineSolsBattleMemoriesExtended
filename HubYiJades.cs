@@ -255,6 +255,15 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
+        /// <summary>
+        /// A hit of the player's big sword (爆劍玉): the charged attack's jade dealer, named as on Yi's own copy of
+        /// the rig; the plain charged attack is the "Posture Decrease" one.
+        /// </summary>
+        private static bool IsPlayerBigSword(EffectDealer d)
+        {
+            return d != null && d.name == "[Dealer]蓄力斬 符爆" && d.GetComponentInParent<Player>() != null;
+        }
+
         /// <summary>The big sword's swing is under way: the ground charged attack or the air one, with the chi spent on it.</summary>
         private bool StrongHitNow => bigSword && strongParriable != null
             && ((mode == Mode.Attack && playing == "AttackCharged") || (mode == Mode.Air && segment != null && segmentName == "AirCharge"));
