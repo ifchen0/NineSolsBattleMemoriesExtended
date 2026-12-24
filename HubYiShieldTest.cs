@@ -406,8 +406,17 @@ namespace NineSolsMemoryPractice
                 chain.Add($"{t.name}={(t.gameObject.activeSelf ? "on" : "OFF")}");
             }
             chain.Reverse();
-            why = $"[{string.Join(" / ", chain)}] renderer={sph.enabled} a={sph.color.a:F2} scale={boss.shieldRoot.transform.localScale.x:F2}";
-            return sph.gameObject.activeInHierarchy && sph.enabled && sph.color.a >= 0.5f && sph.sprite != null;
+            var anim = boss.shieldAnim;
+            string state = "-";
+            if (anim != null && anim.isActiveAndEnabled)
+            {
+                var st = anim.GetCurrentAnimatorStateInfo(0);
+                state = new[] { "ShieldStart", "ShieldLoop", "ShieldHitted", "ShieldDestroy" }.FirstOrDefault(n => st.IsName(n)) ?? st.shortNameHash.ToString();
+            }
+            // The copy only draws: none of its colliders may be on, whatever its clips key
+            int cols = boss.shieldRoot.GetComponentsInChildren<Collider2D>(true).Count(c => c.enabled);
+            why = $"[{string.Join(" / ", chain)}] renderer={sph.enabled} a={sph.color.a:F2} scale={boss.shieldRoot.transform.localScale.x:F2} state={state} colliders on={cols}";
+            return sph.gameObject.activeInHierarchy && sph.enabled && sph.color.a >= 0.5f && sph.sprite != null && state != "ShieldDestroy" && cols == 0;
         }
 
         private static IEnumerator ShieldRaiseNow(HubYi boss)
