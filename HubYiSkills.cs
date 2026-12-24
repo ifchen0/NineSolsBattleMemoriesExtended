@@ -271,11 +271,16 @@ namespace NineSolsMemoryPractice
             PlayRouter(accurateRouter, data);
             GainChi(CounterChi);
             var player = Player.i;
-            // An arrow countered from afar: the counter blocks it, and the shooter is out of its reach
+            // An arrow countered from afar is answered as a swing is: the counter injury and 奉還玉 reach the
+            // shooter too (only what cannot be blocked, the talisman and blasts, goes past the counter)
             bool afar = FromAfar(data.dealer);
-            float injury = afar ? 0f : CounterInjury;
-            float moved = afar ? 0f : TransferOnCounter();
+            float injury = CounterInjury;
+            float moved = TransferOnCounter();
             injury += moved;
+            if (moved > 0f)
+            {
+                Rec($"TRANSFER moved {moved:F0}");
+            }
             if (afar)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER from afar: {data.dealer.name} at {Mathf.Abs(player != null ? player.transform.position.x - transform.position.x : 0f):F0}");

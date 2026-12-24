@@ -10,7 +10,9 @@ namespace NineSolsMemoryPractice
     /// a counter from the counter stance (isCountered) lays chargeParryDealer's value as internal injury, x 0.75
     /// for an attack that could be parried, plus what CounterTransferInternalDamageJade moves over from the
     /// player's own internal injury; any other accurate parry with ReflectJade lays parryReflectDealer's value.
-    /// Neither applies to a ranged attack. A monster takes it on its posture; Yi takes it as internal injury.
+    /// A monster takes it on its posture; Yi takes it as internal injury. The game leaves out attacks marked
+    /// Ranged; Yi's chi blade is not: the counter answers every direct attack of his, near or far, as his own
+    /// counter answers the player's (only the talisman and blasts go past it, being unblockable).
     /// </summary>
     internal partial class HubYi
     {
@@ -102,12 +104,6 @@ namespace NineSolsMemoryPractice
                 var yi = Current;
                 var player = Player.i;
                 if (yi == null || player == null || yi.mode == Mode.Dead || bindDamage == null || !YiDealer(bindDamage))
-                {
-                    return;
-                }
-                var hitDealer = parryResultData.hitData != null ? parryResultData.hitData.dealer : null;
-                // The chi blade flies as a projectile does
-                if (hitDealer == null || hitDealer.detailType == EffectDetailType.Ranged || bindDamage.GetComponentInParent<YiBlade>() != null)
                 {
                     return;
                 }

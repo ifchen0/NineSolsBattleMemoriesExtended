@@ -116,6 +116,10 @@ namespace NineSolsMemoryPractice
             internal float Offset;
             internal float Gap;
             internal bool PlayerHit;
+            /// <summary>The player's health went down by more than the internal injury laid on (which takes its share of the bar).</summary>
+            internal bool PlayerHurt;
+            /// <summary>Internal injury laid on the player (a counter's, among others).</summary>
+            internal bool PlayerInternal;
             /// <summary>The player hurt while lying down.</summary>
             internal bool HitDown;
             internal bool Stuck;
@@ -207,8 +211,10 @@ namespace NineSolsMemoryPractice
             // ---- I. The counter against arrows ----
             foreach (float gap in new[] { 150f, 300f, 450f })
             {
-                yield return new Case { Id = $"I-01@{gap:F0}", Gap = gap, Weapon = Bow.Piercing, Setup = Stance(0.6f), Move = "Arrow", Check = r => Need((r.Has("COUNTER afar"), "not countered"), (r.YiClean, "Yi hurt"), (!r.PlayerHit, "player hurt")) };
+                yield return new Case { Id = $"I-01@{gap:F0}", Gap = gap, Weapon = Bow.Piercing, Setup = Stance(0.6f), Move = "Arrow", Check = r => Need((r.Has("COUNTER afar"), "not countered"), (r.YiClean, "Yi hurt"), (r.PlayerInternal, "no counter injury on the shooter"), (!r.PlayerHurt, "player hurt")) };
             }
+            // 奉還玉 from afar: Yi's internal injury moved over to the shooter
+            yield return new Case { Id = "I-01-injured", Gap = 300f, Weapon = Bow.Piercing, Injured = true, Setup = Stance(0.6f), Move = "Arrow", Check = r => Need((r.Has("COUNTER afar"), "not countered"), (r.Has("TRANSFER moved"), "nothing moved by 奉還玉"), (r.PlayerInternal, "no injury on the shooter")) };
             yield return new Case { Id = "I-02", Gap = 300f, Weapon = Bow.Piercing, Setup = Stance(0f), Move = "Arrow", Check = r => Need((r.Has("drop the counter stance and roll"), "stance not dropped for a roll"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "I-03", Gap = 300f, Weapon = Bow.Piercing, Setup = Stance(1.6f), Move = "Arrow", Check = r => Need((r.Has("drop the counter stance and roll"), "stance not dropped for a roll"), (r.YiClean, "Yi hurt")) };
             foreach (float gap in new[] { 150f, 300f, 450f })
@@ -495,6 +501,9 @@ namespace NineSolsMemoryPractice
                             run.Stuck |= boss.TalismanOnMe;
                             bool hit = player.health.currentValue < hp0 - 0.5f || player.health.CurrentInternalInjuryValue > internal0 + 0.5f;
                             run.PlayerHit |= hit;
+                            float internalGain = Mathf.Max(0f, player.health.CurrentInternalInjuryValue - internal0);
+                            run.PlayerHurt |= hp0 - player.health.currentValue > internalGain + 0.5f;
+                            run.PlayerInternal |= internalGain > 0.5f;
                             // The hit that knocks the player down is not one on the ground
                             run.HitDown |= hit && wasDown;
                             wasDown = PlayerDown(player);
