@@ -44,6 +44,7 @@ namespace NineSolsMemoryPractice
             holder.SetActive(false);
             var rig = Instantiate(src.gameObject, holder.transform);
             rig.name = "YiPuppetRig";
+            var follows = MapFollowers(src.gameObject, rig);
             var removed = new Dictionary<string, int>();
             for (int pass = 0; pass < 3; pass++)
             {
@@ -89,6 +90,23 @@ namespace NineSolsMemoryPractice
                 }
             }
 
+            // The effect sprites that keep a material (the green ghost of a drink) would hold the frame the body
+            // showed when the copy was made: they follow the copy's body instead, as SpriteFollower did
+            int following = 0;
+            foreach (var f in follows)
+            {
+                if (f.Renderer == null)
+                {
+                    continue;
+                }
+                var c = f.Renderer.gameObject.AddComponent<Follow>();
+                c.Target = f.Target;
+                c.Transform = f.Transform;
+                c.Scale = f.Scale;
+                c.Alpha = f.Alpha;
+                following++;
+            }
+
             var root = new GameObject("YiPuppet");
             root.transform.position = position;
             var puppet = root.AddComponent<YiPuppet>();
@@ -121,10 +139,106 @@ namespace NineSolsMemoryPractice
                     puppet.Animator.SetFloat(p.nameHash, src.GetFloat(p.nameHash));
                 }
             }
-            Plugin.Log.LogInfo($"[YiPuppet] built at {position}, {noMaterial} renderers without a material taken out, kept {rig.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts, removed: "
+            Plugin.Log.LogInfo($"[YiPuppet] built at {position}, {noMaterial} renderers without a material taken out, {following} follow the body, kept {rig.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts, removed: "
                 + string.Join(", ", removed.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}x{kv.Value}")));
             puppet.Play("Idle");
             return puppet;
+        }
+
+        private class FollowLink
+        {
+            internal SpriteRenderer Renderer;
+            internal SpriteRenderer Target;
+            internal bool Transform;
+            internal bool Scale;
+            internal bool Alpha;
+        }
+
+        /// <summary>
+        /// Pairs each SpriteFollower of the player's rig with the copy's renderer it sits on and the copy's
+        /// renderer its original follows (the body, through the body's instance provider). A copy keeps the
+        /// hierarchy, so both rigs list their components in the same order.
+        /// </summary>
+        private static List<FollowLink> MapFollowers(GameObject src, GameObject rig)
+        {
+            var links = new List<FollowLink>();
+            var srcFollowers = src.GetComponentsInChildren<SpriteFollower>(true);
+            var rigFollowers = rig.GetComponentsInChildren<SpriteFollower>(true);
+            var srcRenderers = src.GetComponentsInChildren<SpriteRenderer>(true);
+            var rigRenderers = rig.GetComponentsInChildren<SpriteRenderer>(true);
+            if (srcFollowers.Length != rigFollowers.Length || srcRenderers.Length != rigRenderers.Length)
+            {
+                Plugin.Log.LogWarning($"[YiPuppet] copy differs from the player's rig: followers {srcFollowers.Length}/{rigFollowers.Length}, renderers {srcRenderers.Length}/{rigRenderers.Length}; effect sprites keep their frame");
+                return links;
+            }
+            int outside = 0;
+            for (int i = 0; i < srcFollowers.Length; i++)
+            {
+                var f = srcFollowers[i];
+                int t = System.Array.IndexOf(srcRenderers, f.FollowRenderer);
+                if (t < 0)
+                {
+                    outside++;
+                    continue;
+                }
+                links.Add(new FollowLink
+                {
+                    Renderer = rigFollowers[i].GetComponent<SpriteRenderer>(),
+                    Target = rigRenderers[t],
+                    Transform = f.IsFollowTransform,
+                    Scale = f.IsFollowScale,
+                    Alpha = f.IsFollowAlpha,
+                });
+            }
+            if (outside > 0)
+            {
+                Plugin.Log.LogInfo($"[YiPuppet] {outside} sprite followers follow nothing inside the player's rig");
+            }
+            return links;
+        }
+
+        /// <summary>
+        /// SpriteFollower's frame copy, onto the copy's own body: the same frame, flip, place and, where the
+        /// original did, scale and colour. Runs after YiRecolor, so it copies the recoloured frame.
+        /// </summary>
+        [DefaultExecutionOrder(100)]
+        private class Follow : MonoBehaviour
+        {
+            internal SpriteRenderer Target;
+            internal bool Transform;
+            internal bool Scale;
+            internal bool Alpha;
+            private SpriteRenderer self;
+
+            private void Awake()
+            {
+                self = GetComponent<SpriteRenderer>();
+            }
+
+            private void LateUpdate()
+            {
+                if (Target == null || self == null)
+                {
+                    return;
+                }
+                self.sprite = Target.sprite;
+                bool mirrored = Mathf.Sign(Target.transform.lossyScale.x) != Mathf.Sign(self.transform.lossyScale.x);
+                self.flipX = mirrored ? !Target.flipX : Target.flipX;
+                // As SpriteFollower: shown and hidden by its object and its colour, never by the renderer
+                self.enabled = true;
+                if (Transform)
+                {
+                    self.transform.SetPositionAndRotation(Target.transform.position, Target.transform.rotation);
+                }
+                if (Scale)
+                {
+                    self.transform.localScale = Target.transform.localScale;
+                }
+                if (Alpha)
+                {
+                    self.color = Target.color;
+                }
+            }
         }
 
         /// <summary>The puppet's own Wwise emitter, which moves with it.</summary>
