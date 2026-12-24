@@ -77,7 +77,7 @@ namespace NineSolsMemoryPractice
         private bool DodgesPalm(float dx, string why)
         {
             float dist = Mathf.Abs(dx);
-            if (Airborne || !PalmPossible(dist) || (Ease <= 0f && !RollCooled) || YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease))
+            if (Airborne || !PalmPossible(dist) || (Ease <= 0f && !RollCooled) || (testPick != "palmdodge" && YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease)))
             {
                 return false;
             }
@@ -218,6 +218,11 @@ namespace NineSolsMemoryPractice
                 hits[i] = GuardHit(table[i].g, th, dx);
             }
             string report = string.Join(" ", Array.ConvertAll(table, e => e.g.ToString()).Zip(hits, (n, h) => $"{n}:{(h < 0f ? "safe" : $"hit+{h - Time.time:F2}")}"));
+            // Test cases: the forced guard is the one wanted, when the table has it
+            if (testGuard.HasValue && Array.Exists(table, e => e.g == testGuard.Value))
+            {
+                want = testGuard.Value;
+            }
             int wantIdx = Array.FindIndex(table, e => e.g == want);
             Guard pick;
             if (hits[wantIdx] < 0f)
@@ -304,7 +309,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Whether this guard is the palm taken through the move (health over TradeHp, by chance).</summary>
         private bool Tanks(float dx)
         {
-            if (!Trades || !CanFoo || Airborne || Mathf.Abs(dx) >= TradePalmReach)
+            if (!Trades || !CanFoo || Airborne || Mathf.Abs(dx) >= TradePalmReach || (testGuard.HasValue && testGuard != Guard.Palm))
             {
                 return false;
             }

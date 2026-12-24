@@ -283,6 +283,7 @@ namespace NineSolsMemoryPractice
             {
                 player.health.ReceiveRecoverableDamage(injury);
             }
+            Rec(afar ? "COUNTER afar" : "COUNTER");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} (奉還玉 moved {moved:F0}, Yi hp={hp:F0} internal={internalInjury:F0}) player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
             KnockBack(CounterKnock, 0f, "ParryCounterDeflectAttack");
             multiCounter = true;

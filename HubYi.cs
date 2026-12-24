@@ -485,6 +485,7 @@ namespace NineSolsMemoryPractice
             if (!undodgeable && Time.time < dodgeUntil)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} DODGED {data.dealer.name} in {ModeName}");
+                Rec("DODGED " + data.dealer.name);
                 return;
             }
             if (Time.time < reviveUntil)
@@ -527,6 +528,7 @@ namespace NineSolsMemoryPractice
             if (EnduresAll)
             {
                 TakeInternal(dmg);
+                Rec("ENDURED " + data.dealer.name);
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} ENDURED {data.dealer.name} value={dmg:F1} hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
                 return;
             }
@@ -535,6 +537,7 @@ namespace NineSolsMemoryPractice
             internalInjury = 0f;
             TakeInternal(dmg * HurtInternalRatio);
             hp = Mathf.Max(0f, hp - dmg * (1f - HurtInternalRatio));
+            Rec("HURT " + data.dealer.name);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HURT by {data.dealer.name} type={data.dealer.type} value={dmg:F1} hp={hp:F0}/{MaxHp:F0} internal={internalInjury:F0} in {ModeName}");
             if (hp <= 0f)
             {
@@ -765,6 +768,7 @@ namespace NineSolsMemoryPractice
                 ReflectOnParry(data);
             }
             GainChi();
+            Rec(accurate ? "PARRY accurate" : "PARRY late");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRY {(accurate ? "accurate" : "late")} after {Time.time - parryStart:F3}s hp={hp:F0} internal={internalInjury:F0} in {ModeName}");
             if (mode == Mode.Move || mode == Mode.Air)
             {
@@ -917,6 +921,7 @@ namespace NineSolsMemoryPractice
             if (m != mode)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {ModeName} -> {(m == Mode.Attack ? "Attack" : m.ToString())}");
+                Rec("-> " + m);
             }
             if (mode == Mode.Heal && m != Mode.Heal)
             {
@@ -972,7 +977,11 @@ namespace NineSolsMemoryPractice
             // Test: the boss only answers the player's moves (and punishes), it starts nothing of its own
             if (defendOnly)
             {
-                ToIdle(0.1f);
+                // A charge carried as held is still let go (an answer of the outrange kind ends in one)
+                if (!HoldDecide(dx))
+                {
+                    ToIdle(0.1f);
+                }
                 return;
             }
             // A rhythm pattern runs its beats from the stand (an approach that arrives mid pattern called this)
@@ -2707,6 +2716,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && Phase("arrowcounter"))
             {
                 yield return ArrowCounterTest(boss, player);
+            }
+            if (Current == boss && (Phase("cases") || TestOnly.Split(',').Any(x => x.Trim().StartsWith("case="))))
+            {
+                yield return CaseTest(boss, player, parry);
             }
             if (Current == boss && TestOnly.Contains("idle"))
             {

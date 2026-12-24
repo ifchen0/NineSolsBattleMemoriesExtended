@@ -72,7 +72,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Just out of the charge's reach: the charged attack, plain or with the big sword, when it gets there.</summary>
         private bool OutrangeCharge(float dist, float dx)
         {
-            if (dist < OutrangeFrom || Airborne || (!forceJades && YiRandom.Value >= OutrangeRate) || !ChargeFits(dist))
+            if (dist < OutrangeFrom || Airborne || (!forceJades && (testPick != null ? testPick != "outrange" : YiRandom.Value >= OutrangeRate)) || !ChargeFits(dist))
             {
                 return false;
             }

@@ -45,7 +45,8 @@ namespace NineSolsMemoryPractice
         private bool EaseSkips(float rate, string what)
         {
             float ease = Ease;
-            if (ease <= 0f || YiRandom.Value >= rate * ease)
+            // Test cases: every answer is given
+            if (ease <= 0f || caseEvents != null || YiRandom.Value >= rate * ease)
             {
                 return false;
             }

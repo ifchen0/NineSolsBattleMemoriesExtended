@@ -194,12 +194,12 @@ namespace NineSolsMemoryPractice
                 {
                     CounterSeesAttack();
                 }
-                else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && YiRandom.Value < GuessParryRate)
+                else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessParryRate))
                 {
                     Think("read the swing");
                     StartParry(dx);
                 }
-                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Reaches(dx) && YiRandom.Value < GuessPalmRate)
+                else if (r == Read.GroundPalm && free && dist < GuessPalmRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessPalmRate))
                 {
                     Think("read the palm");
                     RollThrough(dx);
@@ -336,6 +336,11 @@ namespace NineSolsMemoryPractice
             {
                 case Read.Open:
                 case Read.Whiff:
+                    // Test cases on a charge: the swing a held attack starts with is not pursued
+                    if (testNoPursue)
+                    {
+                        return true;
+                    }
                     if (free)
                     {
                         Pursue(dx, s == Read.Whiff ? "whiff" : seenState.ToString());
@@ -427,7 +432,7 @@ namespace NineSolsMemoryPractice
         private void Answer(Read s, float dx)
         {
             float dist = Mathf.Abs(dx);
-            float r = YiRandom.Value;
+            float r = ForcedRoll(s, YiRandom.Value);
             switch (s)
             {
                 case Read.Swing:
@@ -481,7 +486,11 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeHold:
-                    if (dist < OutrangeFrom && (forceBreak != null || r < Mathf.Lerp(0.85f, 0.95f, Pressure) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
+                    if (testPick == "ignorehold")
+                    {
+                        break;
+                    }
+                    if (dist < OutrangeFrom && (forceBreak != null || (testPick != "nobreak" && r < Mathf.Lerp(0.85f, 0.95f, Pressure)) || WallWithin(dx > 0f ? -1 : 1, WallCheck)))
                     {
                         BreakCharge(dist, dx);
                     }
@@ -493,7 +502,7 @@ namespace NineSolsMemoryPractice
                         {
                             BackOff(dx, "the charge", false);
                         }
-                        else if (YiRandom.Value < Mathf.Lerp(0.6f, 0.85f, Pressure))
+                        else if (testPick == "step" || (testPick == null && YiRandom.Value < Mathf.Lerp(0.6f, 0.85f, Pressure)))
                         {
                             Think($"step into the charge from {dist:F0}");
                             Face(dx);
@@ -631,6 +640,10 @@ namespace NineSolsMemoryPractice
         /// <summary>Whether to retreat where the answer table gives retreating this share.</summary>
         private bool Retreats(float share)
         {
+            if (testGuard.HasValue)
+            {
+                return testGuard == Guard.RollBack;
+            }
             return !RetreatedRecently && YiRandom.Value < share * RetreatFloor;
         }
 
@@ -854,6 +867,7 @@ namespace NineSolsMemoryPractice
         private void Think(string what)
         {
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} think: {what}");
+            Rec("think: " + what);
         }
     }
 }

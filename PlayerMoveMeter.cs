@@ -134,6 +134,7 @@ namespace NineSolsMemoryPractice
             yield return M("Combo3", 1.8f).At(0f, Op.Tap, "Attack").At(0.25f, Op.Tap, "Attack").At(0.5f, Op.Tap, "Attack");
             yield return M("UpAttack", 1.2f).At(0f, Op.Hold, "Up").At(0.05f, Op.Tap, "Attack").At(0.6f, Op.Release, "Up");
             yield return M("Charge", 2.6f).At(0f, Op.Hold, "Attack").At(1.7f, Op.Release, "Attack");
+            yield return M("ChargeLong", 3.8f).At(0f, Op.Hold, "Attack").At(3.0f, Op.Release, "Attack");
             yield return M("DashAttack", 1.4f).At(0f, Op.Tap, "Dodge").At(0.15f, Op.Tap, "Attack");
             yield return M("JumpAttack", 1.6f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.2f, Op.Tap, "Attack");
             yield return M("AirAttacks", 2.0f).At(0f, Op.Hold, "Jump").At(0.5f, Op.Release, "Jump").At(0.2f, Op.Tap, "Attack").At(0.5f, Op.Tap, "Attack").At(0.8f, Op.Tap, "Attack");
@@ -149,6 +150,8 @@ namespace NineSolsMemoryPractice
             yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
             yield return M("FooHold", 2.5f).At(0f, Op.Hold, "Foo").At(2.0f, Op.Release, "Foo");
             yield return M("Arrow", 1.8f).At(0f, Op.Tap, "Arrow");
+            // A roll at the boss cut into the palm at 0.22 s, as fast as the player's rules allow
+            yield return M("RollFoo", 1.8f).At(0f, Op.Hold, "Right").At(0.02f, Op.Tap, "Dodge").At(0.24f, Op.Tap, "Foo").At(0.3f, Op.Release, "Right");
             yield return M("Parry", 1.0f).At(0f, Op.Tap, "Parry");
             yield return M("CounterHold", 2.5f).At(0f, Op.Hold, "Parry").At(0.8f, Op.Release, "Parry");
             yield return M("Roll", 1.0f).At(0f, Op.Hold, "Right").At(0.02f, Op.Tap, "Dodge").At(0.3f, Op.Release, "Right");
