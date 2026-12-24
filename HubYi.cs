@@ -544,7 +544,7 @@ namespace NineSolsMemoryPractice
             // Past the guard, the shield takes it: a clink, or the break for a breaking attack
             if (shieldUp)
             {
-                OnShieldHit(data, false, false);
+                OnShieldHit(data);
                 return;
             }
             CountHit();
@@ -1737,7 +1737,7 @@ namespace NineSolsMemoryPractice
                     playerFooBody.enabled = open;
                 }
             }
-            ShieldTick(open);
+            ShieldTick();
             float dx = player.transform.position.x - transform.position.x;
             // The player's moves are predicted as they start, even while the boss is held still (the tests)
             var watchedNow = player.CurrentStateType;

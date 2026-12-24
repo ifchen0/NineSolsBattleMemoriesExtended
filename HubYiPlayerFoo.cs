@@ -66,7 +66,7 @@ namespace NineSolsMemoryPractice
                 explodeEvent = new UnityEngine.Events.UnityEvent<ExplodeData>(),
                 expiredEvent = new UnityEngine.Events.UnityEvent(),
             };
-            playerFoo.BindFooHitEvent(er, er, _ => mode != Mode.Dead);
+            playerFoo.BindFooHitEvent(er, er, d => mode != Mode.Dead && !ShieldStopsTalisman(d));
             playerFoo.events.depositEvent.AddListener(d =>
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player talisman stuck");

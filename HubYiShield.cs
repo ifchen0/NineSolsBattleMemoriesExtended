@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 
 namespace NineSolsMemoryPractice
@@ -10,6 +8,8 @@ namespace NineSolsMemoryPractice
     /// the player's unused 無懼玉 node) raised with the hack end clip when Yi has room to drink but no need to.
     /// While it is up only the game's shield breakers get through (the charged attack, 穿雲箭 Lv2/Lv3, the
     /// counter's strike): they break it and hurt as they would; every other hit only clinks on it.
+    /// The shield is a state of Yi's, not a target of its own: the sphere is only drawn, every hit comes to his
+    /// body, and TakeHit tries his parry and counter first, then the shield, then the hurt.
     /// </summary>
     internal partial class HubYi
     {
@@ -18,11 +18,16 @@ namespace NineSolsMemoryPractice
         private Animator shieldAnim;
         private FxPlayer shieldBreakFx;
         private SpriteFlasher shieldFlasher;
-        private Collider2D shieldCol;
         private Transform shieldHolo;
         private SpriteRenderer shieldSphere;
         private SpriteRenderer shieldGlow;
-        private readonly List<EffectReceiver> shieldReceivers = new List<EffectReceiver>();
+
+        /// <summary>
+        /// The copy's sword receiver, switched off: its shield material tags and hit router play the clink
+        /// (effect and sound) for a hit that came to the body.
+        /// </summary>
+        private EffectReceiver shieldClink;
+        private EffectReceivedPlayerRouter shieldClinkRouter;
         private bool shieldUp;
         private float shieldUpAt = -1f;
 
@@ -83,7 +88,7 @@ namespace NineSolsMemoryPractice
             var go = Instantiate(src.gameObject, rig, false);
             go.SetActive(false);
             go.name = "Yi Shield";
-            // The player's copy stands for the player: no ability checker, the receivers retyped for an enemy
+            // The player's copy stands for the player: no ability checker
             foreach (var c in go.GetComponents<Component>().Where(c => c is AbilityActivateChecker || c.GetType().Name == "GameObjectInitialActivator" || c.GetType().Name == "AnimatorResetWrapper"))
             {
                 DestroyImmediate(c);
@@ -105,32 +110,20 @@ namespace NineSolsMemoryPractice
                 shieldBreakFx = view.Find("FXPlayer_Break")?.GetComponent<FxPlayer>();
             }
             shieldAnim = go.GetComponentInChildren<Animator>(true);
-            shieldCol = go.transform.Find("Foo Shield_dont_key")?.GetComponent<Collider2D>();
+            // Nothing of the copy takes hits: no collider, no receiver on
+            foreach (var col in go.GetComponentsInChildren<Collider2D>(true))
+            {
+                col.enabled = false;
+            }
             foreach (var r in go.GetComponentsInChildren<EffectReceiver>(true))
             {
-                r.gameObject.SetActive(true);
-                foreach (var ignore in r.GetComponents<EffectReceiverIgnoreOwnerTag>())
+                r.enabled = false;
+                if (r.effectType != EffectType.ShieldBreak && shieldClink == null)
                 {
-                    DestroyImmediate(ignore);
+                    shieldClink = r;
                 }
-                AccessTools.Field(typeof(EffectReceiver), "_ignoreOwnerTag").SetValue(r, null);
-                // As on Jiequan's: the breaker takes ShieldBreak, the other one the sword, talismans and arrows
-                if (r.effectType != EffectType.ShieldBreak)
-                {
-                    r.effectType = EffectType.FooEffect | EffectType.PostureDecreaseEffect;
-                }
-                r.groupTag = "";
-                r.facingRule = FacingDetectionRule.IgnoreFacing;
-                r.Owner = this;
-                InitEvents(r);
-                if (shieldCol != null)
-                {
-                    AccessTools.Field(typeof(EffectReceiver), "myCollider2D").SetValue(r, shieldCol);
-                }
-                bool breaker = r.effectType == EffectType.ShieldBreak;
-                r.OnHitEnterEvent.AddListener(d => OnShieldHit(d, true, breaker));
-                shieldReceivers.Add(r);
             }
+            shieldClinkRouter = shieldClink != null ? shieldClink.GetComponentInChildren<EffectReceivedPlayerRouter>(true) : null;
             AutoAttributeManager.AutoReferenceAllChildren(go);
             puppet.HookSound(go);
             // The node's own raising sound stays silent on the copy: played by code in RaiseShield instead
@@ -140,26 +133,7 @@ namespace NineSolsMemoryPractice
             }
             shieldRoot = go;
             parts.Add(go);
-            Plugin.Log.LogInfo($"[HubYi] shield built: receivers={shieldReceivers.Count} col={(shieldCol != null ? shieldCol.GetType().Name + " layer " + LayerMask.LayerToName(shieldCol.gameObject.layer) : "none")} breakFx={shieldBreakFx != null} flasher={shieldFlasher != null} holo={shieldHolo != null}");
-        }
-
-        private int shieldReshown;
-
-        private string ShieldStateName()
-        {
-            if (shieldAnim == null || !shieldAnim.isActiveAndEnabled)
-            {
-                return "-";
-            }
-            var st = shieldAnim.GetCurrentAnimatorStateInfo(0);
-            foreach (var n in new[] { "ShieldStart", "ShieldLoop", "ShieldHitted", "ShieldDestroy" })
-            {
-                if (st.IsName(n))
-                {
-                    return $"{n}@{st.normalizedTime:F2}";
-                }
-            }
-            return st.shortNameHash.ToString();
+            Plugin.Log.LogInfo($"[HubYi] shield built: clink={(shieldClink != null ? shieldClink.name : "none")} router={shieldClinkRouter != null} breakFx={shieldBreakFx != null} flasher={shieldFlasher != null} holo={shieldHolo != null}");
         }
 
         /// <summary>The small sphere and its parts on, the hologram rings off (RaiseShield sets those).</summary>
@@ -249,8 +223,8 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD UP");
         }
 
-        /// <summary>Every frame: the grow in, and the shield's receivers off for a roll as the body's are.</summary>
-        private void ShieldTick(bool open)
+        /// <summary>Every frame: the grow in.</summary>
+        private void ShieldTick()
         {
             if (!shieldUp || shieldRoot == null)
             {
@@ -259,13 +233,6 @@ namespace NineSolsMemoryPractice
             float t = (Time.time - shieldUpAt) / ShieldGrow;
             float s = t >= 1f ? 1f : t < 0.6f ? Mathf.Lerp(0f, 1.12f, t / 0.6f) : Mathf.Lerp(1.12f, 1f, (t - 0.6f) / 0.4f);
             shieldRoot.transform.localScale = new Vector3(s, s, 1f);
-            // Yi's own parry and counter come first: while he guards, hits go past the shield to the body, where
-            // TakeHit tries the guard before the shield
-            bool on = open && !IsBlocking && !InCounterWindow;
-            if (shieldCol != null && shieldCol.enabled != on)
-            {
-                shieldCol.enabled = on;
-            }
         }
 
         /// <summary>Lowest alpha of the sphere and its glow: the game's loop fades the sphere to a thin rim
@@ -280,20 +247,9 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            // Never left in the destroy state while up (it holds the sphere off): back to the loop
-            if (shieldAnim != null && shieldAnim.isActiveAndEnabled && shieldAnim.GetCurrentAnimatorStateInfo(0).IsName("ShieldDestroy"))
-            {
-                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield animator in ShieldDestroy while up: back to the loop");
-                shieldAnim.Play("ShieldLoop", 0, 0f);
-            }
-            // Any clip that still switches the sphere's node off: on again while the shield is up
+            // A clip of the node's that switches the sphere off (ShieldDestroy does) never hides a shield that is up
             if (shieldSmall != null && !shieldSmall.gameObject.activeSelf)
             {
-                shieldReshown++;
-                if (shieldReshown <= 3 || shieldReshown % 60 == 0)
-                {
-                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield sphere switched off in {ShieldStateName()}: on again ({shieldReshown})");
-                }
                 ShowSmall();
             }
             Floor(shieldSphere, ShieldSphereMinAlpha);
@@ -310,11 +266,8 @@ namespace NineSolsMemoryPractice
             }
         }
 
-        /// <summary>
-        /// A hit on the shield, through its receivers (fromReceiver: the game played the hit's own effect and
-        /// sound for the shield material) or one that came to the body while the shield was up.
-        /// </summary>
-        private void OnShieldHit(EffectHitData data, bool fromReceiver, bool breakerReceiver)
+        /// <summary>A hit that came past Yi's guard while the shield was up: the break, or a clink.</summary>
+        private void OnShieldHit(EffectHitData data)
         {
             if (!shieldUp || data == null || data.dealer == null || mode == Mode.Dead)
             {
@@ -326,18 +279,19 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield ignores {dealer.name}: its attack was guarded");
                 return;
             }
-            if (breakerReceiver || IsShieldBreaker(dealer))
+            if (IsShieldBreaker(dealer))
             {
                 BreakShield(data);
                 return;
             }
-            if (!fromReceiver)
+            // The game's clink for the shield material, placed where the hit met the body
+            if (shieldClink != null && shieldClinkRouter != null && shieldClinkRouter.isActiveAndEnabled)
             {
-                var router = shieldReceivers.FirstOrDefault(r => r.effectType != EffectType.ShieldBreak)?.GetComponentInChildren<EffectReceivedPlayerRouter>(true);
-                if (router != null && router.isActiveAndEnabled)
+                if (hurtCol != null)
                 {
-                    router.ReceivingEffect(data);
+                    shieldClink.SetCollider2D(hurtCol);
                 }
+                shieldClinkRouter.ReceivingEffect(new EffectHitData(dealer, shieldClink));
             }
             // The hit pulse played as a state: the node's Hit trigger leads to ShieldDestroy (the player's copy
             // breaks at one hit), which switches the sphere off and holds there
@@ -347,7 +301,7 @@ namespace NineSolsMemoryPractice
             }
             shieldFlasher?.BlinkHitColor();
             Rec("SHIELD BLOCK " + dealer.name);
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD BLOCK {dealer.name} type={dealer.type} from={(fromReceiver ? "shield" : "body")} in {ModeName}");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD BLOCK {dealer.name} type={dealer.type} in {ModeName}");
         }
 
         /// <summary>The game's shield breakers: dealers of type ShieldBreak, and the attacks they come with (the
@@ -419,7 +373,7 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// Yi's parry or counter took this attack: its other hit boxes (the charged attack's shield breaking
-        /// box comes a frame after the sword) must not reach the shield as he comes out of the guard.
+        /// box comes a frame after the sword) must not break the shield as he comes out of the guard.
         /// </summary>
         private void NoteGuarded(EffectDealer d)
         {
@@ -430,6 +384,21 @@ namespace NineSolsMemoryPractice
         private bool GuardedSibling(EffectDealer d)
         {
             return Time.time < guardedUntil && guardedAttack != null && AttackRoot(d) == guardedAttack;
+        }
+
+        /// <summary>
+        /// The talisman does not stick through the shield, and clinks on it: Yi's talisman receiver is apart from
+        /// his body's, so the palm never comes to TakeHit.
+        /// </summary>
+        private bool ShieldStopsTalisman(EffectHitData data)
+        {
+            if (!shieldUp)
+            {
+                return false;
+            }
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield stops the player's talisman sticking");
+            OnShieldHit(data);
+            return true;
         }
 
         /// <summary>A body hit already taken as the shield's break.</summary>

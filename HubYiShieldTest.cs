@@ -193,7 +193,16 @@ namespace NineSolsMemoryPractice
                     boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
                     boss.StartCounter();
                     boss.counterHoldFor = 99f;
-                    yield return new WaitForSeconds(1.6f);
+                    // Held still again once the stance is over: a chase after it (快攻玉's swing costs health
+                    // as internal injury) is not what is measured
+                    float g0 = Time.time;
+                    while (boss.mode == Mode.Counter && Time.time - g0 < 1.6f)
+                    {
+                        yield return null;
+                    }
+                    standStill = true;
+                    boss.idleFor = 999f;
+                    yield return new WaitForSeconds(0.5f);
                 }
                 standStill = true;
                 bool ok = boss.shieldUp && boss.hp >= hp0;
