@@ -696,6 +696,7 @@ namespace NineSolsMemoryPractice
         /// <summary>Stops what the boss is doing and slides it away from the player with a clip.</summary>
         private void KnockBack(float knock, float up, string anim)
         {
+            parriedRecoil = false;
             var player = Player.i;
             float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
             if (mode == Mode.Foo)
@@ -840,12 +841,17 @@ namespace NineSolsMemoryPractice
         {
             bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
+            if (mode == Mode.Attack)
+            {
+                lastParriedAt = Time.time;
+            }
             if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp && mode != Mode.Foo))
             {
                 return;
             }
             bool air = Airborne;
             KnockBack(ParriedKnock, air ? ParriedKnock * 0.3f : 0f, air ? "ParriedKnockbackInAir" : "ParriedKnockback");
+            parriedRecoil = true;
             if (InPattern)
             {
                 // A rhythm pattern goes on: its next beat closes the knock back as soon as the boss can move
@@ -897,6 +903,11 @@ namespace NineSolsMemoryPractice
             if (m != mode)
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {ModeName} -> {(m == Mode.Attack ? "Attack" : m.ToString())}");
+            }
+            if (mode == Mode.Heal && m != Mode.Heal)
+            {
+                // PlayerDrinkPotionState.OnStateExit: the clip speed back to normal (速藥玉)
+                puppet.Animator.speed = 1f;
             }
             if (mode == Mode.Foo && m != Mode.Foo)
             {
@@ -1552,6 +1563,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // The last swing parried: the player is free to palm now, and the next swing walks into it
+            if (Time.time - lastParriedAt < ParriedSwingFor && DodgesPalm(Player.i != null ? Player.i.transform.position.x - transform.position.x : 0f, "after the parried swing"))
+            {
+                return;
+            }
             // A swing only moves as far as its clip does: out of reach, the player's own run or dash closes in
             if (queue.Peek() != "AttackCharged" && CloseIn())
             {
@@ -1839,6 +1855,9 @@ namespace NineSolsMemoryPractice
                                 counterNext = false;
                                 Face(dx);
                                 Combo(YiRandom.Value);
+                            }
+                            else if (parriedRecoil && DodgesPalm(dx, "out of the parried swing"))
+                            {
                             }
                             else if (InPattern || !EscapeAfterHurt(dx))
                             {

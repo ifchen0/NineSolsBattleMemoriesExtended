@@ -42,6 +42,63 @@ namespace NineSolsMemoryPractice
             return p.chiContainer.Value >= need;
         }
 
+        // Play 12:20: five of six talisman sticks came the moment Yi was free after his swing was parried (the
+        // 0.7 s bounce off an accurate parry, or the next swing of a combo after a parry). The palm hits from
+        // 0.01 s and Yi's reaction is 0.15-0.35 s, so it is dodged ahead of time, not once seen.
+
+        /// <summary>The palm's dash reaches about 145; a little more for the player's step before it.</summary>
+        private const float PalmFearRange = 160f;
+
+        /// <summary>Closer than this the roll goes through the player (ends behind it); further it goes back.</summary>
+        private const float PalmRollThroughMax = 90f;
+
+        /// <summary>How long after a parried swing the next one counts as walking into the palm.</summary>
+        private const float ParriedSwingFor = 0.6f;
+
+        private float lastParriedAt = -99f;
+
+        /// <summary>The hurt now is the bounce off the player's accurate parry.</summary>
+        private bool parriedRecoil;
+
+        /// <summary>The player can palm now, from where it can reach Yi.</summary>
+        private bool PalmPossible(float dist)
+        {
+            var p = Player.i;
+            return dist < PalmFearRange && p != null && PlayerCanPalm(p) && !TalismanOnMe;
+        }
+
+        /// <summary>
+        /// A roll away from the palm the player may throw now (it has the chi and is in reach): through the player
+        /// up close, else back. More often at full strength; a roll on cooldown at full strength is not there.
+        /// </summary>
+        private bool DodgesPalm(float dx, string why)
+        {
+            float dist = Mathf.Abs(dx);
+            if (Airborne || !PalmPossible(dist) || (Ease <= 0f && !RollCooled) || YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease))
+            {
+                return false;
+            }
+            queue.Clear();
+            if (InPattern)
+            {
+                EndPattern("the palm feared");
+            }
+            int back = dx > 0f ? -1 : 1;
+            if (dist < PalmRollThroughMax || WallWithin(back, 80f))
+            {
+                Think($"roll through the palm feared {why} at {dist:F0}");
+                RollThrough(dx);
+            }
+            else
+            {
+                Think($"roll back from the palm feared {why} at {dist:F0}");
+                lastRetreatAt = Time.time;
+                puppet.Facing = back;
+                StartMove("Dash", 1f, 0.15f, true);
+            }
+            return true;
+        }
+
         /// <summary>A palm the player is likely to throw: one is possible and the chi is full (about to be spent).</summary>
         private static bool PlayerPalmLikely(Player p)
         {

@@ -437,8 +437,11 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.DashIn:
-                    // Coming in fast: the two pass each other and the boss hits the back
-                    if (GuardPredicted(s, dx, (Guard.RollThrough, 0.46f), (Guard.Parry, 0.34f), (Guard.Jump, 0.2f)))
+                    // Coming in fast: the two pass each other and the boss hits the back. A roll in may end in the
+                    // palm (it cuts the roll at 0.22 s), which no parry stops: then it is rolled through or jumped
+                    bool palmNext = PalmPossible(dist);
+                    if (palmNext ? GuardPredicted(s, dx, (Guard.RollThrough, 0.7f), (Guard.Jump, 0.3f))
+                        : GuardPredicted(s, dx, (Guard.RollThrough, 0.46f), (Guard.Parry, 0.34f), (Guard.Jump, 0.2f)))
                     {
                         break;
                     }
@@ -446,9 +449,9 @@ namespace NineSolsMemoryPractice
                     {
                         BackOff(dx, "the dash in", false);
                     }
-                    else if (r < 0.56f)
+                    else if (r < 0.56f || palmNext)
                     {
-                        Think("roll through the dash in");
+                        Think($"roll through the dash in{(palmNext ? " (a palm may follow)" : "")}");
                         RollThrough(dx);
                     }
                     else

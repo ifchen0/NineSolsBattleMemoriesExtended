@@ -29,6 +29,8 @@ namespace NineSolsMemoryPractice
         private const float CounterKnock = 120f;
         // Heal: Done at 0.833 drinks
         private const float HealDone = 0.833f;
+        // 速藥玉 (PlayerDrinkPotionState.SpeedUpHealJade): the drink clip plays at this speed, so it is done at 0.5 s
+        private const float QuickHealSpeed = 1.66666f;
         private const int Potions = 3;
 
         private CounterPhase counterPhase;
@@ -215,13 +217,14 @@ namespace NineSolsMemoryPractice
         {
             SetMode(Mode.Heal);
             puppet.MoveScale = 0f;
+            puppet.Animator.speed = QuickHealSpeed;
             puppet.Play("Heal");
         }
 
         /// <summary>Drinks at the clip's Done, as PlayerDrinkPotionState; a hit before that keeps the potion.</summary>
         private void StepHeal()
         {
-            if (modeTime < HealDone)
+            if (modeTime < HealDone / QuickHealSpeed)
             {
                 return;
             }
