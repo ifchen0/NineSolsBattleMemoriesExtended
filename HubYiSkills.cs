@@ -252,6 +252,14 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>Test hook: the counter let go at once, its window open.</summary>
+        internal void CounterWindowNow()
+        {
+            SetMode(Mode.Counter);
+            puppet.MoveScale = 0f;
+            CounterTo(CounterPhase.Defense, "ParryCounterDefense");
+        }
+
         private void CounterTo(CounterPhase phase, string clip)
         {
             counterPhase = phase;

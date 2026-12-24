@@ -93,6 +93,8 @@ namespace NineSolsMemoryPractice
             /// <summary>Yi decides freely (his own moves too), not only answering.</summary>
             internal bool Free;
             internal bool NoPotion;
+            /// <summary>The player with 劍氣玉 (ThirdAttackPowerJade): the third swing shoots the chi blade.</summary>
+            internal bool PlayerWave;
             /// <summary>Yi with internal injury enough for 奉還玉's stance (InternalHigh).</summary>
             internal bool Injured;
             /// <summary>At the ease his health gives (full health: loose).</summary>
@@ -385,6 +387,8 @@ namespace NineSolsMemoryPractice
             var savedWeapon = weapons.current;
             var endure = player.mainAbilities.EndureFooExplodeJade;
             bool endureWas = endure.equipped.CurrentValue;
+            var wave = player.mainAbilities.ThirdAttackPowerJade.AbilityData;
+            var waveWas = (wave.acquired.CurrentValue, wave.equipped.CurrentValue);
             bool oldAuto = parry != null && parry.AutoParry;
             Vector3 home = player.transform.position;
             var passed = new List<string>();
@@ -426,6 +430,11 @@ namespace NineSolsMemoryPractice
                             parry.AutoParry = c.AutoParry;
                         }
                         endure.equipped.CurrentValue = c.Endure;
+                        if (c.PlayerWave)
+                        {
+                            wave.acquired.CurrentValue = true;
+                        }
+                        wave.equipped.CurrentValue = c.PlayerWave ? true : waveWas.Item2;
                         player.health.GainFull();
                         if (c.PlayerChi)
                         {
@@ -555,6 +564,8 @@ namespace NineSolsMemoryPractice
                 FakePlayer.Set(B.Foo, false);
                 FakePlayer.Detach();
                 endure.equipped.CurrentValue = endureWas;
+                wave.acquired.CurrentValue = waveWas.Item1;
+                wave.equipped.CurrentValue = waveWas.Item2;
                 if (savedWeapon != null)
                 {
                     weapons.SetCurrent(savedWeapon);
