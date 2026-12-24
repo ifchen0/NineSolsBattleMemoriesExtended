@@ -48,7 +48,7 @@ namespace NineSolsMemoryPractice
 
             // ---- D. Hurt ----
             yield return new Case { Id = "D-01", Gap = 60f, Move = "Combo2", Force = Guard.Parry, Check = r => Need((r.Has("parry out of the hurt"), "no parry out of the hurt"), (r.Has("PARRY"), "the parry met nothing"), (r.YiHurt == 1, "the second swing landed")) };
-            yield return new Case { Id = "D-02", Gap = 60f, PlayerChi = true, Input = HitThenPalm, Check = r => Need((r.Has("out of the hurt"), "no answer out of the hurt"), (!r.Stuck, "talisman stuck")) };
+            yield return new Case { Id = "D-02", Gap = 60f, PlayerChi = true, Pick = "palmdodge", Input = HitThenPalm, Check = r => Need((r.Has("palm feared out of the hurt"), "no roll for the palm out of the hurt"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "D-03", Gap = 60f, Move = "Combo2", Force = Guard.RollBack, Check = r => Need((r.Has("escape") || r.Has("back from"), "no break away"), (r.Has("out of the hurt"), "not out of the hurt")) };
             yield return new Case { Id = "D-06", Gap = 60f, Input = ComboIntoEarlyParry, Watch = 2f, Check = r => Need((r.Has("PARRIED accurate=False"), "no late parry"), (!r.Has("palm feared"), "rolled for a palm after a late parry")) };
 

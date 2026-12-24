@@ -417,8 +417,13 @@ namespace NineSolsMemoryPractice
                 }
                 if (Mathf.Abs(dx) < 110f && s != Read.ChargeHold)
                 {
-                    // Still in the combo: parry the next hit or break away
-                    if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
+                    // Still in the combo: parry the next hit or break away. A player with the chi for the palm
+                    // may throw it next, which no parry stops (test D-02: a swing, the palm 0.3 s after it,
+                    // stuck in the parry): rolled from, as after an accurately parried swing
+                    if (DodgesPalm(dx, "out of the hurt"))
+                    {
+                    }
+                    else if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
                     {
                         Think("parry out of the hurt");
                         StartParry(dx);
