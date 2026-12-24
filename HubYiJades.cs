@@ -249,7 +249,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             queue.Clear();
-            if (Ease <= 0f && !Holding && mode != Mode.ChargeUp && YiRandom.Value < HoldStartRate)
+            if (Ease <= 0f && !Holding && mode != Mode.ChargeUp && (testPick == "hold" || YiRandom.Value < HoldStartRate))
             {
                 Think($"player down at {Mathf.Abs(dx):F0}: holds a charge for the get up");
                 StartCharge(false);

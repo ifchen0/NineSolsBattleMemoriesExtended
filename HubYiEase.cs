@@ -33,7 +33,7 @@ namespace NineSolsMemoryPractice
             {
                 // Killed once, he is at full strength from then on; tests measure him at full strength, unless they
                 // ask for the ease
-                if (reviveUsed || (!string.IsNullOrEmpty(TestOnly) && !TestOnly.Contains("ease")))
+                if (reviveUsed || (!string.IsNullOrEmpty(TestOnly) && !TestOnly.Contains("ease") && !testEase))
                 {
                     return 0f;
                 }

@@ -889,6 +889,7 @@ namespace NineSolsMemoryPractice
         public void ParriedByPlayer(ParryResultData parryResult)
         {
             bool charged = (mode == Mode.Attack && playing == "AttackCharged") || ((mode == Mode.Move || mode == Mode.Air) && moveHash == AirChargeHash);
+            Rec($"PARRIED accurate={parryResult.isAccurate}");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} PARRIED accurate={parryResult.isAccurate} countered={parryResult.isCountered} in {ModeName}{(charged ? " (charged, kept)" : "")}");
             // Only the accurate parry (the bounce) opens the palm's window: a swing blocked without it goes on, as
             // the player's does (play 13:12: 24 of 34 palm dodges came after plain blocks and broke the combos)
@@ -1094,7 +1095,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             // Low on health with a potion: make room to drink it, once a potion
-            if (CanHeal && !healEscapeUsed && dist < HealFar && !RetreatedRecently && YiRandom.Value < 0.3f)
+            if (CanHeal && !healEscapeUsed && dist < HealFar && !RetreatedRecently && (testPick == "healescape" || YiRandom.Value < 0.3f))
             {
                 healEscapeUsed = true;
                 healAfterEscape = true;

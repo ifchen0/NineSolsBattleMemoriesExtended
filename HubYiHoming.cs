@@ -61,6 +61,7 @@ namespace NineSolsMemoryPractice
                 var a = chasingArrows[i];
                 if (a == null || !a.isActiveAndEnabled || target == null || a.FollowTarget != target)
                 {
+                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing arrow dropped: {(a == null ? "gone" : !a.isActiveAndEnabled ? "inactive" : target == null ? "no target" : $"follows {(a.FollowTarget != null ? a.FollowTarget.name : "nothing")}{(a.FollowActor != null ? $" actor {a.FollowActor.name}" : "")}")}");
                     if (a != null)
                     {
                         arrowLastPos.Remove(a);

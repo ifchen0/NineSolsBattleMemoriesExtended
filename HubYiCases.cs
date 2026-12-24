@@ -24,11 +24,14 @@ namespace NineSolsMemoryPractice
         /// <summary>The guard forced in the prediction's pick and in the table's fallbacks; also rules retreats and trades.</summary>
         private static Guard? testGuard;
 
-        /// <summary>A named branch forced elsewhere: ignorehold, nobreak, step, outrange, palmdodge.</summary>
+        /// <summary>A named branch forced elsewhere: ignorehold, nobreak, step, outrange(-space), palmdodge, hold, blitz, stance, healescape, accurate.</summary>
         private static string testPick;
 
         /// <summary>The guesses before a reaction (the first swing, the palm): 1 always, -1 never, 0 by chance.</summary>
         private static int testGuess;
+
+        /// <summary>Test cases: Yi at the ease his health gives (tests otherwise measure him at full strength).</summary>
+        private static bool testEase;
 
         /// <summary>Openings and whiffs are not pursued (the swing a held charge starts with whiffs).</summary>
         private static bool testNoPursue;
@@ -87,6 +90,11 @@ namespace NineSolsMemoryPractice
             /// <summary>The jades' chances taken as sure (神手玉's second counter among them).</summary>
             internal bool Jades;
             internal bool Endure;
+            /// <summary>Yi decides freely (his own moves too), not only answering.</summary>
+            internal bool Free;
+            internal bool NoPotion;
+            /// <summary>At the ease his health gives (full health: loose).</summary>
+            internal bool Ease;
             /// <summary>The player's move (PlayerMoveMeter), pressed 0.1 s after the case starts.</summary>
             internal string Move;
             /// <summary>Set up with Yi held still, before the recording starts.</summary>
@@ -106,7 +114,12 @@ namespace NineSolsMemoryPractice
             internal float Offset;
             internal float Gap;
             internal bool PlayerHit;
+            /// <summary>The player hurt while lying down.</summary>
+            internal bool HitDown;
             internal bool Stuck;
+            internal float YiHp0, YiHpEnd, MinGap = 9999f;
+
+            internal int Potions0, PotionsEnd;
             internal bool Has(string s) => Events.Any(e => e.Contains(s));
             /// <summary>Something between the first event with the anchor in it and the next one with the end in it.</summary>
             internal bool Between(string anchor, string end, string s)
@@ -120,6 +133,14 @@ namespace NineSolsMemoryPractice
                 return Events.Skip(i + 1).Take((j < 0 ? Events.Count : j) - i - 1).Any(e => e.Contains(s));
             }
             internal int Count(string s) => Events.Count(e => e.Contains(s));
+            /// <summary>The first mode Yi went into ("-> Approach" gives "Approach"), or "".</summary>
+            internal string FirstMode => (Events.FirstOrDefault(e => e.StartsWith("-> ")) ?? "-> ").Substring(3);
+            /// <summary>Both happened, the first one first.</summary>
+            internal bool Before(string first, string then)
+            {
+                int i = Events.FindIndex(e => e.Contains(first)), j = Events.FindIndex(e => e.Contains(then));
+                return i >= 0 && j > i;
+            }
             internal int YiHurt => Count("HURT ");
             /// <summary>
             /// The forced branch was taken, or the prediction found it would be hit and took a safe guard
@@ -362,7 +383,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -416,7 +437,14 @@ namespace NineSolsMemoryPractice
                         boss.hp = MaxHp * c.YiHp;
                         boss.chi = c.YiChi;
                         boss.internalInjury = 0f;
-                        boss.potions = Potions;
+                        boss.potions = c.NoPotion ? 0 : Potions;
+                        boss.healEscapeUsed = false;
+                        boss.healAfterEscape = false;
+                        boss.lastRetreatAt = -99f;
+                        boss.lastPlayerArrowAt = -99f;
+                        boss.blitzReadyAt = 0f;
+                        boss.yiRollReadyAt = 0f;
+                        boss.DropHold("case reset");
                         player.transform.position = home;
                         player.Facing = Facings.Right;
                         boss.transform.position = new Vector3(home.x + c.Gap, boss.groundY, boss.transform.position.z);
@@ -434,25 +462,40 @@ namespace NineSolsMemoryPractice
                         forceBreak = c.Break;
                         testNoPursue = c.NoPursue;
                         forceJades = c.Jades;
+                        testEase = c.Ease;
                         caseEvents = run.Events;
                         // What the player did in the set up is not read as new
                         boss.lastPlayerState = player.CurrentStateType;
                         boss.seen = Read.None;
                         float hp0 = player.health.currentValue, internal0 = player.health.CurrentInternalInjuryValue;
+                        run.YiHp0 = boss.hp;
+                        run.Potions0 = boss.potions;
                         Plugin.Log.LogInfo($"[Case] {id} start: gap {boss.transform.position.x - player.transform.position.x:F0}");
                         standStill = false;
-                        defendOnly = true;
+                        defendOnly = !c.Free;
                         boss.idleFor = 0f;
                         float t0 = Time.time;
                         bool inputDone = false;
+                        bool wasDown = PlayerDown(player);
+
                         IEnumerator input = c.Input != null ? c.Input(boss, player, run) : MoveLater(c.Move, 0.1f + offset);
                         boss.StartCoroutine(Flag(input, () => inputDone = true));
                         while (Current == boss && (Time.time - t0 < c.Watch || !inputDone) && Time.time - t0 < c.Watch + 3f)
                         {
                             run.Stuck |= boss.TalismanOnMe;
-                            run.PlayerHit |= player.health.currentValue < hp0 - 0.5f || player.health.CurrentInternalInjuryValue > internal0 + 0.5f;
+                            bool hit = player.health.currentValue < hp0 - 0.5f || player.health.CurrentInternalInjuryValue > internal0 + 0.5f;
+                            run.PlayerHit |= hit;
+                            // The hit that knocks the player down is not one on the ground
+                            run.HitDown |= hit && wasDown;
+                            wasDown = PlayerDown(player);
+                            hp0 = Mathf.Min(hp0, player.health.currentValue);
+                            internal0 = Mathf.Max(internal0, player.health.CurrentInternalInjuryValue);
+                            run.MinGap = Mathf.Min(run.MinGap, Mathf.Abs(boss.transform.position.x - player.transform.position.x));
+
                             yield return null;
                         }
+                        run.YiHpEnd = boss.hp;
+                        run.PotionsEnd = boss.potions;
                         caseEvents = null;
                         testGuard = null;
                         testPick = null;
@@ -461,6 +504,7 @@ namespace NineSolsMemoryPractice
                         forceBreak = null;
                         testNoPursue = false;
                         forceJades = false;
+                        testEase = false;
                         string why = run.Events.FirstOrDefault(e => e.StartsWith("SETUP")) ?? c.Check(run);
                         string story = string.Join(" | ", run.Events.Take(14));
                         if (why == null)
@@ -486,6 +530,7 @@ namespace NineSolsMemoryPractice
                 forceBreak = null;
                 testNoPursue = false;
                 forceJades = false;
+                testEase = false;
                 defendOnly = false;
                 standStill = false;
                 FakePlayer.Set(B.Foo, false);

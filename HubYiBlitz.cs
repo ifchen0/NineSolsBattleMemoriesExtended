@@ -384,7 +384,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             // Just out of range a walk gets there; a blitz from there would carry past into close range
-            if (BlitzReady && dist >= Mathf.Max(BlitzMin, reach + 40f) && dist <= BlitzMax && YiRandom.Value < 0.55f)
+            if (BlitzReady && dist >= Mathf.Max(BlitzMin, reach + 40f) && dist <= BlitzMax && (testPick == "blitz" || YiRandom.Value < 0.55f))
             {
                 StartBlitz();
                 return true;
@@ -480,7 +480,7 @@ namespace NineSolsMemoryPractice
             }
             float dist = Mathf.Abs(dx);
             // A player keeping away is sniped: the charge held from here
-            if (PlayerKeepsAway && YiRandom.Value < HoldStartRate)
+            if (PlayerKeepsAway && (testPick == "hold" || YiRandom.Value < HoldStartRate))
             {
                 Face(dx);
                 Think($"player keeps away at {dist:F0}: presses attack to hold a charge");

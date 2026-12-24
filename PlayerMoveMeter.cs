@@ -150,6 +150,11 @@ namespace NineSolsMemoryPractice
             yield return M("FooAir", 1.8f).At(0f, Op.Hold, "Jump").At(0.4f, Op.Release, "Jump").At(0.3f, Op.Tap, "Foo");
             yield return M("FooHold", 2.5f).At(0f, Op.Hold, "Foo").At(2.0f, Op.Release, "Foo");
             yield return M("Arrow", 1.8f).At(0f, Op.Tap, "Arrow");
+            yield return M("Heal", 1.6f).At(0f, Op.Tap, "Heal");
+            yield return M("Combo2", 1.4f).At(0f, Op.Tap, "Attack").At(0.3f, Op.Tap, "Attack");
+            // A jump straight up (no jump in read), drifting at the boss after it, the slash on the way
+            yield return M("JumpAirSwing", 1.6f).At(0f, Op.Hold, "Jump").At(0.3f, Op.Hold, "Right").At(0.45f, Op.Tap, "Attack").At(0.5f, Op.Release, "Jump").At(0.9f, Op.Release, "Right");
+            yield return M("WalkLeft", 1.6f).At(0f, Op.Hold, "Left").At(1.5f, Op.Release, "Left");
             // Shots one after another: the homing arrows stay on screen together
             yield return M("ArrowRapid", 2.6f).At(0f, Op.Tap, "Arrow").At(0.4f, Op.Tap, "Arrow").At(0.8f, Op.Tap, "Arrow").At(1.2f, Op.Tap, "Arrow");
             // A roll at the boss cut into the palm at 0.22 s, as fast as the player's rules allow

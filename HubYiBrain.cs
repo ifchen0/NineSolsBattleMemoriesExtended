@@ -301,6 +301,7 @@ namespace NineSolsMemoryPractice
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} noted {r} ({ps}) in {ModeName}");
             }
+            Rec($"read {r}");
             seen = r;
             seenState = ps;
             // A jump in is decided on at its take off, so the jump can be met on its way; a swing at the boss
@@ -717,6 +718,10 @@ namespace NineSolsMemoryPractice
             float r = YiRandom.Value;
             // The palm is never parried, nor are the first two arrows: rolled from, or left to pass
             float rollRate = s == Read.Arrow ? (ArrowParriable ? 0.35f : 0.85f) : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
+            if (testGuard.HasValue)
+            {
+                r = testGuard == Guard.Parry ? rollRate : 0f;
+            }
             acted = true;
             if (r < rollRate)
             {
@@ -823,7 +828,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
-            parryRoll = YiRandom.Value < AccurateRate;
+            parryRoll = testPick == "accurate" || YiRandom.Value < AccurateRate;
         }
 
         /// <summary>Counts a hit taken into the current combo.</summary>
