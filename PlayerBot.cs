@@ -17,6 +17,7 @@ namespace NineSolsMemoryPractice
     ///   to close in, a lot of time in the air with air jumps, air rolls and drifting, swings only up close).
     /// - random: every legal action alike, to find what Yi has no answer for.
     /// - tank: as skilled, with Yi's health kept high (he trades hits on 無懼玉 there).
+    /// - kite: as skilled, keeping away from Yi (the charge and the arrow from range), for the sniping.
     /// Logs "[Bot] act" per action and "[Bot] STUCK" when Yi stays in one mode too long; health is topped up on
     /// both sides so the play goes on (Yi kept at full strength, never killed).
     /// </summary>
@@ -76,7 +77,9 @@ namespace NineSolsMemoryPractice
                     while (Current == boss && Time.time - t0 < seconds)
                     {
                         BotRead(boss, player, st);
-                        string tpl = YiRandom.Value < (style != "random" ? ChainRateSkilled : ChainRateRandom) ? BotChains[YiRandom.Range(0, BotChains.Length)] : null;
+                        var chains = style == "kite" ? KiteChains : BotChains;
+                        float chainRate = style == "kite" ? ChainRateKite : style != "random" ? ChainRateSkilled : ChainRateRandom;
+                        string tpl = YiRandom.Value < chainRate ? chains[YiRandom.Range(0, chains.Length)] : null;
                         // A chain whose first step the rules rule out now (no roll yet, a charge already held) is
                         // not started
                         if (tpl != null && BotAction(boss, player, st, tpl.Split(' ')[0].Split('@')[0]) == null)
@@ -129,7 +132,17 @@ namespace NineSolsMemoryPractice
         }
 
         // Share of the picks that are a whole chain from BotChains instead of one action
-        private const float ChainRateSkilled = 0.35f, ChainRateRandom = 0.2f;
+        private const float ChainRateSkilled = 0.35f, ChainRateRandom = 0.2f, ChainRateKite = 0.2f;
+
+        /// <summary>The kite style's chains: away from Yi, the charge or the arrow from range.</summary>
+        private static readonly string[] KiteChains =
+        {
+            "hold roll- waitfull release",
+            "hold walk-@0.2 waitfull release",
+            "arrow roll-@0.1",
+            "roll- hop-@0.27 roll-@0.05",
+            "hold roll- hop-@0.27 waitfull release",
+        };
 
         /// <summary>
         /// Chains good players use, written out step by step: each step is an action (as in BotAction) and the
@@ -423,6 +436,15 @@ namespace NineSolsMemoryPractice
                 float reach = 180f;
                 Add("release", st.Full && st.Dist < reach ? 6f : st.Full ? 0.3f : 0.1f, () => BotRelease(t));
             }
+            if (style == "kite")
+            {
+                // Keeps away: away from Yi when close, the charge and the arrow from range
+                for (int i = 0; i < opts.Count; i++)
+                {
+                    var o = opts[i];
+                    opts[i] = (o.name, o.w * KiteWeight(o.name, st), o.run);
+                }
+            }
             float total = opts.Sum(o => o.w);
             float r = YiRandom.Value * total;
             foreach (var o in opts)
@@ -435,6 +457,33 @@ namespace NineSolsMemoryPractice
             }
             var last = opts[opts.Count - 1];
             return (last.name, last.run());
+        }
+
+        private static float KiteWeight(string name, BotState st)
+        {
+            if (st.Dist < 170f)
+            {
+                if (name.EndsWith("-"))
+                {
+                    return 4f;
+                }
+                if (name.EndsWith("+"))
+                {
+                    return 0.3f;
+                }
+                return name == "swing" || name == "palm" ? 0.5f : 1f;
+            }
+            switch (name)
+            {
+                case "hold":
+                case "wait":
+                    return 2f;
+                case "release":
+                    return st.Dist < 190f ? 2f : 0.5f;
+                case "arrow":
+                    return 4f;
+            }
+            return name.EndsWith("+") && st.Dist < 260f ? 0.3f : 1f;
         }
 
         private static IEnumerator BotWalk(int dir, float seconds)

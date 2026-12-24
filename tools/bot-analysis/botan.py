@@ -101,6 +101,11 @@ for label, pat in [('charge waits', r'think: charge waits: (the \w+ hits first|t
                    ('parry keeping', r'think: parry the (\w+) keeping the charge'),
                    ('tank palm', r'palm through the (\w+) on 無懼玉'),
                    ('trade palm (fallback)', r'-> Palm \(trade'),
+                   ('hold start (keeps away)', r'player keeps away at'),
+                   ('close: drops the charge', r'charge dropped \((close[^)]*|punish the \w+ up close)'),
+                   ('rolls back out to range', r'rolls back out to range'),
+                   ('close blitz', r'close blitz starts'),
+                   ('blitz finisher', r'blitz finisher (palm, then the charged attack|charged attack|palm|swings)'),
                    ('chain ends', r'chain ends at (\w+[+-]?)'),
                    ('chains run', r'\[Bot\] [\d.]+ chain (.+)')]:
     c = collections.Counter(re.findall(pat, txt))

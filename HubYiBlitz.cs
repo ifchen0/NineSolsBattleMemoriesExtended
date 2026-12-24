@@ -86,6 +86,26 @@ namespace NineSolsMemoryPractice
 
         private bool BlitzReady => Ease <= 0f && !blitzOn && Time.time >= blitzReadyAt && RollCooled;
 
+        // ---- spacing: the charged slash is the long range tool ----
+
+        // The charged slash has its delay and its gap, so it must be timed and placed exactly (Yi's own small
+        // hit box makes that harder still): players let it go from range, to snipe a player keeping away or
+        // to hold the gap, and fight up close with the swings. Under this the held charge is not let go: the
+        // swings (or the palm) go instead, or Yi rolls back out to range
+        private const float SnipeMin = 100f;
+
+        // The player keeps away: at this distance or more for this long (out again under KeepAwayDist - 30)
+        private const float KeepAwayDist = 130f, KeepAwayTime = 0.8f;
+        private float farFrom = -1f;
+
+        private bool PlayerKeepsAway => farFrom >= 0f && Time.time - farFrom >= KeepAwayTime;
+
+        // The close blitz: roll, hop, roll and the palm, each step turned at the player (a roll through it turns
+        // the next one back), from this close; it finishes after at least blitzMinMoves steps
+        private const float CloseBlitzMax = 150f, CloseBlitzMin = 40f;
+        private bool blitzClose;
+        private int blitzMinMoves;
+
         internal string BlitzState => blitzOn ? $"blitz {blitzMoves}{blitzLast}" : Holding ? $"hold {holdT:F2}" : "";
 
         /// <summary>Every frame: the held charge grows (twice in a roll), its glow follows; the roll cooldown starts at each roll.</summary>
@@ -97,6 +117,22 @@ namespace NineSolsMemoryPractice
                 yiRollReadyAt = Time.time + RollCooldown;
             }
             wasInRoll = inRoll;
+            var pl = Player.i;
+            if (pl != null)
+            {
+                float d = Mathf.Abs(pl.transform.position.x - transform.position.x);
+                if (d >= KeepAwayDist)
+                {
+                    if (farFrom < 0f)
+                    {
+                        farFrom = Time.time;
+                    }
+                }
+                else if (d < KeepAwayDist - 30f)
+                {
+                    farFrom = -1f;
+                }
+            }
             if (!Holding)
             {
                 return;
@@ -238,13 +274,14 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            if (HoldFull)
+            var pp = Player.i;
+            if (HoldFull && pp != null && Mathf.Abs(pp.transform.position.x - transform.position.x) >= SnipeMin)
             {
                 queue.Clear();
                 ReleaseHold("instead of a swing");
                 return true;
             }
-            DropHold("for a swing");
+            DropHold(HoldFull ? "close: the swings instead" : "for a swing");
             return false;
         }
 
@@ -263,6 +300,12 @@ namespace NineSolsMemoryPractice
         private bool MayTakeHold()
         {
             if (Ease > 0f || chargeAir || chargeFromHold || standStill || Held || delayFollow)
+            {
+                return false;
+            }
+            // Up close a charge is let go as the pattern means it, not held (the held one is the long range tool)
+            var p = Player.i;
+            if (p != null && Mathf.Abs(p.transform.position.x - transform.position.x) < SnipeMin)
             {
                 return false;
             }
@@ -323,12 +366,25 @@ namespace NineSolsMemoryPractice
                     return true;
                 }
             }
+            if (dist < SnipeMin)
+            {
+                // Up close the charge is no use: rolled back out to range to keep it, or let go for the swings
+                if (RollCooled && YiRandom.Value < 0.4f && !WallWithin(dx > 0f ? -1 : 1, 120f))
+                {
+                    Think($"player close at {dist:F0} with the charge held: rolls back out to range");
+                    BackOff(dx, "the close range", false);
+                    return true;
+                }
+                DropHold($"close at {dist:F0}: the swings instead");
+                return false;
+            }
             if (HoldFull && dist <= reach && p != null && p.CurrentStateType != PlayerStateType.Parry)
             {
                 ReleaseHold("in reach");
                 return true;
             }
-            if (BlitzReady && dist >= BlitzMin && dist <= BlitzMax && YiRandom.Value < 0.55f)
+            // Just out of range a walk gets there; a blitz from there would carry past into close range
+            if (BlitzReady && dist >= Mathf.Max(BlitzMin, reach + 40f) && dist <= BlitzMax && YiRandom.Value < 0.55f)
             {
                 StartBlitz();
                 return true;
@@ -369,6 +425,12 @@ namespace NineSolsMemoryPractice
             }
             float dist = Mathf.Abs(dx);
             float reach = chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
+            if (dist < SnipeMin)
+            {
+                // Up close the opening is taken with the swings
+                DropHold($"punish the {why} up close with the swings");
+                return false;
+            }
             if (HoldFull && dist <= reach)
             {
                 ReleaseHold($"punish the {why}");
@@ -399,22 +461,30 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             float dist = Mathf.Abs(dx);
-            if (dist > ComboRange + 25f && YiRandom.Value < HoldStartRate)
+            // A player keeping away is sniped: the charge held from here
+            if (PlayerKeepsAway && YiRandom.Value < HoldStartRate)
             {
                 Face(dx);
-                Think($"presses attack to hold a charge from {dist:F0}");
+                Think($"player keeps away at {dist:F0}: presses attack to hold a charge");
                 StartCharge(false);
                 return true;
             }
+            // The fast moves chase from far
             if (BlitzReady && dist >= BlitzMin && dist <= BlitzMax && YiRandom.Value < 0.35f)
             {
                 StartBlitz();
                 return true;
             }
+            // Up close: roll, hop, roll and the palm, turned at each step
+            if (BlitzReady && CanFoo && dist >= CloseBlitzMin && dist <= CloseBlitzMax && YiRandom.Value < 0.3f)
+            {
+                StartBlitz(close: true);
+                return true;
+            }
             return false;
         }
 
-        private void StartBlitz(char jump = '\0', int away = -1, bool jumpFirst = false)
+        private void StartBlitz(char jump = '\0', int away = -1, bool jumpFirst = false, bool close = false)
         {
             var p = Player.i;
             if (p == null)
@@ -426,10 +496,17 @@ namespace NineSolsMemoryPractice
             blitzJump = jump;
             int back = dx > 0f ? -1 : 1;
             blitzAway = away >= 0 ? away == 1 : Mathf.Abs(dx) < 260f && YiRandom.Value < 0.2f && !WallWithin(back, 120f);
+            blitzClose = close;
+            // The close chain: roll and palm, or roll, hop, roll and palm
+            blitzMinMoves = close ? (YiRandom.Value < 0.5f ? 1 : 3) : 0;
+            if (close)
+            {
+                blitzAway = false;
+            }
             blitzOn = true;
             blitzMoves = 0;
             blitzLast = '\0';
-            Think($"blitz starts from {Mathf.Abs(dx):F0}{(jump != '\0' ? $": jump {jump}" : "")}{(jumpFirst ? ", jump first (player in the air)" : blitzAway ? ", first roll away" : "")}{(Holding ? $", charge held {holdT:F2}s" : "")}, chi {chi:F0}");
+            Think($"{(close ? "close " : "")}blitz starts from {Mathf.Abs(dx):F0}{(jump != '\0' ? $": jump {jump}" : "")}{(jumpFirst ? ", jump first (player in the air)" : blitzAway ? ", first roll away" : "")}{(Holding ? $", charge held {holdT:F2}s" : "")}, chi {chi:F0}");
             if (jumpFirst)
             {
                 blitzLaunching = true;
@@ -517,6 +594,19 @@ namespace NineSolsMemoryPractice
             blitzLaunching = true;
             try
             {
+                // Chasing with the charge held: stopped once in its range, not carried past into close range
+                // (bot test against a player keeping away: the chains ended 26-50 from it and the charge was
+                // dropped for swings); let go there when full, else it fills where Yi stands (HoldDecide)
+                if (Holding && !blitzClose && blitzLast != '\0' && dist >= SnipeMin && dist <= HeldChargeReach)
+                {
+                    if (HoldFull && BlitzFinish(blitzLast == 'J'))
+                    {
+                        return;
+                    }
+                    EndBlitz($"in range at {dist:F0} with the charge held");
+                    ToIdle(0.05f);
+                    return;
+                }
                 if (blitzLast == '\0')
                 {
                     BlitzRoll(blitzAway ? -toward : toward);
@@ -715,8 +805,14 @@ namespace NineSolsMemoryPractice
             float dx = p.transform.position.x - transform.position.x;
             float dist = Mathf.Abs(dx);
             float reach = chi >= BigSwordChi ? BigChargeReach : PlainChargeReach;
+            // The close chain goes on to its steps before it finishes
+            if (blitzClose && blitzMoves < blitzMinMoves)
+            {
+                return false;
+            }
             bool palmFits = CanFoo && dist <= PalmFrom;
-            bool chargeFits = HoldFull && dist <= reach + (last ? BlitzLungeExtra : 0f);
+            // The charged slash only from range; up close the palm or the swings
+            bool chargeFits = !blitzClose && HoldFull && dist >= SnipeMin && dist <= reach + (last ? BlitzLungeExtra : 0f);
             string what = null;
             if (chargeFits && palmFits && chi >= BigSwordChi + 1f && YiRandom.Value < 0.4f)
             {
@@ -726,11 +822,11 @@ namespace NineSolsMemoryPractice
             {
                 what = "charged attack";
             }
-            else if (palmFits && YiRandom.Value < (Holding ? 0.5f : 0.7f))
+            else if (palmFits && (blitzClose || YiRandom.Value < (Holding ? 0.5f : 0.7f)))
             {
                 what = "palm";
             }
-            else if (!Holding && dist <= ComboRange + 25f)
+            else if (dist <= ComboRange + 25f)
             {
                 what = "swings";
             }
@@ -749,6 +845,7 @@ namespace NineSolsMemoryPractice
                 }
                 else if (what == "swings")
                 {
+                    DropHold("close: the swings");
                     Combo(YiRandom.Value);
                 }
                 else
