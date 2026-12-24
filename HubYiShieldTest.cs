@@ -65,6 +65,11 @@ namespace NineSolsMemoryPractice
                     yield return new WaitForSeconds(up + at - Time.time);
                     AttackAnalyzer.Shot($"yishield_{(holo ? "holo" : "plain")}_{at:F1}");
                 }
+                if (!holo)
+                {
+                    bool seen = ShieldSeen(boss, out string why);
+                    results.Add($"seen fresh: {(seen ? "PASS" : "FAIL")} {why}");
+                }
                 boss.DropShield(false);
             }
             ShieldHolo = false;
@@ -146,6 +151,18 @@ namespace NineSolsMemoryPractice
                 boss.StopCoroutine(watch);
                 bool ok = !boss.shieldUp && boss.hp < hp0;
                 results.Add($"break {name}: {(ok ? "PASS" : "FAIL")} hp {hp0:F0}->{boss.hp:F0} up={boss.shieldUp}");
+            }
+
+            // 6. Raised again after the breaks, it still shows
+            if (Current == boss)
+            {
+                yield return ShieldReset(boss, player, 220f);
+                boss.DropShield(false);
+                boss.RaiseShield();
+                yield return new WaitForSeconds(1f);
+                bool seen = ShieldSeen(boss, out string why);
+                AttackAnalyzer.Shot("yishield_after_break");
+                results.Add($"seen after breaks: {(seen ? "PASS" : "FAIL")} {why}");
             }
 
             if (savedWeapon != null)
@@ -296,6 +313,25 @@ namespace NineSolsMemoryPractice
                 boss.puppet.Animator.enabled = true;
                 boss.ToIdle(999f);
             }
+        }
+
+        /// <summary>The sphere draws: every node above it on, its renderer on, not faded out; why not, node by node.</summary>
+        private static bool ShieldSeen(HubYi boss, out string why)
+        {
+            var sph = boss.shieldSphere;
+            if (sph == null)
+            {
+                why = "no sphere";
+                return false;
+            }
+            var chain = new System.Collections.Generic.List<string>();
+            for (var t = sph.transform; t != null && t != boss.shieldRoot.transform.parent; t = t.parent)
+            {
+                chain.Add($"{t.name}={(t.gameObject.activeSelf ? "on" : "OFF")}");
+            }
+            chain.Reverse();
+            why = $"[{string.Join(" / ", chain)}] renderer={sph.enabled} a={sph.color.a:F2} scale={boss.shieldRoot.transform.localScale.x:F2}";
+            return sph.gameObject.activeInHierarchy && sph.enabled && sph.color.a >= 0.5f && sph.sprite != null;
         }
 
         private static IEnumerator ShieldRaiseNow(HubYi boss)

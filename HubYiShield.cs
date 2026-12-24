@@ -56,6 +56,9 @@ namespace NineSolsMemoryPractice
         /// <summary>Its bank, not loaded in the hub.</summary>
         private const string ShieldBank = "Other_Totem";
 
+        /// <summary>The small sphere's node, which the game's clips switch off (a break leaves it off).</summary>
+        private Transform shieldSmall;
+
         /// <summary>Not in the answer table's cases, which test other answers.</summary>
         private bool ShieldAllowed => shieldRoot != null && !NoShield && caseEvents == null;
 
@@ -86,13 +89,10 @@ namespace NineSolsMemoryPractice
             {
                 SetActive(view.Find("_ForceShield"), false);
                 var small = view.Find("ForceShield");
-                SetActive(small, true);
+                shieldSmall = small;
+                ShowSmall();
                 if (small != null)
                 {
-                    foreach (Transform c in small)
-                    {
-                        c.gameObject.SetActive(c.name != "Shield Fx");
-                    }
                     shieldHolo = small.Find("Shield Fx");
                     shieldSphere = small.Find("Shield")?.GetComponent<SpriteRenderer>();
                     shieldGlow = small.Find("Glow")?.GetComponent<SpriteRenderer>();
@@ -137,6 +137,20 @@ namespace NineSolsMemoryPractice
             shieldRoot = go;
             parts.Add(go);
             Plugin.Log.LogInfo($"[HubYi] shield built: receivers={shieldReceivers.Count} col={(shieldCol != null ? shieldCol.GetType().Name + " layer " + LayerMask.LayerToName(shieldCol.gameObject.layer) : "none")} breakFx={shieldBreakFx != null} flasher={shieldFlasher != null} holo={shieldHolo != null}");
+        }
+
+        /// <summary>The small sphere and its parts on, the hologram rings off (RaiseShield sets those).</summary>
+        private void ShowSmall()
+        {
+            if (shieldSmall == null)
+            {
+                return;
+            }
+            shieldSmall.gameObject.SetActive(true);
+            foreach (Transform c in shieldSmall)
+            {
+                c.gameObject.SetActive(c.name != "Shield Fx");
+            }
         }
 
         private static void SetActive(Transform t, bool on)
@@ -197,6 +211,8 @@ namespace NineSolsMemoryPractice
             PlaySfx(ShieldUpSound);
             shieldUp = true;
             shieldUpAt = Time.time;
+            // Switched on again each time: a break's clip leaves the sphere's node off
+            ShowSmall();
             SetActive(shieldHolo, ShieldHolo);
             shieldRoot.transform.localScale = Vector3.zero;
             shieldRoot.SetActive(true);
