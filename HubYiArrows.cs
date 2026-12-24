@@ -215,6 +215,10 @@ namespace NineSolsMemoryPractice
                 if (d.sqrMagnitude <= ArrowSenseRadius * ArrowSenseRadius)
                 {
                     __instance.FollowTarget = target;
+                    if (!chasingArrows.Contains(__instance))
+                    {
+                        chasingArrows.Add(__instance);
+                    }
                     Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing arrow {__instance.name} chases Yi from {d.magnitude:F0}");
                 }
             }

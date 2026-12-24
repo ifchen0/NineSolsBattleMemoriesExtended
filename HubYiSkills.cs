@@ -106,7 +106,8 @@ namespace NineSolsMemoryPractice
         {
             if (counterPhase == CounterPhase.Prepare && counterReleaseAt < 0f)
             {
-                counterReleaseAt = PhaseTime + YiRandom.Range(0.02f, 0.1f);
+                // A swing from close hits 0.10 s after it starts: let go before (test I-09: 0.02-0.1 s was hit half the time)
+                counterReleaseAt = PhaseTime + YiRandom.Range(0f, 0.04f);
             }
         }
 
@@ -284,6 +285,8 @@ namespace NineSolsMemoryPractice
                 player.health.ReceiveRecoverableDamage(injury);
             }
             Rec(afar ? "COUNTER afar" : "COUNTER");
+            counteredAt = Time.time;
+            counteredAnim = player != null ? player.animator.GetCurrentAnimatorStateInfo(0).shortNameHash : 0;
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} COUNTER injury={injury:F1} (奉還玉 moved {moved:F0}, Yi hp={hp:F0} internal={internalInjury:F0}) player hp={player?.health.CurrentHealthValue:F0} chi={chi}");
             KnockBack(CounterKnock, 0f, "ParryCounterDeflectAttack");
             multiCounter = true;

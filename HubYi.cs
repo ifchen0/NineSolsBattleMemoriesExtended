@@ -507,12 +507,22 @@ namespace NineSolsMemoryPractice
             // The counter takes every direct attack but the talisman: 穿雲箭 too, which a parry does not stop
             bool counterable = !unblockable && (!arrow || ArrowParriable || IsPiercingArrow(data.dealer));
             unblockable |= arrow && !ArrowParriable;
-            if (counterable && InCounterWindow)
+            if (counterable && InCounterWindow && !GuardsFrom(data.dealer))
+            {
+                Rec("BEHIND counter");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {data.dealer.name} from behind: past the counter");
+            }
+            else if (counterable && InCounterWindow)
             {
                 Countered(data);
                 return;
             }
-            if (!unblockable && IsBlocking)
+            if (!unblockable && IsBlocking && !GuardsFrom(data.dealer))
+            {
+                Rec("BEHIND parry");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} {data.dealer.name} from behind: past the parry");
+            }
+            else if (!unblockable && IsBlocking)
             {
                 Deflect(dmg, data);
                 return;
@@ -747,6 +757,26 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Within a parry's blocking time, on the ground or in the air.</summary>
+        /// <summary>Within this of Yi's middle a hit counts as from the front (the two bodies overlap).</summary>
+        private const float FrontSlack = 8f;
+
+        /// <summary>
+        /// Whether Yi's guard covers the side a hit comes from: the ground parry and the counter stance face one
+        /// way (a hit from behind lands), the air parry takes every side. The side of a melee hit is the
+        /// player's; of a projectile, its own.
+        /// </summary>
+        private bool GuardsFrom(EffectDealer d)
+        {
+            if ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash)
+            {
+                return true;
+            }
+            var player = Player.i;
+            float from = player != null && d.GetComponentInParent<Player>() != null ? player.transform.position.x : d.transform.position.x;
+            float side = from - transform.position.x;
+            return Mathf.Abs(side) < FrontSlack || Mathf.Sign(side) == puppet.Facing;
+        }
+
         private bool IsBlocking => Time.time - parryStart <= ParryBlockTime && (mode == Mode.Parry || (mode == Mode.Counter && counterPhase == CounterPhase.Parry) || ((mode == Mode.Move || mode == Mode.Air) && moveHash == ParryAirHash));
 
         /// <summary>
@@ -779,7 +809,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            PlanCounter(accurate);
+            // An arrow parried from afar: the shooter is out of the counter's reach
+            if (!FromAfar(data.dealer))
+            {
+                PlanCounter(accurate);
+            }
             KnockBack(120f, 0f, "ParryDeflect_" + YiRandom.Range(0, 3));
             // PlayerParryState plays the slide back sound when the parry pushes the player along the ground
             if (!Airborne)
@@ -1679,6 +1713,7 @@ namespace NineSolsMemoryPractice
             if (!standStill && !Held)
             {
                 Sense(player, dx);
+                ParryHomingArrows();
             }
             if (mode == Mode.Dead)
             {

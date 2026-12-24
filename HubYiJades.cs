@@ -41,6 +41,10 @@ namespace NineSolsMemoryPractice
         // 神手玉: how often the boss counters again while the player keeps attacking, and from when in the deflect
         private const float MultiCounterRate = 0.7f;
         private const float MultiCounterFrom = 0.1f;
+
+        // The counter just made: when, and the player's clip then (a combo's next swing is a new clip)
+        private float counteredAt = -99f;
+        private int counteredAnim;
         // 替死玉: the health it comes back to, the invincibility (Player.DeadCheck) and the health orbs
         private const float ReviveTo = 0.25f;
         private const float ReviveInvincible = 0.5f;
@@ -795,6 +799,12 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             if (!IsThreat(player.CurrentStateType) || Mathf.Abs(dx) > 130f)
+            {
+                return false;
+            }
+            // Only a new attack: the swing just countered goes on a moment (play: countered again 0.1 s in, the
+            // counter's own attack cut short and the stance held in its place, which looked frozen)
+            if (playerAttackFrom <= counteredAt && player.animator.GetCurrentAnimatorStateInfo(0).shortNameHash == counteredAnim)
             {
                 return false;
             }

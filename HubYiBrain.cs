@@ -182,8 +182,9 @@ namespace NineSolsMemoryPractice
                     if (!PiercingInHand || !CounterSeesArrow(dist))
                     {
                         CounterRollsFromArrow(dx, PiercingInHand ? $"穿雲箭 out of the window at {dist:F0}" : $"the exploding arrow at {dist:F0}");
-                        r = Read.None;
                     }
+                    // Answered here: not again once seen
+                    r = Read.None;
                 }
                 else if (r == Read.Arrow && mode == Mode.Counter && dist >= 110f)
                 {
@@ -193,6 +194,9 @@ namespace NineSolsMemoryPractice
                 else if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < 110f)
                 {
                     CounterSeesAttack();
+                    // The counter answers it: not answered again once seen (test I-10: the swing just countered
+                    // came back as a parry out of the counter's deflect, ahead of 神手玉's second counter)
+                    r = Read.None;
                 }
                 else if (r == Read.Swing && free && dist < GuessParryRange && Reaches(dx) && (testGuess != 0 ? testGuess > 0 : YiRandom.Value < GuessParryRate))
                 {
@@ -218,7 +222,8 @@ namespace NineSolsMemoryPractice
                     r = Read.Detonate;
                 }
                 // An attack that ended without touching the boss leaves the player in its recovery
-                if (r == Read.None && IsThreat(was) && playerAttackFrom >= 0f && lastHurtAt < playerAttackFrom)
+                // A shot is no whiff: its arrows are still on the way (the homing ones come one after another)
+                if (r == Read.None && IsThreat(was) && was != PlayerStateType.ShootArrow && playerAttackFrom >= 0f && lastHurtAt < playerAttackFrom)
                 {
                     r = Read.Whiff;
                 }
@@ -737,6 +742,11 @@ namespace NineSolsMemoryPractice
             float dist = Mathf.Abs(dx);
             // Knocked down: waited for (Decide), not chased
             if (PlayerDown(Player.i))
+            {
+                return false;
+            }
+            // Homing arrows on their way to him: parried as they come, not run into
+            if (ArrowsChasing)
             {
                 return false;
             }

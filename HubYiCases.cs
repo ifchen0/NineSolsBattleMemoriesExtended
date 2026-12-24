@@ -84,6 +84,8 @@ namespace NineSolsMemoryPractice
             internal bool Meet;
             internal bool AutoParry;
             internal bool NoPursue;
+            /// <summary>The jades' chances taken as sure (神手玉's second counter among them).</summary>
+            internal bool Jades;
             internal bool Endure;
             /// <summary>The player's move (PlayerMoveMeter), pressed 0.1 s after the case starts.</summary>
             internal string Move;
@@ -152,7 +154,7 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-19", Gap = 200f, Move = "FwdJumpAttack", Force = Guard.Parry, Check = r => Need((r.Has("think: parry the jump in"), "no parry"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-20", Gap = 200f, Move = "FwdJumpAttack", Force = Guard.RollThrough, Check = r => Need((r.Has("think: roll under the jump in"), "no roll under"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-25", Gap = 125f, PlayerChi = true, Move = "FooTap", Force = Guard.RollThrough, Check = r => Need((r.Has("think: roll through the"), "no roll through"), (!r.Stuck, "talisman stuck")) };
-            yield return new Case { Id = "A-26", Gap = 125f, PlayerChi = true, Move = "FooTap", Force = Guard.RollBack, Check = r => Need((r.Has("back from"), "no roll or jump back"), (!r.Stuck, "talisman stuck")) };
+            yield return new Case { Id = "A-26", Gap = 125f, PlayerChi = true, Move = "FooTap", Force = Guard.RollBack, Check = r => Need((r.Has("back from") || r.Has("(not RollBack)"), "no roll or jump back"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "A-27", Gap = 100f, PlayerChi = true, Move = "FooTap", Guess = 1, Check = r => Need((r.Has("think: read the palm"), "no guess"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "A-28", Gap = 120f, Weapon = Bow.Homing, Move = "Arrow", Force = Guard.Parry, Watch = 2.5f, Check = r => Need((r.Has("PARRY"), "arrow not parried"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-29", Gap = 120f, Weapon = Bow.Piercing, Move = "Arrow", Force = Guard.RollThrough, Check = r => Need((r.Has("think: roll through"), "no roll through"), (r.YiClean, "Yi hurt")) };
@@ -181,8 +183,32 @@ namespace NineSolsMemoryPractice
                 yield return new Case { Id = $"I-04@{gap:F0}", Gap = gap, Weapon = Bow.Exploding, Setup = Stance(0.6f), Move = "Arrow", Watch = 2.5f, Check = r => Need((r.Has("drop the counter stance and roll"), "stance not dropped for a roll"), (r.YiClean, "Yi hurt")) };
             }
             yield return new Case { Id = "I-05", Gap = 150f, Weapon = Bow.Homing, Setup = Stance(0.6f), Move = "Arrow", Watch = 3f, Check = r => Need((r.Has("drop the counter stance for the homing arrow"), "stance kept"), (r.YiClean, "Yi hurt")) };
-            yield return new Case { Id = "I-09-swing", Gap = 60f, Setup = Stance(0.6f), Move = "Attack1", Check = r => Need((r.Has("COUNTER"), "not countered"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "I-09-swing", Gap = 60f, Setup = Stance(0.6f), Move = "Attack1", Jades = true, Check = r => Need((r.Has("COUNTER"), "not countered"), (r.YiClean, "Yi hurt"), (!r.Has("counter again"), "countered again on the same swing")) };
+            // 神手玉: the combo's next swing is a new attack, countered again
+            yield return new Case { Id = "I-10", Gap = 60f, Setup = Stance(0.6f), Move = "Combo3", Jades = true, Watch = 2.5f, Check = r => Need((r.Has("COUNTER"), "not countered"), (r.Has("counter again"), "no second counter for the next swing"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "I-09-charge", NoPursue = true, Gap = 60f, Setup = ChargeIntoStance, Watch = 1.5f, Check = r => Need((r.Has("COUNTER"), "not countered"), (r.YiClean, "Yi hurt")) };
+        }
+
+        // ---- P. The ground parry faces one way ----
+
+        private static IEnumerable<Case> ParryCases()
+        {
+            yield return new Case { Id = "P-01", Gap = 50f, Input = SwingAtParry(false), Check = r => Need((r.Has("PARRY"), "not parried from the front"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "P-02", Gap = 50f, Input = SwingAtParry(true), Check = r => Need((r.Has("BEHIND parry"), "parried from behind"), (r.YiHurt > 0, "not hit from behind")) };
+        }
+
+        /// <summary>The player's swing, and Yi parrying facing the player or away from him.</summary>
+        private static System.Func<HubYi, Player, CaseRun, IEnumerator> SwingAtParry(bool away)
+        {
+            return (boss, player, run) => SwingAtParryRun(boss, away);
+        }
+
+        private static IEnumerator SwingAtParryRun(HubYi boss, bool away)
+        {
+            boss.StartCoroutine(PlayerMoveMeter.Perform("Attack1"));
+            yield return null;
+            boss.StartParry(away ? 50f : -50f);
+            yield return new WaitForSeconds(1f);
         }
 
         // ---- Set ups and inputs ----
@@ -328,7 +354,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
+                foreach (var c in Cases().Concat(ParryCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -399,6 +425,7 @@ namespace NineSolsMemoryPractice
                         forceMeet = c.Meet;
                         forceBreak = c.Break;
                         testNoPursue = c.NoPursue;
+                        forceJades = c.Jades;
                         caseEvents = run.Events;
                         // What the player did in the set up is not read as new
                         boss.lastPlayerState = player.CurrentStateType;
@@ -425,6 +452,7 @@ namespace NineSolsMemoryPractice
                         forceMeet = false;
                         forceBreak = null;
                         testNoPursue = false;
+                        forceJades = false;
                         string why = run.Events.FirstOrDefault(e => e.StartsWith("SETUP")) ?? c.Check(run);
                         string story = string.Join(" | ", run.Events.Take(14));
                         if (why == null)
@@ -449,6 +477,7 @@ namespace NineSolsMemoryPractice
                 forceMeet = false;
                 forceBreak = null;
                 testNoPursue = false;
+                forceJades = false;
                 defendOnly = false;
                 standStill = false;
                 FakePlayer.Set(B.Foo, false);
