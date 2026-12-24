@@ -30,6 +30,10 @@ namespace NineSolsMemoryPractice
         private Transform shieldBreakAttack;
         private float shieldBreakUntil = -1f;
 
+        /// <summary>An attack Yi's own parry or counter took, and until when its other hit boxes are its.</summary>
+        private Transform guardedAttack;
+        private float guardedUntil = -1f;
+
         /// <summary>The hologram rings Jiequan's shield shows (Shield Fx); off by default, the plainer sphere.</summary>
         internal static bool ShieldHolo;
 
@@ -139,6 +143,25 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[HubYi] shield built: receivers={shieldReceivers.Count} col={(shieldCol != null ? shieldCol.GetType().Name + " layer " + LayerMask.LayerToName(shieldCol.gameObject.layer) : "none")} breakFx={shieldBreakFx != null} flasher={shieldFlasher != null} holo={shieldHolo != null}");
         }
 
+        private int shieldReshown;
+
+        private string ShieldStateName()
+        {
+            if (shieldAnim == null || !shieldAnim.isActiveAndEnabled)
+            {
+                return "-";
+            }
+            var st = shieldAnim.GetCurrentAnimatorStateInfo(0);
+            foreach (var n in new[] { "ShieldStart", "ShieldLoop", "ShieldHitted", "ShieldDestroy" })
+            {
+                if (st.IsName(n))
+                {
+                    return $"{n}@{st.normalizedTime:F2}";
+                }
+            }
+            return st.shortNameHash.ToString();
+        }
+
         /// <summary>The small sphere and its parts on, the hologram rings off (RaiseShield sets those).</summary>
         private void ShowSmall()
         {
@@ -149,7 +172,7 @@ namespace NineSolsMemoryPractice
             shieldSmall.gameObject.SetActive(true);
             foreach (Transform c in shieldSmall)
             {
-                c.gameObject.SetActive(c.name != "Shield Fx");
+                c.gameObject.SetActive(c.name != "Shield Fx" || ShieldHolo);
             }
         }
 
@@ -163,11 +186,13 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// Raises the shield when there is room to drink but no need to (the drink comes first when it is needed).
-        /// Full strength only (half health and under, or revived), so the early fight stays fair.
+        /// Full strength only (half health and under, or revived), so the early fight stays fair. Not against a
+        /// charge the player holds (answered as before: the charged attack would break it as it rose), nor
+        /// while Yi holds his own (raising it would drop the charge).
         /// </summary>
         private bool RaisesShield(float dist, PlayerStateType ps)
         {
-            if (shieldUp || !ShieldAllowed || Ease > 0f || IsThreat(ps) || dist < HealFar)
+            if (shieldUp || !ShieldAllowed || Ease > 0f || IsThreat(ps) || dist < HealFar || ChargeShows(Player.i) || Player.i.IsCharging || Holding)
             {
                 return false;
             }
@@ -234,9 +259,12 @@ namespace NineSolsMemoryPractice
             float t = (Time.time - shieldUpAt) / ShieldGrow;
             float s = t >= 1f ? 1f : t < 0.6f ? Mathf.Lerp(0f, 1.12f, t / 0.6f) : Mathf.Lerp(1.12f, 1f, (t - 0.6f) / 0.4f);
             shieldRoot.transform.localScale = new Vector3(s, s, 1f);
-            if (shieldCol != null && shieldCol.enabled != open)
+            // Yi's own parry and counter come first: while he guards, hits go past the shield to the body, where
+            // TakeHit tries the guard before the shield
+            bool on = open && !IsBlocking && !InCounterWindow;
+            if (shieldCol != null && shieldCol.enabled != on)
             {
-                shieldCol.enabled = open;
+                shieldCol.enabled = on;
             }
         }
 
@@ -251,6 +279,22 @@ namespace NineSolsMemoryPractice
             if (!shieldUp)
             {
                 return;
+            }
+            // Never left in the destroy state while up (it holds the sphere off): back to the loop
+            if (shieldAnim != null && shieldAnim.isActiveAndEnabled && shieldAnim.GetCurrentAnimatorStateInfo(0).IsName("ShieldDestroy"))
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield animator in ShieldDestroy while up: back to the loop");
+                shieldAnim.Play("ShieldLoop", 0, 0f);
+            }
+            // Any clip that still switches the sphere's node off: on again while the shield is up
+            if (shieldSmall != null && !shieldSmall.gameObject.activeSelf)
+            {
+                shieldReshown++;
+                if (shieldReshown <= 3 || shieldReshown % 60 == 0)
+                {
+                    Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield sphere switched off in {ShieldStateName()}: on again ({shieldReshown})");
+                }
+                ShowSmall();
             }
             Floor(shieldSphere, ShieldSphereMinAlpha);
             Floor(shieldGlow, ShieldGlowMinAlpha);
@@ -277,6 +321,11 @@ namespace NineSolsMemoryPractice
                 return;
             }
             var dealer = data.dealer;
+            if (GuardedSibling(dealer))
+            {
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} shield ignores {dealer.name}: its attack was guarded");
+                return;
+            }
             if (breakerReceiver || IsShieldBreaker(dealer))
             {
                 BreakShield(data);
@@ -290,9 +339,11 @@ namespace NineSolsMemoryPractice
                     router.ReceivingEffect(data);
                 }
             }
+            // The hit pulse played as a state: the node's Hit trigger leads to ShieldDestroy (the player's copy
+            // breaks at one hit), which switches the sphere off and holds there
             if (shieldAnim != null && shieldAnim.isActiveAndEnabled)
             {
-                shieldAnim.SetTrigger("Hit");
+                shieldAnim.Play("ShieldHitted", 0, 0f);
             }
             shieldFlasher?.BlinkHitColor();
             Rec("SHIELD BLOCK " + dealer.name);
@@ -364,6 +415,21 @@ namespace NineSolsMemoryPractice
             DropShield(true);
             Rec("SHIELD BREAK counter");
             Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD BREAK by the player's counter in {ModeName}");
+        }
+
+        /// <summary>
+        /// Yi's parry or counter took this attack: its other hit boxes (the charged attack's shield breaking
+        /// box comes a frame after the sword) must not reach the shield as he comes out of the guard.
+        /// </summary>
+        private void NoteGuarded(EffectDealer d)
+        {
+            guardedAttack = AttackRoot(d);
+            guardedUntil = Time.time + 0.4f;
+        }
+
+        private bool GuardedSibling(EffectDealer d)
+        {
+            return Time.time < guardedUntil && guardedAttack != null && AttackRoot(d) == guardedAttack;
         }
 
         /// <summary>A body hit already taken as the shield's break.</summary>

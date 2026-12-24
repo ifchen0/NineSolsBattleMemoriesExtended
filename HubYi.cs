@@ -505,11 +505,6 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            if (shieldUp)
-            {
-                OnShieldHit(data, false, false);
-                return;
-            }
             float dmg = data.dealer.FinalValue;
             // The talisman palm is never parried (in the game only a dodge or a roll gets away from it)
             unblockable |= IsPlayerPalm(data.dealer);
@@ -531,6 +526,7 @@ namespace NineSolsMemoryPractice
             }
             else if (counterable && InCounterWindow)
             {
+                NoteGuarded(data.dealer);
                 Countered(data);
                 return;
             }
@@ -541,7 +537,14 @@ namespace NineSolsMemoryPractice
             }
             else if (!unblockable && IsBlocking)
             {
+                NoteGuarded(data.dealer);
                 Deflect(dmg, data);
+                return;
+            }
+            // Past the guard, the shield takes it: a clink, or the break for a breaking attack
+            if (shieldUp)
+            {
+                OnShieldHit(data, false, false);
                 return;
             }
             CountHit();

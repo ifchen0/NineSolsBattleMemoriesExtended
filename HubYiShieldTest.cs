@@ -106,6 +106,11 @@ namespace NineSolsMemoryPractice
                 yield return new WaitForSeconds(bow != Bow.None ? 1.2f : 0.4f);
                 bool ok = boss.shieldUp && Mathf.Approximately(boss.hp, hp0) && boss.internalInjury <= 0f;
                 results.Add($"block {name}: {(ok ? "PASS" : "FAIL")} hp {hp0:F0}->{boss.hp:F0} internal={boss.internalInjury:F0} up={boss.shieldUp}");
+                // Still drawn after the block, and nothing of the player's stuck through it
+                yield return new WaitForSeconds(0.5f);
+                bool seen = ShieldSeen(boss, out string why);
+                results.Add($"seen after {name}: {(seen ? "PASS" : "FAIL")} {why}");
+                results.Add($"no talisman after {name}: {(!boss.TalismanOnMe ? "PASS" : "FAIL")}");
             }
 
             // 5. The game's breakers break it and hurt
@@ -151,6 +156,68 @@ namespace NineSolsMemoryPractice
                 boss.StopCoroutine(watch);
                 bool ok = !boss.shieldUp && boss.hp < hp0;
                 results.Add($"break {name}: {(ok ? "PASS" : "FAIL")} hp {hp0:F0}->{boss.hp:F0} up={boss.shieldUp}");
+            }
+
+            // 5b. Yi's own guard comes first: his counter stance takes a breaking attack, the shield stays
+            foreach (var (name, gap, bow) in new[] { ("counter piercing arrow", 300f, Bow.Piercing), ("counter charged", 60f, Bow.None) })
+            {
+                if (Current != boss)
+                {
+                    break;
+                }
+                yield return ShieldReset(boss, player, gap);
+                if (!SetBow(weapons, bow))
+                {
+                    results.Add($"guard {name}: SKIP no bow");
+                    continue;
+                }
+                yield return ShieldRaiseNow(boss);
+                float hp0 = boss.hp;
+                Plugin.Log.LogInfo($"[HubYi] shield test guard {name} start");
+                // The stance lets go into its window on reading the attack: reads on here
+                standStill = false;
+                if (bow != Bow.None)
+                {
+                    boss.StartCounter();
+                    boss.counterHoldFor = 99f;
+                    yield return new WaitForSeconds(0.6f);
+                    yield return PlayerMoveMeter.Perform("Arrow");
+                    yield return new WaitForSeconds(1f);
+                }
+                else
+                {
+                    // As ChargeIntoStance: the charge held out of reach, then put close as Yi takes the stance
+                    boss.transform.position = new Vector3(player.transform.position.x + 160f, boss.groundY, boss.transform.position.z);
+                    boss.StartCoroutine(PlayerMoveMeter.Perform("Charge"));
+                    yield return new WaitForSeconds(0.9f);
+                    boss.transform.position = new Vector3(player.transform.position.x + gap, boss.groundY, boss.transform.position.z);
+                    boss.StartCounter();
+                    boss.counterHoldFor = 99f;
+                    yield return new WaitForSeconds(1.6f);
+                }
+                standStill = true;
+                bool ok = boss.shieldUp && boss.hp >= hp0;
+                results.Add($"guard {name}: {(ok ? "PASS" : "FAIL")} hp {hp0:F0}->{boss.hp:F0} up={boss.shieldUp}");
+            }
+
+            // 5c. Not raised against a charge the player holds
+            if (Current == boss)
+            {
+                yield return ShieldReset(boss, player, 275f);
+                boss.DropShield(false);
+                standStill = false;
+                boss.ToIdle(0.2f);
+                boss.StartCoroutine(PlayerMoveMeter.Perform("Charge"));
+                float h0 = Time.time;
+                bool raised = false;
+                while (Time.time - h0 < 2f)
+                {
+                    raised |= boss.mode == Mode.Shield;
+                    yield return null;
+                }
+                standStill = true;
+                results.Add($"no raise at a held charge: {(!raised ? "PASS" : "FAIL")}");
+                yield return new WaitForSeconds(1f);
             }
 
             // 6. Raised again after the breaks, it still shows
