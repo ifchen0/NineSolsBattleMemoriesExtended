@@ -32,6 +32,13 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-28-swap", Gap = 330f, Weapon = Bow.Homing, Setup = HomingChases(true), Input = UntilHomingGone, Watch = 3f, Check = r => Need((r.Has("PARRY"), "no arrow parried")) };
             // A palm that sticks is always charged and set off
             yield return new Case { Id = "E-11", Gap = 60f, YiChi = 1, Endure = true, Input = PalmsPlayer, Watch = 1.5f, Check = r => Need((!r.Has("MARK no level"), "a palm picked with no level"), (r.Has("MARK sticks"), "did not stick"), (r.Has("talisman explodes"), "stuck and not set off")) };
+            // A swing blocked, or parried, by a player who keeps the charge: no more swings into the slash
+            yield return new Case { Id = "A-41", Gap = 60f, Pick = "chargeblock", Input = BlockedByCharge, Watch = 1.5f, Check = r => Need((r.Has("the charge held after the blocked swing"), "the combo went on")) };
+            yield return new Case { Id = "A-42", Gap = 60f, AutoParry = true, Pick = "chargeblock", Setup = ChargeHeld, Input = SwingsAtCharge, Watch = 2.2f, Check = r => Need((r.Has("PARRIED"), "the swing not parried"), (r.Has("the charge held out of the parried swing"), "no answer to the charge"), (r.YiClean, "Yi hurt")) };
+            // The same with the chi for the palm: it sticks and is set off
+            yield return new Case { Id = "A-43", Gap = 60f, YiChi = 1, Endure = true, Pick = "chargepalm", Input = BlockedByCharge, Watch = 2f, Check = r => Need((r.Has("palm at the charge held after the blocked swing"), "no palm"), (r.Has("talisman explodes"), "not stuck and set off")) };
+            // The piercing bow in hand, but a charge glowing: no stance for the arrow
+            yield return new Case { Id = "I-15", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Setup = ChargeAfterShot, Watch = 0.6f, Check = r => Need((!r.Has("counter stance for the arrow"), "a stance with the charge glowing")) };
             // The palm's talisman on him: the player charging it is swung at
             yield return new Case { Id = "D-14", Gap = 60f, PlayerChi = true, Endure = true, Pick = "trade", Input = PalmInHurt, Watch = 2f, Check = r => Need((r.Stuck, "no talisman"), (r.Has("stays with the talisman"), "did not stay"), (r.PlayerHit, "player not hit"), (r.Count("LANDED 55") <= 1, "the third swing landed twice")) };
             // A jump in with the chi for the palm, and the air palm out of it
@@ -179,6 +186,35 @@ namespace NineSolsMemoryPractice
                 yield return null;
             }
             yield return new WaitForSeconds(0.6f);
+        }
+
+        /// <summary>Yi's combo with its first swing noted as blocked and the player's charge taken as glowing.</summary>
+        private static IEnumerator BlockedByCharge(HubYi boss, Player player, CaseRun run)
+        {
+            boss.Face(player.transform.position.x - boss.transform.position.x);
+            fakeCharge = true;
+            boss.Combo(1f);
+            for (float t0 = Time.time; boss.mode == Mode.Attack && Time.time - t0 < 1.2f; )
+            {
+                boss.lastBlockedAt = Time.time;
+                yield return null;
+            }
+            fakeCharge = false;
+            boss.lastBlockedAt = -99f;
+        }
+
+        /// <summary>Yi's combo at the full charge, the player parrying it.</summary>
+        private static IEnumerator SwingsAtCharge(HubYi boss, Player player, CaseRun run)
+        {
+            boss.Face(player.transform.position.x - boss.transform.position.x);
+            boss.Combo(1f);
+            yield return SlashMark(boss, player, run);
+        }
+
+        private static IEnumerator ChargeAfterShot(HubYi boss, Player player, CaseRun run)
+        {
+            yield return ChargeHeld(boss, player, run);
+            boss.lastPlayerArrowAt = Time.time - 2f;
         }
 
         /// <summary>

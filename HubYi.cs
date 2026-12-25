@@ -1734,6 +1734,11 @@ namespace NineSolsMemoryPractice
 
         private void NextAttack()
         {
+            // Blocked with the charge still held: the slash comes next, not the rest of the combo
+            if (Time.time - lastBlockedAt < ComboBlockedFor && Player.i != null && LeavesBlockedCharge(Player.i.transform.position.x - transform.position.x, "after the blocked swing"))
+            {
+                return;
+            }
             if (queue.Count == 0)
             {
                 closeIns = 0;
@@ -2077,6 +2082,9 @@ namespace NineSolsMemoryPractice
                                 counterNext = false;
                                 Face(dx);
                                 Combo(YiRandom.Value);
+                            }
+                            else if (parriedRecoil && LeavesBlockedCharge(dx, "out of the parried swing"))
+                            {
                             }
                             else if (parriedRecoil && DodgesPalm(dx, "out of the parried swing"))
                             {

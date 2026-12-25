@@ -139,13 +139,16 @@ namespace NineSolsMemoryPractice
 
         private float lastPlayerArrowAt = -99f;
 
-        /// <summary>The player keeps shooting from afar: the counter stance waits for the next arrow.</summary>
+        /// <summary>
+        /// The player keeps shooting from afar: the counter stance waits for the next arrow. Not with a charge
+        /// glowing: the slash can come before the 0.5 s the stance needs (play 2026-12-25: hit 0.43 s in).
+        /// </summary>
         private bool ArrowStance(float dx)
         {
             var p = Player.i;
             float dist = Mathf.Abs(dx);
             bool facingBoss = p != null && (p.Facing == Facings.Right ? 1f : -1f) == -Mathf.Sign(dx);
-            if (p == null || Airborne || Holding || dist < ArrowStanceMin || !PiercingInHand || p.ammo.Value <= 0
+            if (p == null || Airborne || Holding || dist < ArrowStanceMin || ChargeShows(p) || !PiercingInHand || p.ammo.Value <= 0
                 || Time.time - lastPlayerArrowAt > ArrowStanceMemory || Time.time - lastPlayerArrowAt < ArrowInFlight || !facingBoss || (testPick != "stance" && YiRandom.Value >= ArrowStanceRate))
             {
                 return false;

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace NineSolsMemoryPractice
@@ -131,6 +132,59 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
+        /// <summary>With chi, the share of blocked swings at a held charge answered with the palm instead of a roll.</summary>
+        private const float BlockedPalmRate = 0.5f;
+
+        /// <summary>
+        /// The player parried a swing and still holds the charge (it is kept through a parry): the slash is what
+        /// comes next. The palm, which no parry stops, or a roll: to the player's back from close, else back. Not
+        /// every time, as with the palm feared. Play 2026-12-25: 3 of 6 slashes landed out of a blocked swing.
+        /// </summary>
+        private bool LeavesBlockedCharge(float dx, string why)
+        {
+            var p = Player.i;
+            float dist = Mathf.Abs(dx);
+            bool forced = testPick == "chargeblock" || testPick == "chargepalm";
+            if (p == null || Airborne || !ChargeShows(p) || dist >= ChargeSafe || (testPick != null && !forced)
+                || (!forced && YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease)))
+            {
+                return false;
+            }
+            bool palm = CanFoo && dist > 30f && dist < PalmFrom && (testPick == "chargepalm" || YiRandom.Value < BlockedPalmRate);
+            if (!palm && !RollCooled)
+            {
+                return false;
+            }
+            queue.Clear();
+            if (InPattern)
+            {
+                EndPattern("a charge held through the block");
+            }
+            int back = dx > 0f ? -1 : 1;
+            if (palm)
+            {
+                Think($"palm at the charge held {why} at {dist:F0}");
+                Face(dx);
+                StartFoo(false, PickFooLevel());
+            }
+            else if (dist <= BehindRollMax || WallWithin(back, 80f))
+            {
+                Think($"roll through the charge held {why} at {dist:F0}");
+                RollThrough(dx);
+            }
+            else
+            {
+                Think($"roll back from the charge held {why} at {dist:F0}");
+                lastRetreatAt = Time.time;
+                puppet.Facing = back;
+                StartMove("Dash", 1f, 0.15f, true);
+            }
+            return true;
+        }
+
+        /// <summary>How many of the picks against a charge are the palm, with the chi for it: no parry stops it.</summary>
+        private const int PalmPicks = 3;
+
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
         private void BreakCharge(float dist, float dx)
         {
@@ -142,7 +196,7 @@ namespace NineSolsMemoryPractice
             }
             if (CanFoo && dist > 30f && dist < PalmFrom)
             {
-                picks.Add("palm");
+                picks.AddRange(Enumerable.Repeat("palm", PalmPicks));
             }
             // Full before the hit could land: the slash wins that race. Rolled through to the player's back, over
             // it with the kick, or left
