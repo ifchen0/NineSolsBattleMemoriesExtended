@@ -415,7 +415,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -424,7 +424,7 @@ namespace NineSolsMemoryPractice
                             yield break;
                         }
                         string id = c.Jitter ? $"{c.Id}{(offset < 0f ? " early" : offset > 0f ? " late" : "")}" : c.Id;
-                        var run = new CaseRun { Offset = offset };
+                        var run = new CaseRun { Offset = offset, Gap = c.Gap };
                         // ---- Reset, held still ----
                         standStill = true;
                         defendOnly = true;

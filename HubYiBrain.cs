@@ -397,7 +397,7 @@ namespace NineSolsMemoryPractice
             }
             if (mode == Mode.Hurt)
             {
-                // Knocked down: the getting up is his only way out
+                // Knocked down: the getting up, or the roll from the predicted hit (RollsLying)
                 if (lie != Lie.None)
                 {
                     return false;

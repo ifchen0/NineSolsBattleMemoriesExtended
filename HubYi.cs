@@ -519,7 +519,11 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking} {HomingArrowWhere(data.dealer)}");
             }
             // The exploding arrow's blast hurts as the ground does: nothing stops it
-            unblockable |= IsArrowBlast(data.dealer);
+            if (IsArrowBlast(data.dealer))
+            {
+                unblockable = true;
+                NoteBlast(data.dealer);
+            }
             // The counter takes every direct attack but the talisman: 穿雲箭 too, which a parry does not stop
             bool counterable = !unblockable && (!arrow || ArrowParriable || IsPiercingArrow(data.dealer));
             unblockable |= arrow && !ArrowParriable;
@@ -650,9 +654,14 @@ namespace NineSolsMemoryPractice
                     }
                     return true;
                 case Lie.Down:
+                    if (RollsLying(dx))
+                    {
+                        return true;
+                    }
                     if (!lieChosen && modeTime - hurtAnimAt >= LieCanMove)
                     {
-                        // As the player would: a roll out from a player close by, up at once from one far
+                        // With no hit on its way (RollsLying) a roll is a guess, whose recovery can be punished
+                        // and whose cooldown the next hit finds running: now and then from close by, else kept
                         lieChosen = true;
                         float dist = Mathf.Abs(dx);
                         float r = YiRandom.Value;
@@ -660,7 +669,7 @@ namespace NineSolsMemoryPractice
                         {
                             r = 1f;
                         }
-                        if (dist < LieNear ? r < 0.6f : r < 0.15f)
+                        if (dist < LieNear && r < LieGuessRoll)
                         {
                             RollOutOfLie(dx, "");
                             return true;
@@ -672,10 +681,17 @@ namespace NineSolsMemoryPractice
                         }
                         Think($"stay down at {dist:F0}");
                     }
-                    // Staying down: a player coming close is rolled away from at once
+                    // Staying down: a player coming close gets him up, or rolled away from
                     if (lieChosen && Mathf.Abs(dx) < LieNear)
                     {
-                        RollOutOfLie(dx, ", the player came close");
+                        if (YiRandom.Value < LieGuessRoll)
+                        {
+                            RollOutOfLie(dx, ", the player came close");
+                        }
+                        else
+                        {
+                            GetUp(Mathf.Abs(dx));
+                        }
                         return true;
                     }
                     if (lieChosen && ClipOver(hurtAnim))
@@ -684,6 +700,10 @@ namespace NineSolsMemoryPractice
                     }
                     return true;
                 case Lie.Up:
+                    if (RollsLying(dx))
+                    {
+                        return true;
+                    }
                     if (ClipOver(hurtAnim))
                     {
                         lie = Lie.None;
@@ -699,6 +719,9 @@ namespace NineSolsMemoryPractice
 
         /// <summary>A player this close to Yi lying down: he rolls out or gets up, never stays down.</summary>
         private const float LieNear = 140f;
+
+        /// <summary>How often he rolls out from a player close by that is not attacking.</summary>
+        private const float LieGuessRoll = 0.25f;
 
         /// <summary>Out of the knock down with a roll away from the player (past it with a wall behind).</summary>
         private void RollOutOfLie(float dx, string why)
@@ -1972,6 +1995,10 @@ namespace NineSolsMemoryPractice
                         }
                         transform.position = pos;
                         if (UpdateLie(dx))
+                        {
+                            break;
+                        }
+                        if (RollsOutOfBlast())
                         {
                             break;
                         }
