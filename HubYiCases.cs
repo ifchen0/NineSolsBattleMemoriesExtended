@@ -189,7 +189,7 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "A-16", NoPursue = true, Gap = 110f, Move = "Charge", Pick = "ignorehold", Force = Guard.RollThrough, Watch = 2.8f, Check = r => Need((r.Took("think: roll through the", Guard.RollThrough), "no roll through"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-17", NoPursue = true, Gap = 160f, Move = "Charge", Pick = "ignorehold", Force = Guard.Jump, Watch = 2.8f, Check = r => Need((r.Took("think: jump the", Guard.Jump), "no jump"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-18", Gap = 200f, Move = "FwdJumpAttack", Meet = true, Check = r => Need((r.Has("think: meet the jump"), "no meeting jump"), (r.PlayerHit, "player not hit")) };
-            yield return new Case { Id = "A-19", Gap = 200f, Move = "FwdJumpAttack", Force = Guard.Parry, Check = r => Need((r.Has("think: parry the jump in"), "no parry"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "A-19", Gap = 200f, Move = "FwdJumpAttack", Force = Guard.Parry, Check = r => Need((r.Has("think: waits for the jump in to land"), "no wait for the landing"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-20", Gap = 200f, Move = "FwdJumpAttack", Force = Guard.RollThrough, Check = r => Need((r.Has("think: roll under the jump in"), "no roll under"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-25", Gap = 125f, PlayerChi = true, Move = "FooTap", Force = Guard.RollThrough, Check = r => Need((r.Has("think: roll through the"), "no roll through"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "A-26", Gap = 125f, PlayerChi = true, Move = "FooTap", Force = Guard.RollBack, Check = r => Need((r.Has("back from") || r.Has("(not RollBack)"), "no roll or jump back"), (!r.Stuck, "talisman stuck")) };
@@ -418,7 +418,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Concat(JumpInCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {

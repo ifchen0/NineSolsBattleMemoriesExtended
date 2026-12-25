@@ -1058,6 +1058,7 @@ namespace NineSolsMemoryPractice
             }
             mode = m;
             modeTime = 0f;
+            jumpParryWaits = false;
             // Running carries over only between the approach and the spacing; a jump took its speed already
             if (m != Mode.Approach && m != Mode.Space)
             {
@@ -1259,7 +1260,7 @@ namespace NineSolsMemoryPractice
                 }
                 else if (r < 0.8f)
                 {
-                    StartAir(dist > 100f && dist < 170f ? KickPlan(dist) : JumpAttackPlan(dist));
+                    JumpsIn(dist > 100f && dist < 170f ? KickPlan(dist) : JumpAttackPlan(dist), dx);
                 }
                 else if (r < 0.9f)
                 {
@@ -1276,7 +1277,7 @@ namespace NineSolsMemoryPractice
                 else
                 {
                     // The air combo carried at the player, as the player's forward jump slashes reach 126 to 234
-                    StartAir(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f });
+                    JumpsIn(new AirPlan { Name = "AirAttacks", Steer = Steer.Toward, Act = AirAct.Attack, ActAt = 0.2f, After = 0.5f }, dx);
                 }
             }
             else if (r < 0.45f)
@@ -1872,6 +1873,9 @@ namespace NineSolsMemoryPractice
                         if (InPattern)
                         {
                             PatternTick(dx);
+                        }
+                        else if (WaitsForJumpIn(player, dx))
+                        {
                         }
                         else if (modeTime >= idleFor && !standStill && !Held)
                         {

@@ -566,7 +566,7 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.JumpIn:
-                    if (!forceMeet && Retreats(0.3f))
+                    if (!forceMeet && !JumpInPicked && Retreats(0.3f))
                     {
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;
@@ -578,21 +578,15 @@ namespace NineSolsMemoryPractice
                         Think($"roll under the jump in (palm likely, hp {hp / MaxHp:P0})");
                         RollThrough(dx);
                     }
-                    else if ((forceMeet || (r < MeetJumpRate && testPick != "jumppalm")) && MeetJump(dx))
+                    else if ((forceMeet || (r < MeetJumpRate && testPick != "jumppalm" && !JumpInPicked)) && MeetJump(dx))
                     {
                     }
                     else if (AvoidsJumpPalm(dx))
                     {
                     }
-                    else if (r < MeetJumpRate + (1f - MeetJumpRate) * 0.57f)
-                    {
-                        Think("parry the jump in");
-                        StartParry(dx);
-                    }
                     else
                     {
-                        Think("roll under the jump in");
-                        RollThrough(dx);
+                        AnswersJumpIn(dx);
                     }
                     break;
                 case Read.Detonate:

@@ -190,12 +190,12 @@ namespace NineSolsMemoryPractice
             else if (r < 0.88f)
             {
                 Think("step in: jump attack");
-                StartAir(JumpAttackPlan(dist));
+                JumpsIn(JumpAttackPlan(dist), dx);
             }
             else
             {
                 Think("step in: kick");
-                StartAir(KickPlan(dist));
+                JumpsIn(KickPlan(dist), dx);
             }
         }
 
