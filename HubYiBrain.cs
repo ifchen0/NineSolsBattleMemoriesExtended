@@ -936,10 +936,11 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        /// <summary>A gap after the boss's own move: short and never the same twice; shorter at low health.</summary>
+        /// <summary>A gap after the boss's own move: short and never the same twice; shorter at low health and at full strength.</summary>
         private float Rhythm()
         {
-            return YiRandom.Range(0.15f, Mathf.Lerp(0.45f, 0.28f, Pressure));
+            // Full strength can come at high health (revive used, potions gone), where Pressure is still low
+            return YiRandom.Range(0.15f, Ease <= 0f ? 0.28f : Mathf.Lerp(0.45f, 0.28f, Pressure));
         }
 
         private bool WallWithin(int dir, float dist)
