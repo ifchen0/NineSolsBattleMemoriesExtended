@@ -575,7 +575,10 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.JumpIn:
-                    if (!forceMeet && !JumpInPicked && Retreats(0.3f))
+                    if (AvoidsChargedJump(dx))
+                    {
+                    }
+                    else if (!forceMeet && !JumpInPicked && Retreats(0.3f))
                     {
                         BackOff(dx, "the jump in", false);
                         punishLandingUntil = Time.time + 1.2f;

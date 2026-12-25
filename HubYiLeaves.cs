@@ -257,6 +257,7 @@ namespace NineSolsMemoryPractice
                         return false;
                     }
                     WalksClear(dist, dx, ChargeSafe);
+                    rollAwayUntil = Time.time + 0.8f;
                     return true;
             }
         }

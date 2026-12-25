@@ -54,6 +54,10 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            if (RollsAwayWhenReady(dist, dx))
+            {
+                return;
+            }
             // The band is inside a full charge's reach: left for as long as one is held
             int back = dx > 0f ? -1 : 1;
             if (InChargeReach(dist) && Time.time >= baitUntil && !(stepDir == back && Time.time < stepUntil))

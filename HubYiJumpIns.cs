@@ -84,6 +84,11 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
+            // The charge comes up during the wait
+            if (AvoidsChargedJump(dx))
+            {
+                return true;
+            }
             if (Time.time - jumpParryFrom > JumpParryWait)
             {
                 jumpParryWaits = false;
