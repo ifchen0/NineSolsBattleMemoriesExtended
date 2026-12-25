@@ -69,7 +69,7 @@ namespace NineSolsMemoryPractice
         private Transform shieldSmall;
 
         /// <summary>Not in the answer table's cases, which test other answers.</summary>
-        private bool ShieldAllowed => shieldRoot != null && !NoShield && caseEvents == null;
+        private bool ShieldAllowed => shieldRoot != null && (testPick == "shield" || (!NoShield && caseEvents == null));
 
         private void BuildShield(Transform rig)
         {
@@ -185,6 +185,7 @@ namespace NineSolsMemoryPractice
             string why = IsThreat(ps) ? $"player in {ps}"
                 : charging && dist < ShieldChargeNear ? "player charging"
                 : Holding ? "own charge held"
+                : HomingOut ? "a homing arrow is out"
                 : null;
             if (why != null)
             {

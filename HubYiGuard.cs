@@ -60,6 +60,15 @@ namespace NineSolsMemoryPractice
 
         private float lastParriedAt = -99f;
 
+        /// <summary>The last swing the player blocked without the accurate parry's bounce.</summary>
+        private float lastBlockedAt = -99f;
+
+        /// <summary>The third swing ends about 0.43 s after it is blocked.</summary>
+        private const float ComboBlockedFor = 0.6f;
+
+        /// <summary>Up close, how often the roll after a blocked combo goes back instead of through, so it is not one answer.</summary>
+        private const float BlockedRollBackRate = 0.4f;
+
         /// <summary>The hurt now is the bounce off the player's accurate parry.</summary>
         private bool parriedRecoil;
 
@@ -74,7 +83,7 @@ namespace NineSolsMemoryPractice
         /// A roll away from the palm the player may throw now (it has the chi and is in reach): through the player
         /// up close, else back. More often at full strength; a roll on cooldown at full strength is not there.
         /// </summary>
-        private bool DodgesPalm(float dx, string why)
+        private bool DodgesPalm(float dx, string why, bool mixed = false)
         {
             float dist = Mathf.Abs(dx);
             if (Airborne || !PalmPossible(dist) || (Ease <= 0f && !RollCooled) || (testPick != "palmdodge" && YiRandom.Value >= Mathf.Lerp(0.85f, 0.5f, Ease)))
@@ -87,7 +96,7 @@ namespace NineSolsMemoryPractice
                 EndPattern("the palm feared");
             }
             int back = dx > 0f ? -1 : 1;
-            if (dist < PalmRollThroughMax || WallWithin(back, 80f))
+            if (WallWithin(back, 80f) || (dist < PalmRollThroughMax && !(mixed && YiRandom.Value < BlockedRollBackRate)))
             {
                 Think($"roll through the palm feared {why} at {dist:F0}");
                 RollThrough(dx);
@@ -98,6 +107,38 @@ namespace NineSolsMemoryPractice
                 lastRetreatAt = Time.time;
                 puppet.Facing = back;
                 StartMove("Dash", 1f, 0.15f, true);
+            }
+            return true;
+        }
+
+        /// <summary>How often a jump in that may turn into the palm is parried all the same.</summary>
+        private const float JumpPalmParryRate = 0.2f;
+
+        /// <summary>Of the rolls from it, the share that goes back instead of under.</summary>
+        private const float JumpPalmBackRate = 0.3f;
+
+        /// <summary>
+        /// A jump in not met in the air, from a player who can palm: mostly rolled from. Parried, it met nothing 8
+        /// times of 8 (play 2026-12-25), twice with the air palm stuck in the parry.
+        /// </summary>
+        private bool AvoidsJumpPalm(float dx)
+        {
+            if (testGuard.HasValue || !RollCooled || !PlayerCanPalm(Player.i) || TalismanOnMe || (testPick != "jumppalm" && YiRandom.Value < JumpPalmParryRate))
+            {
+                return false;
+            }
+            int back = dx > 0f ? -1 : 1;
+            if (YiRandom.Value < JumpPalmBackRate && !RetreatedRecently && !WallWithin(back, 80f))
+            {
+                Think($"roll back from the jump in, a palm possible, at {Mathf.Abs(dx):F0}");
+                lastRetreatAt = Time.time;
+                puppet.Facing = back;
+                StartMove("Dash", 1f, 0.15f, true);
+            }
+            else
+            {
+                Think($"roll under the jump in, a palm possible, at {Mathf.Abs(dx):F0}");
+                RollThrough(dx);
             }
             return true;
         }
@@ -113,9 +154,9 @@ namespace NineSolsMemoryPractice
         private static bool defendOnly;
         private static bool guardOff;
 
-        // The recorded roll (YiMoveData "Dash"): its DashRoll part, and with it the invincibility, from 0.017
+        // The recorded roll (YiMoveData "Dash"): its DashRoll part, and with it the invincibility, from its start
         // to 0.284 s, and 0.05 s after (PlayerRollState)
-        private const float RollInvFrom = 0.017f, RollInvTo = 0.334f;
+        private const float RollInvFrom = 0f, RollInvTo = 0.334f;
 
         // The body taken this much wider each side when a guard is checked (a roll that ends just behind a
         // swing's back edge was taken as safe and hit)

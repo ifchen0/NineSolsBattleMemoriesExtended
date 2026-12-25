@@ -193,7 +193,7 @@ namespace NineSolsMemoryPractice
                     Think($"drop the counter stance for the homing arrow at {dist:F0}");
                     ToIdle(0f);
                 }
-                else if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < 110f)
+                else if (r != Read.None && r != Read.Open && r != Read.GroundPalm && r != Read.AirPalm && mode == Mode.Counter && dist < (r == Read.ChargeRelease ? ChargeReach : 110f))
                 {
                     CounterSeesAttack();
                     // The counter answers it: not answered again once seen (test I-10: the swing just countered
@@ -218,9 +218,12 @@ namespace NineSolsMemoryPractice
                     r = Read.DashIn;
                 }
                 // The palm going on into the detonation: ahead of the whiff read (the palm's own end)
-                if (r == Read.None && ps == PlayerStateType.FooExplode && TalismanOnMe && hp < MaxHp * DetonateHp)
+                if (ps == PlayerStateType.FooExplode && TalismanOnMe)
                 {
                     detonateFrom = Time.time;
+                }
+                if (r == Read.None && ps == PlayerStateType.FooExplode && TalismanOnMe && hp < MaxHp * DetonateHp)
+                {
                     r = Read.Detonate;
                 }
                 // An attack that ended without touching the boss leaves the player in its recovery
@@ -417,6 +420,10 @@ namespace NineSolsMemoryPractice
                     AnswerDetonate(dx);
                     return true;
                 }
+                if (TradesForBlast(s, dx))
+                {
+                    return true;
+                }
                 if (Mathf.Abs(dx) < 110f && s != Read.ChargeHold)
                 {
                     // Still in the combo: parry the next hit or break away. A player with the chi for the palm
@@ -508,6 +515,15 @@ namespace NineSolsMemoryPractice
                     {
                         BreakCharge(dist, dx);
                     }
+                    else if (dist < ChargeReach && dist > BehindRollMax && LeavesCharge(dist, dx))
+                    {
+                        // Out of it before it is let go
+                    }
+                    else if (dist < ChargeReach && testPick == null && ChargeWins(dist))
+                    {
+                        // A wall behind (or too close to back out of it): broken from here after all
+                        BreakCharge(dist, dx);
+                    }
                     else if (dist < ChargeReach && !OutrangeCharge(dist, dx))
                     {
                         // The player walks while charging, so rolling back buys nothing: once at most, else
@@ -516,7 +532,7 @@ namespace NineSolsMemoryPractice
                         {
                             BackOff(dx, "the charge", false);
                         }
-                        else if (testPick == "step" || (testPick == null && YiRandom.Value < Mathf.Lerp(0.6f, 0.85f, Pressure)))
+                        else if (testPick == "step" || (testPick == null && !ChargeWins(dist, BreakChargeAt) && YiRandom.Value < Mathf.Lerp(0.6f, 0.85f, Pressure)))
                         {
                             Think($"step into the charge from {dist:F0}");
                             Face(dx);
@@ -562,7 +578,10 @@ namespace NineSolsMemoryPractice
                         Think($"roll under the jump in (palm likely, hp {hp / MaxHp:P0})");
                         RollThrough(dx);
                     }
-                    else if ((forceMeet || r < MeetJumpRate) && MeetJump(dx))
+                    else if ((forceMeet || (r < MeetJumpRate && testPick != "jumppalm")) && MeetJump(dx))
+                    {
+                    }
+                    else if (AvoidsJumpPalm(dx))
                     {
                     }
                     else if (r < MeetJumpRate + (1f - MeetJumpRate) * 0.57f)
@@ -701,6 +720,29 @@ namespace NineSolsMemoryPractice
             return IsThreat(ps) && dist < 110f && Time.time - playerAttackFrom >= ReactMin;
         }
 
+        /// <summary>
+        /// The air palm through what comes: 無懼玉 keeps the palm from being knocked out of, so the hit is taken and
+        /// the palm goes on, out of the place it lands at. The answer to an arrow no parry stops once the roll is
+        /// gone, and now and then before that with health to spare. Only ahead of the hit: the in-air hurt lets the
+        /// player roll (0.167 s) but never palm.
+        /// </summary>
+        private bool AirPalmThrough(Read s, bool arrowThrough, bool mayRoll, float dx)
+        {
+            if (!arrowThrough || !CanFoo || airPalmed || (testGuard.HasValue && testGuard != Guard.Palm))
+            {
+                return false;
+            }
+            if (mayRoll && testGuard != Guard.Palm && (!Trades || caseEvents != null || YiRandom.Value >= TankRateHigh))
+            {
+                return false;
+            }
+            Think($"air palm through the {s} on 無懼玉{(mayRoll ? "" : ", no roll left")}");
+            acted = true;
+            Face(dx);
+            StartFoo(true, PickFooLevel());
+            return true;
+        }
+
         /// <summary>A read in the air: roll away or parry; an arrow is parried more.</summary>
         private void AirReact(Read s, float dx)
         {
@@ -724,11 +766,27 @@ namespace NineSolsMemoryPractice
                 return;
             }
             float r = YiRandom.Value;
+            // The player's own limits: one roll in the air, off its cooldown
+            bool mayRoll = RollCooled && !airRolled;
+            bool arrowThrough = s == Read.Arrow && !ArrowParriable;
+            if (AirPalmThrough(s, arrowThrough, mayRoll, dx))
+            {
+                return;
+            }
             // The palm is never parried, nor are the first two arrows: rolled from, or left to pass
             float rollRate = s == Read.Arrow ? (ArrowParriable ? 0.35f : 0.85f) : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
             if (testGuard.HasValue)
             {
                 r = testGuard == Guard.Parry ? rollRate : 0f;
+            }
+            if (!mayRoll)
+            {
+                if (arrowThrough || s == Read.AirPalm || s == Read.GroundPalm)
+                {
+                    Think($"no air roll left from the {s}");
+                    return;
+                }
+                r = Mathf.Max(r, rollRate);
             }
             acted = true;
             if (r < rollRate)
@@ -764,6 +822,11 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             if (dist > PursueRange || EaseSkips(EaseSkipPursue, $"does not chase the {why}"))
+            {
+                return false;
+            }
+            // Not into a charge that is full before he gets there
+            if (dist < ChargeSafe && ChargeWins(dist))
             {
                 return false;
             }

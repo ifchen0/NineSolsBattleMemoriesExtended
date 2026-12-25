@@ -117,6 +117,8 @@ namespace NineSolsMemoryPractice
                 yiRollReadyAt = Time.time + RollCooldown;
             }
             wasInRoll = inRoll;
+            airRolled &= Airborne;
+            airPalmed &= Airborne;
             var pl = Player.i;
             if (pl != null)
             {

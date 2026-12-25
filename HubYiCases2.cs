@@ -81,7 +81,7 @@ namespace NineSolsMemoryPractice
             // Past 0.6 s since the shot the stance may come: only the first 0.25 s are watched
             yield return new Case { Id = "I-07", Gap = 250f, Weapon = Bow.Piercing, Free = true, Pick = "stance", Setup = ShotAgo(0.3f), Watch = 0.25f, Check = r => Need((!r.Has("counter stance for the arrow"), "stance with the arrow in flight")) };
             // A homing shot from afar into the counter let go: dropped too (its attack blocks nothing), the arrow parried
-            yield return new Case { Id = "I-05-released", Gap = 150f, Weapon = Bow.Homing, Input = ArrowAtRelease, Watch = 3f, Check = r => Need((r.Has("read Arrow"), "no arrow read"), (r.Has("drop the counter stance"), "the counter kept"), (r.YiClean, "Yi hurt")) };
+            yield return new Case { Id = "I-05-released", Pick = "bluff", Gap = 150f, Weapon = Bow.Homing, Input = ArrowAtRelease, Watch = 3f, Check = r => Need((r.Has("read Arrow"), "no arrow read"), (r.Has("drop the counter stance"), "the counter kept"), (r.YiClean, "Yi hurt")) };
             // The player's chi blade into Yi's counter window: the counter injury and 奉還玉 reach the player
             yield return new Case { Id = "I-11-blade", NoPursue = true, Gap = 150f, PlayerChi = true, PlayerWave = true, Injured = true, Input = BladeAt(true), Watch = 2.5f, Check = r => Need((r.Has("MARK counter for the blade"), "no blade came"), (r.Has("COUNTER"), "blade not countered"), (r.Has("TRANSFER moved"), "nothing moved by 奉還玉"), (r.PlayerInternal, "no counter injury on the player"), (!r.PlayerHurt, "player hurt"), (r.YiClean, "Yi hurt")) };
             // The player's chi blade from out of the swing's reach, Yi left to answer it himself

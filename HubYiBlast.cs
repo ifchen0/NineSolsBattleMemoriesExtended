@@ -14,8 +14,20 @@ namespace NineSolsMemoryPractice
         /// <summary>The hurt clips' Break event: HurtNotMove 0.083 s, HurtOnGroundKnockBack 0.1 s.</summary>
         private const float HurtRollAt = 0.1f;
 
-        /// <summary>A blast that hit within this is one Yi is still in (it hits every 0.17 s).</summary>
-        private const float BlastFresh = 0.25f;
+        /// <summary>
+        /// The same of HurtInAirKnockBack, 10/60 s, and a hair less: the blast's next hit comes at about the same
+        /// time, so a frame lost to rounding is the way out lost.
+        /// </summary>
+        private const float HurtAirRollAt = 0.165f;
+
+        /// <summary>The CanMove event of HurtNotMove, from which the palm is let go too; the in-air clip has none.</summary>
+        private const float HurtPalmAt = 0.1f;
+
+        /// <summary>The roll is waited for rather than the palm when it is ready within this.</summary>
+        private const float RollSoon = 0.1f;
+
+        /// <summary>A blast that hit within this is one Yi is still in (it hits every 0.17 s; bounced up by it, up to 0.26 s).</summary>
+        private const float BlastFresh = 0.3f;
 
         /// <summary>The ground the roll covers at its own length.</summary>
         private const float RollLength = 102f;
@@ -53,11 +65,20 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// Hurt in a blast: rolled out of by the shorter way, or the other one with a wall there. False while the
-        /// hurt or the roll's cooldown holds him, as they would the player.
+        /// hurt or the roll's cooldown holds him, as they would the player. In the air too, once until he lands:
+        /// each hit there lifts him again, so waiting for the ground he never got out (test D-07-free). With the
+        /// roll on its cooldown the palm carries him out, taking the blast's hits on 無懼玉 without the hurt.
         /// </summary>
-        private bool RollsOutOfBlast()
+        private bool LeavesBlast()
         {
-            if (Time.time - lastBlastAt > BlastFresh || Time.time < blastSeenAt || modeTime < HurtRollAt || Airborne || !RollCooled)
+            if (Time.time - lastBlastAt > BlastFresh || Time.time < blastSeenAt)
+            {
+                return false;
+            }
+            float t = modeTime - hurtAnimAt;
+            bool rolls = RollCooled && (Airborne ? !airRolled && t >= HurtAirRollAt : t >= HurtRollAt);
+            bool palms = !rolls && !Airborne && CanFoo && hurtAnim == "HurtNotMove" && t >= HurtPalmAt && yiRollReadyAt - Time.time > RollSoon;
+            if (!rolls && !palms)
             {
                 return false;
             }
@@ -76,7 +97,20 @@ namespace NineSolsMemoryPractice
                 dir = -dir;
                 way = Mathf.Max(left, right);
             }
-            Think($"roll {(dir < 0 ? "left" : "right")} out of the blast, {way:F0} to go");
+            if (palms)
+            {
+                Think($"palm {(dir < 0 ? "left" : "right")} out of the blast on 無懼玉, {way:F0} to go");
+                hurtVel = 0f;
+                puppet.Facing = dir;
+                StartFoo(false, PickFooLevel());
+                return true;
+            }
+            Think($"{(Airborne ? "air " : "")}roll {(dir < 0 ? "left" : "right")} out of the blast, {way:F0} to go");
+            if (Airborne)
+            {
+                AirRollOutOfHurt(dir);
+                return true;
+            }
             puppet.Facing = dir;
             StartMove("Dash", Mathf.Clamp(way / RollLength, 1f, MoveScaleMax), 0.1f, true);
             return true;

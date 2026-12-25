@@ -93,16 +93,17 @@ namespace NineSolsMemoryPractice
 
         private bool CanFoo => chi >= 1f && talisman == null;
 
-        /// <summary>The level an AI palm means to release at: now and then none, else up to the chi there is.</summary>
+        /// <summary>The level a palm of his own choosing means to release at, up to the chi there is: one that sticks always goes off.</summary>
         private int PickFooLevel()
         {
-            return YiRandom.Value < 0.15f ? 0 : YiRandom.Range(1, (int)chi + 1);
+            return YiRandom.Range(1, (int)chi + 1);
         }
 
         /// <summary>Starts the palm; level = the charge to release a talisman that sticks at, 0 for none.</summary>
         private void StartFoo(bool air, int level)
         {
             fooAir = air;
+            airPalmed |= air;
             fooLevel = level;
             fooExploding = false;
             fooPhase = FooPhase.Dash;
@@ -363,6 +364,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             fooExploding = true;
+            Rec($"talisman explodes lv{level}");
             chi -= level;
             var fm = SingletonBehaviour<FooManager>.Instance;
             bool ultimate = Player.i != null && Player.i.mainAbilities.FooExplodeConsecutiveStyleUpgrade.IsActivated;

@@ -32,6 +32,105 @@ namespace NineSolsMemoryPractice
         /// <summary>Where Yi stops when he walks in on a held charge, inside the break band.</summary>
         private const float BreakChargeAt = 115f;
 
+        /// <summary>From this close the roll ends behind the player.</summary>
+        private const float BehindRollMax = 80f;
+
+        /// <summary>The slash lands 0.18 s after the release; this much of it is left as a margin.</summary>
+        private const float ChargeRace = 0.1f;
+
+        /// <summary>Seconds until the player's charge is full (0 when it is); it can be let go from then on.</summary>
+        private static float ChargeFullIn(Player p)
+        {
+            return p.AttackChargedTimer >= 999f ? 0f : Mathf.Max(0f, 0.5f + p.mainAbilities.ChargedAttackChargeTime.Value - p.AttackChargedTimer);
+        }
+
+        /// <summary>Whether a hit started now, or after a run down to a gap, comes too late for the charge glowing.</summary>
+        private bool ChargeWins(float dist, float runTo = -1f)
+        {
+            var p = Player.i;
+            if (p == null || testPick != null || !ChargeShows(p))
+            {
+                return false;
+            }
+            float lead = runTo >= 0f && dist > runTo ? (dist - runTo) / RunSpeed + LeadFor(runTo) : LeadFor(dist);
+            return lead > ChargeFullIn(p) + ChargeRace;
+        }
+
+        /// <summary>Out of the charged slash's reach, with a step of the player's to spare.</summary>
+        private const float ChargeSafe = ChargeReach + 15f;
+
+        /// <summary>
+        /// A charge glowing that will be full before Yi could hit or walk clear of it, and he is in its reach.
+        /// </summary>
+        private bool InChargeReach(float dist)
+        {
+            var p = Player.i;
+            return p != null && testPick == null && dist < ChargeSafe && ChargeShows(p)
+                && (ChargeWins(dist) || ChargeFullIn(p) < (ChargeSafe - dist) / RunSpeed + 0.2f);
+        }
+
+        /// <summary>
+        /// Out of a full charge's reach: rolled back, or run when the roll is not ready. The spacing band (90-150)
+        /// and the wait at 150-200 were inside it (play 2026-12-25: hit there twice). False with a wall behind.
+        /// </summary>
+        private bool LeavesCharge(float dist, float dx)
+        {
+            return InChargeReach(dist) && ClearsCharge(dist, dx, ChargeSafe);
+        }
+
+        /// <summary>
+        /// Clear of the slash through a drink: a player charging can run at him for the 0.5 s of it (play
+        /// 2026-12-25: a drink begun at 210, hit as it ended).
+        /// </summary>
+        private const float DrinkChargeSafe = ChargeReach + 75f;
+
+        /// <summary>The player's charge glows, near enough to land the slash in a drink begun now.</summary>
+        private static bool ChargeNearDrink(float dist)
+        {
+            var p = Player.i;
+            return p != null && dist < DrinkChargeSafe && ChargeShows(p);
+        }
+
+        /// <summary>Away from a charge until past the distance given. False with a wall behind.</summary>
+        private bool ClearsCharge(float dist, float dx, float safe)
+        {
+            int away = dx > 0f ? -1 : 1;
+            if (WallWithin(away, 80f))
+            {
+                return false;
+            }
+            if (RollCooled && !RetreatedRecently)
+            {
+                BackOff(dx, "the full charge", false);
+                return true;
+            }
+            if (mode != Mode.Space)
+            {
+                StartSpace(dx, "out of the full charge");
+            }
+            Step(away, Mathf.Clamp((safe + 10f - dist) / RunSpeed, StepMin, 0.6f));
+            return true;
+        }
+
+        /// <summary>
+        /// Running in at a charge that will be full first: stopped just out of its reach, and decided again. The
+        /// glow is read once, and read from afar nothing was done about it: he ran on into the slash.
+        /// </summary>
+        private bool StopsForCharge(float dist, float dx)
+        {
+            if (approachThen == Then.Wave || dist > ChargeSafe || dist < OutrangeFrom || !ChargeWins(dist, approachGoal))
+            {
+                return false;
+            }
+            Think($"stops at {dist:F0} for the full charge");
+            queue.Clear();
+            if (!LeavesCharge(dist, dx))
+            {
+                StartSpace(dx, "out of the full charge");
+            }
+            return true;
+        }
+
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
         private void BreakCharge(float dist, float dx)
         {
@@ -45,6 +144,28 @@ namespace NineSolsMemoryPractice
             {
                 picks.Add("palm");
             }
+            // Full before the hit could land: the slash wins that race. Rolled through to the player's back, over
+            // it with the kick, or left
+            if (forceBreak == null && ChargeWins(dist))
+            {
+                picks.Clear();
+                if (dist <= BehindRollMax && RollCooled)
+                {
+                    picks.Add("through");
+                }
+                if (dist > 60f)
+                {
+                    picks.Add("kick");
+                }
+                if (dist > BehindRollMax && RollCooled && !RetreatedRecently && !WallWithin(dx > 0f ? -1 : 1, 80f))
+                {
+                    picks.Add("back");
+                }
+                if (picks.Count == 0)
+                {
+                    picks.Add("swing");
+                }
+            }
             string pick = forceBreak ?? picks[YiRandom.Range(0, picks.Count)];
             Think($"break the charge at {dist:F0}: {pick}");
             Face(dx);
@@ -52,6 +173,12 @@ namespace NineSolsMemoryPractice
             {
                 case "kick":
                     StartAir(KickPlan(dist));
+                    break;
+                case "through":
+                    RollThrough(dx);
+                    break;
+                case "back":
+                    BackOff(dx, "the full charge", false);
                     break;
                 case "palm":
                     StartFoo(false, PickFooLevel());

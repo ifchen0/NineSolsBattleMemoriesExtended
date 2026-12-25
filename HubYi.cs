@@ -22,7 +22,18 @@ namespace NineSolsMemoryPractice
         internal static HubYi Current;
         internal const string HubScene = "VR_Challenge_Hub";
 
-        private const float MaxHp = 1500f;
+        /// <summary>
+        /// From the memory fights' own bosses: about 5470 a phase, 11600 a fight on average (5100 to 21000). With
+        /// the revive (1250) and eight potions (775 each) Yi has at most about 12450.
+        /// </summary>
+        private const float MaxHp = 5000f;
+
+        /// <summary>
+        /// What the player's amounts are scaled to Yi by (the potion, 奉還玉, 快攻玉, internal injury's recovery):
+        /// not MaxHp, as the player's damage is not scaled either. By MaxHp a potion would undo 2580 damage.
+        /// </summary>
+        private const float ScaleHp = 1500f;
+
         // Measured on the real player by MoveAnalyzer: run speed, and the charge timeline of a held attack
         // (Attack1, glow from 0.5 s, fully charged from 1.5 s)
         private const float RunSpeed = 145f;
@@ -514,9 +525,10 @@ namespace NineSolsMemoryPractice
             unblockable |= IsPlayerPalm(data.dealer);
             // So are the first two arrows (穿雲箭, the exploding one); the homing one is parried
             bool arrow = IsPlayerArrow(data.dealer);
+            bool homing = arrow && IsHomingArrow(data.dealer);
             if (arrow)
             {
-                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={ArrowParriable} blocking={IsBlocking} {HomingArrowWhere(data.dealer)}");
+                Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} arrow hit {data.dealer.name} detail={data.dealer.detailType} parriable={homing} blocking={IsBlocking} {HomingArrowWhere(data.dealer)}");
             }
             // The exploding arrow's blast hurts as the ground does: nothing stops it
             if (IsArrowBlast(data.dealer))
@@ -525,8 +537,8 @@ namespace NineSolsMemoryPractice
                 NoteBlast(data.dealer);
             }
             // The counter takes every direct attack but the talisman: 穿雲箭 too, which a parry does not stop
-            bool counterable = !unblockable && (!arrow || ArrowParriable || IsPiercingArrow(data.dealer));
-            unblockable |= arrow && !ArrowParriable;
+            bool counterable = !unblockable && (!arrow || homing || IsPiercingArrow(data.dealer));
+            unblockable |= arrow && !homing;
             if (counterable && InCounterWindow && !GuardsFrom(data.dealer))
             {
                 Rec("BEHIND counter");
@@ -907,9 +919,36 @@ namespace NineSolsMemoryPractice
             return parry != null && parry.ChipDamageRatio != null ? parry.ChipDamageRatio.Value : 0.5f;
         }
 
-        /// <summary>Hit boxes and slash effects of an interrupted attack go off, as Player.ClearAttackFxs does.</summary>
+        /// <summary>The hit boxes are to go off once this frame's animation has run.</summary>
+        private bool clearBoxes;
+
+        /// <summary>
+        /// Hit boxes and slash effects of an interrupted attack go off, as Player.ClearAttackFxs does. The boxes
+        /// wait for LateUpdate: switched off here, the attack's clip still drives this frame's animation and
+        /// switches them on again, and a box switched on forgets whom it has hit (EffectDealer.OnEnable): the
+        /// same swing landed twice on a player no hit staggers (無懼玉, setting off a talisman).
+        /// </summary>
         private void ClearAttack()
         {
+            clearBoxes = true;
+            var fx = puppet.Animator.transform.Find("Effect_Attack");
+            if (fx != null)
+            {
+                foreach (var f in fx.GetComponentsInChildren<FxPlayer>(true))
+                {
+                    f.ReturnAllEffect();
+                }
+            }
+        }
+
+        /// <summary>The hit boxes ClearAttack asked off, after the animation (LateUpdate).</summary>
+        private void ClearBoxesLate()
+        {
+            if (!clearBoxes)
+            {
+                return;
+            }
+            clearBoxes = false;
             var rig = puppet.Animator.transform;
             foreach (var path in new[] { "HitBoxManager/AttackFront", "HitBoxManager/[Warning]AttackFront", "HitBoxManager/Third Attack", "HitBoxManager/ChargedAttackFront", "HitBoxManager/JumpSpinKick" })
             {
@@ -917,14 +956,6 @@ namespace NineSolsMemoryPractice
                 if (t != null)
                 {
                     t.gameObject.SetActive(false);
-                }
-            }
-            var fx = rig.Find("Effect_Attack");
-            if (fx != null)
-            {
-                foreach (var f in fx.GetComponentsInChildren<FxPlayer>(true))
-                {
-                    f.ReturnAllEffect();
                 }
             }
         }
@@ -943,6 +974,10 @@ namespace NineSolsMemoryPractice
             if (mode == Mode.Attack && parryResult.isAccurate)
             {
                 lastParriedAt = Time.time;
+            }
+            else if (mode == Mode.Attack)
+            {
+                lastBlockedAt = Time.time;
             }
             if (!parryResult.isAccurate || charged || (mode != Mode.Attack && mode != Mode.Move && mode != Mode.Air && mode != Mode.ChargeUp && mode != Mode.Foo))
             {
@@ -1103,7 +1138,7 @@ namespace NineSolsMemoryPractice
                 }
             }
             // A potion when there is room for it, ahead of any move that would close the gap again
-            if (HealsNow(dist, ps))
+            if (HealsNow(dist, dx, ps))
             {
                 return;
             }
@@ -1154,7 +1189,7 @@ namespace NineSolsMemoryPractice
                 return;
             }
             // Low on health with a potion: make room to drink it, once a potion
-            if (CanHeal && !healEscapeUsed && dist < HealFar && !RetreatedRecently && (testPick == "healescape" || YiRandom.Value < 0.3f))
+            if (CanHeal && !HomingOut && !healEscapeUsed && dist < HealFar && !RetreatedRecently && (testPick == "healescape" || YiRandom.Value < 0.3f))
             {
                 healEscapeUsed = true;
                 healAfterEscape = true;
@@ -1174,7 +1209,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            if (dist > 40f && dist < 100f && YiRandom.Value < (InternalHigh ? CounterStanceRateInjured : 0.08f))
+            if (dist > 40f && dist < 100f && !PalmPossible(dist) && YiRandom.Value < (InternalHigh ? CounterStanceRateInjured : 0.08f))
             {
                 StartCounter();
                 return;
@@ -1511,6 +1546,7 @@ namespace NineSolsMemoryPractice
             SetMode(Mode.Move);
             AfterDashForHold(asked);
             StepMove();
+            DodgesFromStart(c);
         }
 
         private void StepMove()
@@ -1624,6 +1660,36 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        private static readonly int DashRollHash = Animator.StringToHash("DashRoll");
+
+        /// <summary>
+        /// A move that begins with a roll dodges from this frame, as PlayerRollState.OnStateEnter switches the
+        /// receivers off. Waiting for the clip to show in the animator left the first 0.03-0.05 s open (play
+        /// 2026-12-25: two arrows and two palms landed in it).
+        /// </summary>
+        private void DodgesFromStart(Curve c)
+        {
+            if (c.H[0] == DashRollHash || (c.H.Length > 1 && c.H[1] == DashRollHash))
+            {
+                dodgeUntil = Time.time + 0.05f;
+                SyncReceivers();
+            }
+        }
+
+        /// <summary>Yi's receivers, the talisman's too, are off while he dodges.</summary>
+        private void SyncReceivers()
+        {
+            bool open = Time.time >= dodgeUntil;
+            if (hurtCol != null && hurtCol.enabled != open)
+            {
+                hurtCol.enabled = open;
+                if (playerFooBody != null)
+                {
+                    playerFooBody.enabled = open;
+                }
+            }
+        }
+
         private static Curve GetCurve(string name)
         {
             if (curves == null)
@@ -1671,6 +1737,12 @@ namespace NineSolsMemoryPractice
             if (queue.Count == 0)
             {
                 closeIns = 0;
+                // The combo's last swing blocked: the player palms as he stands (play 2026-12-25: 6 of 9 stuck).
+                // Only here, not after a block in mid combo, which goes on
+                if (Player.i != null && Time.time - lastBlockedAt < ComboBlockedFor && DodgesPalm(Player.i.transform.position.x - transform.position.x, "after the blocked combo", true))
+                {
+                    return;
+                }
                 // The swings ran the injury up (快攻玉): the combo ends in the counter stance (奉還玉)
                 if (Player.i != null && CounterStanceForTransfer(Player.i.transform.position.x - transform.position.x, CounterStanceRateAfterCombo, "after the combo"))
                 {
@@ -1749,21 +1821,13 @@ namespace NineSolsMemoryPractice
             modeTime += Time.deltaTime;
             RecoverInternal(Time.deltaTime);
             UpdateFlash();
-            if ((mode == Mode.Move || mode == Mode.Air) && puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll"))
+            if ((mode == Mode.Move || mode == Mode.Air) && (moveHash == DashRollHash || puppet.Animator.GetCurrentAnimatorStateInfo(0).IsName("DashRoll")))
             {
                 dodgeUntil = Time.time + 0.05f;
             }
             BlitzUpdate(Time.deltaTime);
             // PlayerRollState switches the receivers off for the roll: nothing lands, a talisman neither
-            bool open = Time.time >= dodgeUntil;
-            if (hurtCol != null && hurtCol.enabled != open)
-            {
-                hurtCol.enabled = open;
-                if (playerFooBody != null)
-                {
-                    playerFooBody.enabled = open;
-                }
-            }
+            SyncReceivers();
             ShieldTick();
             float dx = player.transform.position.x - transform.position.x;
             // The player's moves are predicted as they start, even while the boss is held still (the tests)
@@ -1807,6 +1871,10 @@ namespace NineSolsMemoryPractice
                 case Mode.Approach:
                     {
                         float dist = Mathf.Abs(dx);
+                        if (StopsForCharge(dist, dx))
+                        {
+                            break;
+                        }
                         if (dist <= approachGoal)
                         {
                             Face(dx);
@@ -1998,7 +2066,7 @@ namespace NineSolsMemoryPractice
                         {
                             break;
                         }
-                        if (RollsOutOfBlast())
+                        if (LeavesBlast())
                         {
                             break;
                         }
@@ -2025,6 +2093,7 @@ namespace NineSolsMemoryPractice
 
         private void LateUpdate()
         {
+            ClearBoxesLate();
             StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();
@@ -2412,6 +2481,7 @@ namespace NineSolsMemoryPractice
                     return;
                 }
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} HIT player dmg={__state - __instance.currentValue:F0} taken={__result} by {damageDealer.name} in {Current.ModeName} pstate={Player.i.CurrentStateType}");
+                Rec($"LANDED {__state - __instance.currentValue:F0}");
                 if (__result)
                 {
                     Current.OnPlayerHit(damageDealer);

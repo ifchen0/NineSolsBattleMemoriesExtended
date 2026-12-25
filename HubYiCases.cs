@@ -401,6 +401,9 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo("[HubYi] ===== test phase cases");
             var item = TestOnly.Split(',').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("case="));
             var only = item != null ? item.Substring(5).Split('|').Where(x => x.Length > 0).ToArray() : new string[0];
+            // "times=N": each case N times, for how often one fails by chance
+            var many = TestOnly.Split(',').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("times="));
+            int times = many != null && int.TryParse(many.Substring(6), out int n) ? n : 1;
             var weapons = player.weaponDataCollection;
             var savedWeapon = weapons.current;
             var endure = player.mainAbilities.EndureFooExplodeJade;
@@ -415,7 +418,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -479,8 +482,13 @@ namespace NineSolsMemoryPractice
                         boss.healAfterEscape = false;
                         boss.lastRetreatAt = -99f;
                         boss.lastPlayerArrowAt = -99f;
+                        boss.lastBlockedAt = -99f;
+                        boss.detonateFrom = -9f;
+                        boss.homingWaitAt = -99f;
                         boss.blitzReadyAt = 0f;
                         boss.yiRollReadyAt = 0f;
+                        boss.airRolled = false;
+                        boss.airPalmed = false;
                         boss.DropHold("case reset");
                         player.transform.position = home;
                         player.Facing = Facings.Right;

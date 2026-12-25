@@ -133,20 +133,13 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Jumps from the ground with a plan, keeping the run speed when it was running.</summary>
-        private void StartAir(AirPlan p)
+        /// <summary>The air mode from where he is, with the speed he has.</summary>
+        private void BeginAir(AirPlan p, Vector2 speed)
         {
-            var st = Air;
-            if (st == null)
-            {
-                ToIdle(0.5f);
-                return;
-            }
-            AddFollowUp(p);
             plan = p;
             var player = Player.i;
             steerSide = player != null && player.transform.position.x < transform.position.x ? -1 : 1;
-            // A jump out of a run keeps the run's speed
-            vel = new Vector2(runVel, 0f);
+            vel = speed;
             airTime = 0f;
             airStartX = transform.position.x;
             peakY = 0f;
@@ -162,6 +155,39 @@ namespace NineSolsMemoryPractice
             queue.Clear();
             puppet.MoveScale = 0f;
             SetMode(Mode.Air);
+        }
+
+        /// <summary>Player.airDodgeCount: one roll in the air, given back by the ground and not by a hit.</summary>
+        private bool airRolled;
+
+        /// <summary>Player.airFooAttackCount: one palm in the air, given back by the ground.</summary>
+        private bool airPalmed;
+
+        /// <summary>Out of a hurt in the air with a roll, as PlayerHurtState's dodge check lets the player.</summary>
+        private void AirRollOutOfHurt(int dir)
+        {
+            hurtVel = 0f;
+            hurtVelY = 0f;
+            BeginAir(new AirPlan { Name = "HurtAirRoll", Steer = Steer.None, After = 0.1f }, Vector2.zero);
+            // The plan's own act is the roll; no second jump
+            acted = true;
+            airJumpUsed = true;
+            airMoveX = 0;
+            puppet.Facing = dir;
+            StartSegment("AirDash");
+        }
+
+        private void StartAir(AirPlan p)
+        {
+            var st = Air;
+            if (st == null)
+            {
+                ToIdle(0.5f);
+                return;
+            }
+            AddFollowUp(p);
+            // A jump out of a run keeps the run's speed
+            BeginAir(p, new Vector2(runVel, 0f));
             // The jump frame is still on the ground: the run accelerates toward the held direction
             airMoveX = SteerX();
             if (airMoveX != 0)
@@ -498,6 +524,7 @@ namespace NineSolsMemoryPractice
             }
             segment = c;
             segmentName = name;
+            airRolled |= name == "AirDash";
             segmentTime = 0f;
             segmentIdx = 0;
             segmentOrigin = transform.position;
@@ -506,6 +533,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             SetAttackDir();
             StepSegment(0f);
+            DodgesFromStart(c);
         }
 
         /// <summary>A recorded air action: position and states as recorded, then its exit velocity.</summary>

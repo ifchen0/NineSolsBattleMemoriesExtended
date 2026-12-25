@@ -26,6 +26,35 @@ namespace NineSolsMemoryPractice
             // Standing in the blast: away from it, in the open and with the wall behind
             yield return new Case { Id = "D-08", Gap = 300f, Weapon = Bow.Exploding, Setup = InBlast, Watch = 2.5f, Check = r => Need((r.Has("out of the blast"), "no roll out of the blast"), (r.Count("HURT Explosion") <= 2, $"{r.Count("HURT Explosion")} blast hits")) };
             yield return new Case { Id = "D-09", Gap = 300f, Weapon = Bow.Exploding, Setup = InBlastAtWall, Watch = 2.5f, Check = r => Need((r.Has("out of the blast"), "no roll out of the blast"), (r.Count("HURT Explosion") <= 2, $"{r.Count("HURT Explosion")} blast hits")) };
+            // Hit by the blast in the air: rolled out of there, not lifted by each hit until it ends
+            yield return new Case { Id = "D-12", Gap = 300f, Weapon = Bow.Exploding, Setup = InBlast, Input = HopInBlast, Watch = 2.5f, Check = r => Need((r.Has("MARK hop"), "no hop"), (r.Has("air roll left out of the blast") || r.Has("air roll right out of the blast"), "no air roll out of the blast"), (r.Count("HURT Explosion") <= 4, $"{r.Count("HURT Explosion")} blast hits")) };
+            // In the blast with the roll on its cooldown: out with the palm
+            yield return new Case { Id = "D-13", Gap = 300f, Weapon = Bow.Exploding, YiChi = 2, Setup = InBlastNoRoll, Watch = 2f, Check = r => Need((r.Has("out of the blast on"), "no palm out of the blast"), (r.Count("HURT Explosion") <= 3, $"{r.Count("HURT Explosion")} blast hits")) };
+            // An arrow no parry stops, in the air with no roll: the palm through it, not knocked out of
+            yield return new Case { Id = "C-08", Gap = 250f, Weapon = Bow.Exploding, YiChi = 2, Input = NoRollThenArrow, Watch = 2f, Check = r => Need((r.Has("air palm through the Arrow"), "no air palm"), (!r.Between("air palm through", "no such event", "-> Hurt"), "knocked out of the palm")) };
+            // No roll and no chi: nothing the player could not do
+            yield return new Case { Id = "C-09", Gap = 250f, Weapon = Bow.Exploding, YiChi = 0, Input = NoRollThenArrow, Watch = 2f, Check = r => Need((r.Has("no air roll left"), "not read"), (!r.Has("air roll away"), "rolled on the cooldown")) };
+        }
+
+        private static IEnumerator InBlastNoRoll(HubYi boss, Player player, CaseRun run)
+        {
+            yield return InBlast(boss, player, run);
+            boss.yiRollReadyAt = Time.time + 1.5f;
+        }
+
+        private static IEnumerator NoRollThenArrow(HubYi boss, Player player, CaseRun run)
+        {
+            boss.yiRollReadyAt = Time.time + 3f;
+            yield return JumpThen("Arrow", 0.05f)(boss, player, run);
+        }
+
+        /// <summary>Yi put just off the ground in the blast, where its next hit finds him in the air.</summary>
+        private static IEnumerator HopInBlast(HubYi boss, Player player, CaseRun run)
+        {
+            Rec("MARK hop");
+            boss.transform.position += new Vector3(0f, 15f, 0f);
+            boss.KnockBack(0f, 100f, "HurtInAirKnockBack");
+            yield return null;
         }
 
         /// <summary>Three arrows' blasts, one or two hits of each before he is out (without the way out: about 25).</summary>

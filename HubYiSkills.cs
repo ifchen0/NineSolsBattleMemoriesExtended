@@ -154,8 +154,8 @@ namespace NineSolsMemoryPractice
             Face(dx);
             Think($"counter stance for the arrow at {dist:F0}");
             StartCounter();
-            // Kept until the shot comes (or the stance runs out)
-            counterHoldFor = 99f;
+            // Kept for the shot, not always as long as it can be: the player waited the full 1.85 s out
+            counterHoldFor = YiRandom.Range(0.6f, 1.25f);
             return true;
         }
 
@@ -231,10 +231,15 @@ namespace NineSolsMemoryPractice
                 case CounterPhase.Prepare:
                     {
                         float t = PhaseTime;
+                        if (counterReleaseAt < 0f && t >= PreparedAt && t < PrepareLockAt && LeavesStance(t, dx))
+                        {
+                            break;
+                        }
                         bool letGo = counterReleaseAt >= 0f ? t >= counterReleaseAt : t >= counterHoldFor;
                         // A release after CanMove does nothing; the stance runs out at Done
                         if (letGo && t >= PreparedAt && t < PrepareLockAt)
                         {
+                            Rec("let go of the stance");
                             Face(dx);
                             CounterTo(CounterPhase.Defense, "ParryCounterDefense");
                         }
@@ -251,6 +256,48 @@ namespace NineSolsMemoryPractice
                     }
                     break;
             }
+        }
+
+        /// <summary>The share of stances nothing came at that end in the counter let go all the same.</summary>
+        private const float StanceBluffRate = 0.2f;
+
+        /// <summary>
+        /// Nothing came at the stance: out of it by an attack or a roll, as PlayerCounterPrepareState lets the
+        /// player once prepared, and only now and then by the counter, whose empty end is open to a hit. A charge
+        /// glowing in reach is what the stance is for: waited for to the last moment, then rolled from.
+        /// </summary>
+        private bool LeavesStance(float t, float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            bool charge = Player.i != null && ChargeShows(Player.i) && dist < ChargeReach;
+            if (t < (charge ? Mathf.Max(counterHoldFor, PrepareLockAt - 0.1f) : counterHoldFor))
+            {
+                return false;
+            }
+            if (!charge && (testPick == "bluff" || (testPick != "leave" && YiRandom.Value < StanceBluffRate)))
+            {
+                return false;
+            }
+            bool hits = !charge && dist < DashAttackReach + 30f;
+            if (!hits && !RollCooled)
+            {
+                return false;
+            }
+            Think($"leaves the stance at {dist:F0}: {(hits ? "attack" : "roll")}{(charge ? " (a charge in reach)" : "")}");
+            Face(dx);
+            if (!hits)
+            {
+                RollThrough(dx);
+            }
+            else if (dist < ComboRange + 10f)
+            {
+                Combo(YiRandom.Value);
+            }
+            else
+            {
+                DashAttack(dist);
+            }
+            return true;
         }
 
         /// <summary>Test hook: the counter let go at once, its window open.</summary>
@@ -326,7 +373,7 @@ namespace NineSolsMemoryPractice
 
         // ---- Heal ----
 
-        /// <summary>The player's potion heal as a share of the player's health, applied to the boss's.</summary>
+        /// <summary>The player's potion heal as a share of the player's health, applied to ScaleHp.</summary>
         private float HealAmount
         {
             get
@@ -336,7 +383,7 @@ namespace NineSolsMemoryPractice
                 {
                     return 0f;
                 }
-                return player.potion.healAmountData.Value / player.health.maxHealth.Value * MaxHp;
+                return player.potion.healAmountData.Value / player.health.maxHealth.Value * ScaleHp;
             }
         }
 
@@ -355,12 +402,32 @@ namespace NineSolsMemoryPractice
         private bool healAfterEscape;
 
         /// <summary>Drinks when there is room: far from the player, or right after breaking away for it; never into an attack.</summary>
-        private bool HealsNow(float dist, PlayerStateType ps)
+        private bool HealsNow(float dist, float dx, PlayerStateType ps)
         {
             bool after = healAfterEscape;
             healAfterEscape = false;
             if (!CanHeal || IsThreat(ps) || dist < (after ? HealAfterEscapeMin : HealFar))
             {
+                return false;
+            }
+            if (HomingOut)
+            {
+                healAfterEscape = after;
+                return WaitsForHoming(dist);
+            }
+            // A charge held near: out of the slash's reach first, then the drink
+            if (ChargeNearDrink(dist))
+            {
+                healAfterEscape = after;
+                Think($"no drink at {dist:F0}: the charge first");
+                return ClearsCharge(dist, dx, DrinkChargeSafe);
+            }
+            // The blast on its way would cut the drink (play 2026-12-25: begun 0.29 s before it)
+            float blastIn = detonateFrom + DetonateBlastAt - Time.time;
+            if (TalismanOnMe && blastIn > 0f && blastIn < HealDone / QuickHealSpeed + 0.05f)
+            {
+                healAfterEscape = after;
+                Think($"no drink: the blast comes in {blastIn:F2}");
                 return false;
             }
             Think($"drink at {dist:F0}{(after ? " after the break away" : "")}");

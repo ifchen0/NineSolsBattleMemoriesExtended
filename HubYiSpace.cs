@@ -52,6 +52,26 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // The band is inside a full charge's reach: left for as long as one is held
+            int back = dx > 0f ? -1 : 1;
+            if (InChargeReach(dist) && !(stepDir == back && Time.time < stepUntil))
+            {
+                if (dist > BehindRollMax && LeavesCharge(dist, dx))
+                {
+                    if (mode != Mode.Space)
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    Answer(Read.ChargeHold, dx);
+                    if (mode != Mode.Space)
+                    {
+                        return;
+                    }
+                }
+            }
             // The player stepping in is answered a reaction time later
             bool near = dist < SpaceAnswer;
             if (near && !playerWasNear && answerAt < 0f)
@@ -92,11 +112,22 @@ namespace NineSolsMemoryPractice
                 {
                     return;
                 }
+                if (dist < ChargeReach + 60f && ChargeWins(dist))
+                {
+                    // Decided as a charge, not stepped into
+                    ToIdle(0f);
+                    return;
+                }
                 StepIn(dx);
                 return;
             }
-            // Keep the band with a short run; away turns the back, as the player does
+            // Keep the band with a short run; away turns the back, as the player does. The band is inside a full
+            // charge's reach: not walked into while one is held
             int toward = dx > 0f ? 1 : -1;
+            if (dist > SpaceFar + 10f && dist < ChargeReach + 60f && ChargeWins(dist))
+            {
+                return;
+            }
             if (dist > SpaceFar + 10f)
             {
                 Step(toward, Mathf.Min(StepMax, (dist - SpaceFar) / RunSpeed + StepMin));

@@ -66,7 +66,7 @@ namespace NineSolsMemoryPractice
                 explodeEvent = new UnityEngine.Events.UnityEvent<ExplodeData>(),
                 expiredEvent = new UnityEngine.Events.UnityEvent(),
             };
-            playerFoo.BindFooHitEvent(er, er, d => mode != Mode.Dead && !ShieldStopsTalisman(d));
+            playerFoo.BindFooHitEvent(er, er, d => mode != Mode.Dead && Time.time >= dodgeUntil && !ShieldStopsTalisman(d));
             playerFoo.events.depositEvent.AddListener(d =>
             {
                 Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} player talisman stuck");
@@ -143,6 +143,28 @@ namespace NineSolsMemoryPractice
                 return;
             }
             Think($"the detonation cannot be broken{(endures ? " (無懼玉)" : "")} at {dist:F0} ({left:F2}s left)");
+        }
+
+        /// <summary>How often Yi stays and swings with a talisman just stuck on him, instead of getting away.</summary>
+        private const float TradeBlastRate = 0.6f;
+
+        /// <summary>
+        /// Out of the hurt of the palm that stuck: the blast comes whatever he does, about 0.9 s later, and the
+        /// player stands there charging it. The combo takes that time (without 無懼玉 it even cancels the blast);
+        /// always rolling away gave the player the full charge for free (play 2026-12-25: 10 of 11).
+        /// </summary>
+        private bool TradesForBlast(Read s, float dx)
+        {
+            float dist = Mathf.Abs(dx);
+            if (!TalismanOnMe || (s != Read.GroundPalm && s != Read.AirPalm) || dist > ComboRange + 10f || testGuard.HasValue
+                || (testPick != "trade" && YiRandom.Value >= TradeBlastRate))
+            {
+                return false;
+            }
+            Think($"stays with the talisman on and swings at {dist:F0}");
+            Face(dx);
+            Combo(1f);
+            return true;
         }
 
         /// <summary>A talisman of the player's still on the boss comes off with it.</summary>

@@ -601,7 +601,7 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
-            internalPerSecond = 30f * MaxHp / 240f;
+            internalPerSecond = 30f * ScaleHp / 240f;
             internalStartAfter = 3f;
             var player = Player.i;
             var up = player != null ? Traverse.Create(player.health).Field("_internalDamageUpdater").GetValue<InternalDamageUpdater>() : null;
@@ -609,7 +609,7 @@ namespace NineSolsMemoryPractice
             {
                 if (up.RecoverPerSecondStat != null)
                 {
-                    internalPerSecond = up.RecoverPerSecondStat.Stat.BaseValue / player.health.maxHealth.Value * MaxHp;
+                    internalPerSecond = up.RecoverPerSecondStat.Stat.BaseValue / player.health.maxHealth.Value * ScaleHp;
                 }
                 if (up.StartRecoverAfterStat != null)
                 {
@@ -717,8 +717,8 @@ namespace NineSolsMemoryPractice
         /// <summary>The counter stance from the decision at 40-100 (8% without injury to move).</summary>
         private const float CounterStanceRateInjured = 0.3f;
 
-        /// <summary>The player's health per boss health: internal injury is moved in the player's units.</summary>
-        private float PlayerScale => Player.i != null ? Player.i.health.maxHealth.Value / MaxHp : 1f;
+        /// <summary>The player's health per boss health (ScaleHp): internal injury is moved in the player's units.</summary>
+        private float PlayerScale => Player.i != null ? Player.i.health.maxHealth.Value / ScaleHp : 1f;
 
         /// <summary>The most a counter moves over (PlayerStatData.JadeTransferChipDamage), in player health.</summary>
         private float TransferCap => Player.i != null && Player.i.statData.JadeTransferChipDamage != null ? Player.i.statData.JadeTransferChipDamage.Value : 0f;
@@ -762,7 +762,8 @@ namespace NineSolsMemoryPractice
 
         private bool CounterStanceForTransfer(float dx, float rate, string why)
         {
-            if (Airborne || Holding || !InternalHigh || Mathf.Abs(dx) >= CounterStanceNear || YiRandom.Value >= rate)
+            // The palm goes through the stance (play 2026-12-25: 4 of 4)
+            if (Airborne || Holding || !InternalHigh || Mathf.Abs(dx) >= CounterStanceNear || PalmPossible(Mathf.Abs(dx)) || YiRandom.Value >= rate)
             {
                 return false;
             }
@@ -779,11 +780,11 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private bool CounterForParry(float dx)
         {
-            if (Airborne || chargeKept || Holding || mode == Mode.Counter || !InternalHigh || (!forceJades && YiRandom.Value >= CounterForParryRate))
+            if (Airborne || chargeKept || Holding || mode == Mode.Counter || !InternalHigh || PalmPossible(Mathf.Abs(dx)) || (!forceJades && YiRandom.Value >= CounterForParryRate))
             {
                 return false;
             }
-            if (ArrowParriable && (ArrowsChasing || Time.time - lastPlayerArrowAt < HomingShotFresh))
+            if (HomingOut || (ArrowParriable && Time.time - lastPlayerArrowAt < HomingShotFresh))
             {
                 return false;
             }

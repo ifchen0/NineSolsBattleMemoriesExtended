@@ -22,8 +22,9 @@ namespace NineSolsMemoryPractice
         private Transform arrowTarget;
 
         /// <summary>
-        /// Whether the player's arrow is stopped by a parry: only the homing one (追蹤箭) is; the first two
-        /// (穿雲箭 and the exploding arrow) go through it, as in the game.
+        /// Whether the arrow the player shoots now is stopped by a parry: only the homing one (追蹤箭) is; the
+        /// first two (穿雲箭 and the exploding arrow) go through it, as in the game. This is the bow in hand: an
+        /// arrow that hits is judged by itself (IsHomingArrow), as the bow may have been changed since.
         /// </summary>
         private static bool ArrowParriable
         {
@@ -59,6 +60,12 @@ namespace NineSolsMemoryPractice
         private static bool FromAfar(EffectDealer d)
         {
             return d != null && (d.detailType == EffectDetailType.Ranged || IsPlayerArrow(d) || IsArrowBlast(d));
+        }
+
+        /// <summary>A hit of a 追蹤箭: the arrow that hit, whatever bow is in hand by now.</summary>
+        private static bool IsHomingArrow(EffectDealer d)
+        {
+            return d != null && d.GetComponentInParent<PlayerArrowProjectileFollower>(true) != null;
         }
 
         /// <summary>A hit of 穿雲箭 (its shot's object is named for it).</summary>
@@ -220,6 +227,10 @@ namespace NineSolsMemoryPractice
                         chasingArrows.Add(__instance);
                     }
                     Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} homing arrow {__instance.name} chases Yi from {d.magnitude:F0}");
+                }
+                else
+                {
+                    looseHomingAt = Time.time;
                 }
             }
         }

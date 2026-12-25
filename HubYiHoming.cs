@@ -56,6 +56,41 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>When a homing arrow was last in the air without a target yet: still on its way to Yi.</summary>
+        private static float looseHomingAt = -99f;
+
+        /// <summary>
+        /// A homing arrow in the air, chasing or about to, whatever bow the player holds by now: it is back about
+        /// every 0.6 s, sooner than a drink (0.5 s and the way back to the stand) or the shield (0.8 s) is through.
+        /// </summary>
+        private bool HomingOut => ArrowsChasing || Time.time - looseHomingAt < 0.1f;
+
+        /// <summary>The longest wait for the arrows to end before a drink (one lives about 2.8 s); then on with the fight.</summary>
+        private const float HomingWaitMax = 3f;
+
+        private float homingWaitFrom = -99f;
+        private float homingWaitAt = -99f;
+
+        /// <summary>
+        /// Room to drink, but a homing arrow is still out: stands ready to parry it instead (play 2026-12-25: three
+        /// drinks in a row broken by the one arrow). False once waited out: shots kept coming.
+        /// </summary>
+        private bool WaitsForHoming(float dist)
+        {
+            if (Time.time - homingWaitAt > 1f)
+            {
+                homingWaitFrom = Time.time;
+                Think($"no drink at {dist:F0}: a homing arrow is out");
+            }
+            homingWaitAt = Time.time;
+            if (Time.time - homingWaitFrom > HomingWaitMax)
+            {
+                return false;
+            }
+            ToIdle(0.1f);
+            return true;
+        }
+
         private void PruneArrows()
         {
             var target = arrowTarget;

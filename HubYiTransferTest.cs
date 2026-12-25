@@ -48,6 +48,8 @@ namespace NineSolsMemoryPractice
                     boss.Face(-1f);
                     float yiHp = boss.hp, yiInternal = boss.internalInjury, playerHp = player.health.CurrentHealthValue;
                     Plugin.Log.LogInfo($"[HubYi] transfer case {what} start: yi hp={yiHp:F0} internal={yiInternal:F0} moves={boss.TransferNow:F0} high={boss.InternalHigh} player hp={playerHp:F0}");
+                    // Let go into the counter, not left by an attack or a roll
+                    testPick = "bluff";
                     boss.StartCounter();
                     boss.counterHoldFor = 0.3f;
                     float t0 = Time.time;
@@ -70,6 +72,7 @@ namespace NineSolsMemoryPractice
             {
                 FakePlayer.Set(FakePlayer.Button.Attack, false);
                 FakePlayer.Detach();
+                testPick = null;
                 standStill = false;
                 if (parry != null)
                 {
