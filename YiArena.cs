@@ -519,7 +519,7 @@ namespace NineSolsMemoryPractice
                 Plugin.Log.LogInfo($"[YiArena] test: died, room loaded again={entered > before}");
                 yield return new WaitForSecondsRealtime(7f);
                 Plugin.Log.LogInfo($"[YiArena] test: escort after a death={FindObjectOfType<YiEscort>() != null}");
-                yield return new WaitForSecondsRealtime(6f);
+                yield return new WaitForSecondsRealtime(7f);
                 Plugin.Log.LogInfo($"[YiArena] test: escort gone in the fight={FindObjectOfType<YiEscort>() == null}");
                 player = Player.i;
                 player.health.BecomeInvincible(Plugin.Instance.GetComponent<AutoTester>());

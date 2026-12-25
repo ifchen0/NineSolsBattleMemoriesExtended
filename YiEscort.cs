@@ -22,12 +22,12 @@ namespace NineSolsMemoryPractice
         /// <summary>Pictures not there by then would have the two appear in plain sight.</summary>
         private const float WaitUntil = 4f;
         private const int LatePerFrame = 3;
-        /// <summary>Played for each of the two as he leaves: the small teleporting wizard's, not Huanxian's own, which is far too grand here.</summary>
-        private const string LeaveSound = "EnemySFX_TeleportWizard_Disappear", LeaveSoundBank = "Phoenix_TeleportWizard";
+        /// <summary>Played for each of the two as he leaves: Huanxian's own, from when he vanishes in his fight.</summary>
+        private const string LeaveSound = "EnemySFX_BossPhoenix_TeleportDisappear", LeaveSoundBank = "MiniBoss_TeleportWizard";
         /// <summary>1 is as loud as in a fight.</summary>
         private const float LeaveSoundVolume = 0.5f;
         /// <summary>Seconds: the sound stops with the object that plays it, and it is longer than the bars.</summary>
-        private const float LeaveSoundLength = 3f;
+        private const float LeaveSoundLength = 5f;
 
         private sealed class Guard
         {
