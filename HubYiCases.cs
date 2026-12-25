@@ -418,7 +418,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -481,6 +481,8 @@ namespace NineSolsMemoryPractice
                         boss.healEscapeUsed = false;
                         boss.healAfterEscape = false;
                         boss.lastRetreatAt = -99f;
+                        boss.landedAt = -99f;
+                        boss.leftAt = -99f;
                         boss.lastPlayerArrowAt = -99f;
                         boss.lastBlockedAt = -99f;
                         boss.detonateFrom = -9f;

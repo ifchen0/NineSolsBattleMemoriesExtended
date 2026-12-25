@@ -507,7 +507,7 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeHold:
-                    if (testPick == "ignorehold")
+                    if (testPick == "ignorehold" || (dist > BehindRollMax && MeetsCharge(dist, dx)))
                     {
                         break;
                     }

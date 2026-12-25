@@ -720,6 +720,7 @@ namespace NineSolsMemoryPractice
                     {
                         lie = Lie.None;
                         ToIdle(0.1f);
+                        LeavesFree("up from the knock down");
                     }
                     return true;
             }
@@ -1739,6 +1740,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // It landed: the player's palm comes as his hurt lets it, into the rest of the combo
+            if (LeavesLanded())
+            {
+                return;
+            }
             if (queue.Count == 0)
             {
                 closeIns = 0;
@@ -1994,6 +2000,11 @@ namespace NineSolsMemoryPractice
                     {
                         NextAttack();
                     }
+                    else if (queue.Count == 0 && playing != "AttackCharged" && JustLanded && SwingBreaks)
+                    {
+                        // The combo's last swing landed: out of the rest of it, as the player may
+                        LeavesLanded();
+                    }
                     break;
                 case Mode.Move:
                     StepMove();
@@ -2087,6 +2098,10 @@ namespace NineSolsMemoryPractice
                             {
                             }
                             else if (parriedRecoil && DodgesPalm(dx, "out of the parried swing"))
+                            {
+                            }
+                            // Out of an accurately parried swing that was already asked; the roll on its cooldown was not
+                            else if (!(parriedRecoil && RollCooled) && LeavesFree("out of the hurt"))
                             {
                             }
                             else if (InPattern || !EscapeAfterHurt(dx))

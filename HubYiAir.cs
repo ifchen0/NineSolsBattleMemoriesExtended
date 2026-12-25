@@ -609,6 +609,11 @@ namespace NineSolsMemoryPractice
                 Face(player.transform.position.x - transform.position.x);
             }
             ToIdle(plan != null ? plan.After : 0.3f, airMoveX != 0 ? "FallToGround_Forward" : "FallToGround");
+            // In a rhythm pattern the landing is a beat of its own
+            if (!InPattern)
+            {
+                LeavesFree("as he lands");
+            }
         }
 
         /// <summary>The air state for the ModeName log.</summary>

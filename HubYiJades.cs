@@ -334,6 +334,10 @@ namespace NineSolsMemoryPractice
             }
             dealer.GetComponentInParent<YiBlade>()?.Spend("hit");
             HitRecover(dealer);
+            if (mode == Mode.Attack || mode == Mode.Move)
+            {
+                landedAt = Time.time;
+            }
         }
 
         /// <summary>Plays a hit effect where a hit box meets the player's body, facing the way Yi does.</summary>

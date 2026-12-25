@@ -49,7 +49,7 @@ namespace NineSolsMemoryPractice
         private bool ChargeWins(float dist, float runTo = -1f)
         {
             var p = Player.i;
-            if (p == null || testPick != null || !ChargeShows(p))
+            if (p == null || !ChargePickFree || !ChargeShows(p))
             {
                 return false;
             }
@@ -66,7 +66,7 @@ namespace NineSolsMemoryPractice
         private bool InChargeReach(float dist)
         {
             var p = Player.i;
-            return p != null && testPick == null && dist < ChargeSafe && ChargeShows(p)
+            return p != null && ChargePickFree && dist < ChargeSafe && ChargeShows(p)
                 && (ChargeWins(dist) || ChargeFullIn(p) < (ChargeSafe - dist) / RunSpeed + 0.2f);
         }
 
@@ -103,6 +103,10 @@ namespace NineSolsMemoryPractice
             if (RollCooled && !RetreatedRecently)
             {
                 BackOff(dx, "the full charge", false);
+                return true;
+            }
+            if (MeetsCharge(dist, dx))
+            {
                 return true;
             }
             if (mode != Mode.Space)
@@ -188,9 +192,11 @@ namespace NineSolsMemoryPractice
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
         private void BreakCharge(float dist, float dx)
         {
-            // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140)
+            // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140).
+            // No kick at a player in the air: met there, the charge lets go first (play 2026-12-25: twice)
             var picks = new List<string> { "swing" };
-            if (dist > 60f)
+            bool kicks = dist > 60f && Player.i.IsOnGround;
+            if (kicks)
             {
                 picks.Add("kick");
             }
@@ -207,7 +213,7 @@ namespace NineSolsMemoryPractice
                 {
                     picks.Add("through");
                 }
-                if (dist > 60f)
+                if (kicks)
                 {
                     picks.Add("kick");
                 }
