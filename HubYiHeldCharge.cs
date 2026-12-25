@@ -23,7 +23,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             bool parriable = s == Read.Swing || s == Read.AirSwing || s == Read.DashIn || s == Read.Other || s == Read.ChargeRelease;
-            if (!(parriable && Mathf.Abs(dx) < 130f) && !(s == Read.Arrow && ArrowParriable))
+            if (!(parriable && Mathf.Abs(dx) < 130f) && !(s == Read.Arrow && shotParriable))
             {
                 return false;
             }
@@ -177,7 +177,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             bool blockable = th.Wins.TrueForAll(w => !w.Unblockable);
-            if (blockable && (th.Move != PMove.Arrow || ArrowParriable))
+            if (blockable && (th.Move != PMove.Arrow || shotParriable))
             {
                 Think($"parry the {th.Move} keeping the charge");
                 chargeKept = true;

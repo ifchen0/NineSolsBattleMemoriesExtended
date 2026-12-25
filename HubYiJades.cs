@@ -788,7 +788,7 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
-            if (HomingOut || (ArrowParriable && Time.time - lastPlayerArrowAt < HomingShotFresh))
+            if (HomingOut || (shotParriable && Time.time - lastPlayerArrowAt < HomingShotFresh))
             {
                 return false;
             }

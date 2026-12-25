@@ -44,6 +44,22 @@ namespace NineSolsMemoryPractice
         /// <summary>From the shot's start to the arrow leaving the bow.</summary>
         private const float ArrowLeavesAt = 0.3f;
 
+        /// <summary>Each frame of a shot until its arrow leaves: the bow in hand, for the answers and the prediction.</summary>
+        private void NoteBow()
+        {
+            shotParriable = ArrowParriable;
+            if (threat == null || threat.Move != PMove.Arrow)
+            {
+                return;
+            }
+            for (int i = 0; i < threat.Wins.Count; i++)
+            {
+                var w = threat.Wins[i];
+                w.Unblockable = !shotParriable;
+                threat.Wins[i] = w;
+            }
+        }
+
         /// <summary>
         /// 穿雲箭 in hand: the counter stance is taken ahead for it. It hits 0.33 s after the shot starts from 150 as
         /// from 450 (test arrowcounter), so a fixed release meets it. The counter stops 追蹤箭 too, as every direct

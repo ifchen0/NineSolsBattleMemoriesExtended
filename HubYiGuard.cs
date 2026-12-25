@@ -329,7 +329,7 @@ namespace NineSolsMemoryPractice
                 return true;
             }
             // A homing arrow follows a roll back (test I-05: hit as the roll ended)
-            if (!(s == Read.Arrow && ArrowParriable) && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
+            if (!(s == Read.Arrow && shotParriable) && Retreats(0.2f) && GuardHit(Guard.RollBack, th, dx) < 0f)
             {
                 BackOff(dx, $"the {s}", s == Read.Swing || s == Read.AirSwing || s == Read.Other || s == Read.GroundPalm || s == Read.AirPalm);
                 return true;

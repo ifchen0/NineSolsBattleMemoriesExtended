@@ -27,6 +27,11 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "D-23-exploding", Gap = 300f, Weapon = Bow.Exploding, Setup = KnockedDown, Input = ShotThenSwap(0.7f, Bow.Homing, true), Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("the Arrow lying down") || r.Has("the Arrow getting up"), "no roll from the arrow")) };
             yield return new Case { Id = "D-23-homing", Gap = 300f, Weapon = Bow.Homing, Setup = KnockedDown, Input = ShotThenSwap(0.7f, Bow.Piercing, true), Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (!r.Has("the Arrow lying down") && !r.Has("the Arrow getting up"), "rolled from a homing arrow")) };
             yield return new Case { Id = "C-10", Gap = 250f, Weapon = Bow.Exploding, YiChi = 2, Input = AirShotThenSwap, Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("air palm through the Arrow"), "no air palm")) };
+            // The same standing: parried, though the bow in hand by then is another; changed ahead of the arrow, it is
+            // the new bow's; and no parry with his own charge kept against the exploding one
+            yield return new Case { Id = "A-52-homing", Gap = 300f, Weapon = Bow.Homing, Force = Guard.Parry, Input = SwapThenAnswer(Bow.Piercing), Watch = 2.5f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("think: parry the Arrow"), "not parried"), (r.Has("PARRY"), "the parry met nothing")) };
+            yield return new Case { Id = "A-52-early", Gap = 300f, Weapon = Bow.Piercing, Force = Guard.Parry, Input = SwapInShot(Bow.Homing), Watch = 2.5f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("think: parry the Arrow"), "not parried"), (r.Has("PARRY"), "the parry met nothing")) };
+            yield return new Case { Id = "A-52-charge", Gap = 300f, Weapon = Bow.Exploding, Input = SwapThenKeepCharge, Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("MARK charge up"), "no charge"), (!r.Has("keeping the charge"), "parried the exploding arrow")) };
             // A dash slash at Yi lying down: the roll waits for its moment
             yield return new Case { Id = "D-11", Gap = 20f, Setup = KnockedDown, Input = AfterFall("DashAttack"), Watch = 2.5f, Check = r => Need((r.Has("lying down") || r.Has("getting up"), "no roll from the slash"), (r.YiClean, "Yi hurt")) };
             // Standing in the blast: away from it, in the open and with the wall behind
@@ -51,10 +56,10 @@ namespace NineSolsMemoryPractice
         /// <summary>An arrow, and another bow in hand as soon as it has left; Yi's roll ready only then, or as it is.</summary>
         private static Func<HubYi, Player, CaseRun, IEnumerator> ShotThenSwap(float delay, Bow to, bool rollLate)
         {
-            return (boss, player, run) => ShotThenSwapRun(boss, player, delay, to, rollLate);
+            return (boss, player, run) => ShotThenSwapRun(boss, player, delay, to, rollLate, ArrowLeavesAt + 0.02f);
         }
 
-        private static IEnumerator ShotThenSwapRun(HubYi boss, Player player, float delay, Bow to, bool rollLate)
+        private static IEnumerator ShotThenSwapRun(HubYi boss, Player player, float delay, Bow to, bool rollLate, float swapAt)
         {
             yield return new WaitForSeconds(delay);
             boss.StartCoroutine(PlayerMoveMeter.Perform("Arrow"));
@@ -68,7 +73,7 @@ namespace NineSolsMemoryPractice
             {
                 boss.yiRollReadyAt = shot + ArrowLeavesAt + 0.05f;
             }
-            while (Time.time - shot < ArrowLeavesAt + 0.02f)
+            while (Time.time - shot < swapAt)
             {
                 yield return null;
             }
@@ -86,15 +91,51 @@ namespace NineSolsMemoryPractice
         {
             boss.yiRollReadyAt = Time.time + 3f;
             boss.YiJumpsUp();
-            boss.StartCoroutine(ShotThenSwapRun(boss, player, 0.05f, Bow.Homing, false));
+            yield return SwapUnread(boss, player, run, Bow.Homing);
+            boss.AirReact(Read.Arrow, player.transform.position.x - boss.transform.position.x);
+            yield return new WaitForSeconds(1.5f);
+        }
+
+        /// <summary>A shot and the bow changed after it, with Yi not reading the shot meanwhile.</summary>
+        private static IEnumerator SwapUnread(HubYi boss, Player player, CaseRun run, Bow to)
+        {
+            boss.StartCoroutine(ShotThenSwapRun(boss, player, 0.05f, to, false, ArrowLeavesAt + 0.02f));
             float t0 = Time.time;
             while (!run.Has("MARK swapped") && Time.time - t0 < 1f)
             {
                 boss.seen = Read.None;
                 yield return null;
             }
-            boss.AirReact(Read.Arrow, player.transform.position.x - boss.transform.position.x);
-            yield return new WaitForSeconds(1.5f);
+        }
+
+        /// <summary>Yi standing, the arrow answered only once the bow is changed.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> SwapThenAnswer(Bow to)
+        {
+            return (boss, player, run) => SwapThenAnswerRun(boss, player, run, to);
+        }
+
+        private static IEnumerator SwapThenAnswerRun(HubYi boss, Player player, CaseRun run, Bow to)
+        {
+            yield return SwapUnread(boss, player, run, to);
+            boss.Answer(Read.Arrow, player.transform.position.x - boss.transform.position.x);
+        }
+
+        /// <summary>The bow changed in the shot, before the arrow leaves; Yi reads the shot as ever.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> SwapInShot(Bow to)
+        {
+            return (boss, player, run) => ShotThenSwapRun(boss, player, 0.05f, to, false, 0.08f);
+        }
+
+        /// <summary>Yi's full charge up on the ground as the exploding arrow comes, the homing bow in hand by then.</summary>
+        private static IEnumerator SwapThenKeepCharge(HubYi boss, Player player, CaseRun run)
+        {
+            yield return SwapUnread(boss, player, run, Bow.Homing);
+            boss.SetMode(Mode.ChargeUp);
+            boss.chargeStage = 3;
+            boss.chargeAir = false;
+            Rec("MARK charge up");
+            boss.ParryKeepingCharge(Read.Arrow, player.transform.position.x - boss.transform.position.x);
+            boss.ToIdle(0.5f);
         }
 
         private static IEnumerator NoRollThenArrow(HubYi boss, Player player, CaseRun run)

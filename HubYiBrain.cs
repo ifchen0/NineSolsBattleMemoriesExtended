@@ -239,7 +239,7 @@ namespace NineSolsMemoryPractice
             }
             if (ps == PlayerStateType.ShootArrow && Time.time - lastPlayerArrowAt < ArrowLeavesAt)
             {
-                shotParriable = ArrowParriable;
+                NoteBow();
             }
             // Reads that are not a state of the player's: the charge glow, and a take off at the boss
             if (!ChargeShows(player))
@@ -434,7 +434,7 @@ namespace NineSolsMemoryPractice
                     // may throw it next, which no parry stops (test D-02: a swing, the palm 0.3 s after it,
                     // stuck in the parry): rolled from, as after an accurately parried swing. Not a homing arrow:
                     // it follows a roll back (test D-02-arrow)
-                    if (!(s == Read.Arrow && ArrowParriable) && DodgesPalm(dx, "out of the hurt"))
+                    if (!(s == Read.Arrow && shotParriable) && DodgesPalm(dx, "out of the hurt"))
                     {
                     }
                     else if (!Retreats(0.5f) && s != Read.GroundPalm && s != Read.AirPalm)
@@ -624,13 +624,13 @@ namespace NineSolsMemoryPractice
                 case Read.Arrow:
                     // Seen 0.1 s or so before it flies: mostly a parry or a roll at it, a jump when the prediction has
                     // it clear of the arrow; the first two arrows go through a parry, so only rolled or jumped
-                    if (ArrowParriable
+                    if (shotParriable
                         ? GuardPredicted(s, dx, (Guard.Parry, 0.43f), (Guard.RollThrough, 0.42f), (Guard.Jump, 0.15f))
                         : GuardPredicted(s, dx, (Guard.RollThrough, 0.75f), (Guard.Jump, 0.25f)))
                     {
                         break;
                     }
-                    if (r < 0.5f && ArrowParriable)
+                    if (r < 0.5f && shotParriable)
                     {
                         Think("parry the arrow");
                         StartParry(dx);
@@ -697,7 +697,7 @@ namespace NineSolsMemoryPractice
                 // Nowhere to go: stand and parry; the talisman palm and the first two arrows, which no parry
                 // stops, are rolled through
                 var th = ThreatNow();
-                if (th != null && (th.Move == PMove.GroundPalm || th.Move == PMove.AirPalm || (th.Move == PMove.Arrow && !ArrowParriable)))
+                if (th != null && (th.Move == PMove.GroundPalm || th.Move == PMove.AirPalm || (th.Move == PMove.Arrow && !shotParriable)))
                 {
                     Think($"roll through {why} at the wall");
                     RollThrough(dx);
