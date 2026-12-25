@@ -19,6 +19,8 @@ namespace NineSolsMemoryPractice
         // After a parry the counter starts this soon (the user's own: 0.23-0.26 s)
         private const float CounterAfterMin = 0.2f;
         private const float CounterAfterMax = 0.3f;
+        // After a late one not before its deflect is over, as the player (PlayerParryState: Done at 0.5 s)
+        private const float LateCounterAfter = 0.5f;
         // A late parry is countered too this often
         private const float LateCounterRate = 0.4f;
 
@@ -203,8 +205,8 @@ namespace NineSolsMemoryPractice
         private void PlanCounter(bool accurate)
         {
             // In the middle of the player's chain the counter would run into its next swing: mostly answered first
-            counterNext = !PlansChain(accurate) && (accurate || YiRandom.Value < LateCounterRate);
-            counterAt = YiRandom.Range(CounterAfterMin, CounterAfterMax) + (accurate ? 0f : 0.1f);
+            counterNext = !PlansChain(accurate) && (accurate || testPick == "latecounter" || YiRandom.Value < LateCounterRate);
+            counterAt = accurate ? YiRandom.Range(CounterAfterMin, CounterAfterMax) : LateCounterAfter;
         }
     }
 }

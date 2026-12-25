@@ -162,6 +162,9 @@ namespace NineSolsMemoryPractice
 
         private static IEnumerable<Case> ChainCases()
         {
+            // The counter after a late parry waits for the deflect's end; after an accurate one it need not
+            yield return new Case { Id = "D-21-late", Gap = 50f, Pick = "latecounter", Input = CounterTimed(false), Watch = 1.5f, Check = r => Need((r.Has("PARRY late"), "no late parry"), (r.Has("counter after the parry"), "no counter"), (r.Has("to the end"), "countered before the deflect was over")) };
+            yield return new Case { Id = "D-21-accurate", Gap = 50f, Pick = "latecounter", Input = CounterTimed(true), Watch = 1.5f, Check = r => Need((r.Has("PARRY accurate"), "no accurate parry"), (r.Has("counter after the parry"), "no counter"), (r.Has("cut short"), "the counter came late")) };
             // The first swing parried, the rest of the chain mashed: with 快攻玉 and without
             foreach (bool quick in new[] { true, false })
             {
@@ -171,6 +174,36 @@ namespace NineSolsMemoryPractice
                 // The first swing lands, and its read is used up
                 yield return new Case { Id = "D-20" + tail, Gap = 50f, PlayerQuick = quick, Pick = "chain:hurt", Input = ChainAtYi(false), Watch = 1.6f, Check = r => Need((r.Has("SWINGS 3"), "no chain of three"), (r.Has("expects the chain's next swing"), "the next swing not expected"), (r.YiHurt == 1, $"hit {r.YiHurt} times")) };
             }
+        }
+
+        /// <summary>One swing parried, late or accurate: how long the recoil held Yi before his counter.</summary>
+        private static System.Func<HubYi, Player, CaseRun, IEnumerator> CounterTimed(bool accurate)
+        {
+            return (boss, player, run) => CounterTime(boss, player, accurate);
+        }
+
+        private static IEnumerator CounterTime(HubYi boss, Player player, bool accurate)
+        {
+            int from = swingSeq;
+            boss.StartCoroutine(FakePlayer.Press(B.Attack));
+            float t0 = Time.time;
+            while (swingSeq == from && Time.time - t0 < 0.5f)
+            {
+                yield return null;
+            }
+            boss.StartParry(player.transform.position.x - boss.transform.position.x);
+            boss.parryRoll = accurate;
+            while (boss.mode == Mode.Parry)
+            {
+                yield return null;
+            }
+            float met = Time.time;
+            while (boss.mode == Mode.Hurt && Time.time - met < 1.5f)
+            {
+                yield return null;
+            }
+            float held = Time.time - met;
+            Rec($"MARK held {held:F2}s, {(held >= LateCounterAfter - 0.02f ? "to the end" : "cut short")}");
         }
 
         /// <summary>The player mashes three swings at Yi, who parries the first or takes it.</summary>
