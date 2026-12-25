@@ -22,11 +22,19 @@ namespace NineSolsMemoryPractice
         /// <summary>Pictures not there by then would have the two appear in plain sight.</summary>
         private const float WaitUntil = 4f;
         private const int LatePerFrame = 3;
+        /// <summary>Played for each of the two as he leaves: the small teleporting wizard's, not Huanxian's own, which is far too grand here.</summary>
+        private const string LeaveSound = "EnemySFX_TeleportWizard_Disappear", LeaveSoundBank = "Phoenix_TeleportWizard";
+        /// <summary>1 is as loud as in a fight.</summary>
+        private const float LeaveSoundVolume = 0.5f;
+        /// <summary>Seconds: the sound stops with the object that plays it, and it is longer than the bars.</summary>
+        private const float LeaveSoundLength = 3f;
 
         private sealed class Guard
         {
             internal SpriteRenderer Shadow, Body, White, Bars;
             internal float Leave, Phase;
+            internal GameObject Emitter;
+            internal bool Sounded;
         }
 
         private readonly List<Guard> guards = new List<Guard>();
@@ -40,6 +48,7 @@ namespace NineSolsMemoryPractice
             var e = new GameObject("YiEscort").AddComponent<YiEscort>();
             e.transform.position = yi.transform.position;
             e.since = since;
+            AkBankManager.LoadBankAsync(LeaveSoundBank, e);
             e.StartCoroutine(e.Load(yi));
             return e;
         }
@@ -106,6 +115,26 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>
+        /// Made well before it is needed: a new emitter counts as standing at the world's origin until its first
+        /// Update, and a sound played from it before that is dropped as out of earshot.
+        /// </summary>
+        private static GameObject MakeEmitter(Transform guard)
+        {
+            var emitter = new GameObject("[AudioEmitter]YiEscort");
+            emitter.transform.SetParent(guard, false);
+            emitter.AddComponent<AkGameObj>();
+            return emitter;
+        }
+
+        private static void PlayLeaveSound(Guard g)
+        {
+            g.Sounded = true;
+            var sound = SingletonBehaviour<ApplicationCore>.Instance.soundManager;
+            AkSoundEngine.SetGameObjectOutputBusVolume(g.Emitter, sound.audioListener.gameObject, LeaveSoundVolume);
+            sound.PlaySound(LeaveSound, g.Emitter);
+        }
+
         /// <param name="side">1: Yi's back is to the right.</param>
         /// <param name="at">Behind Yi and above his feet.</param>
         /// <param name="floor">How far up the picture the floor under the figure is.</param>
@@ -137,6 +166,7 @@ namespace NineSolsMemoryPractice
                 Bars = Layer("Bars", Color.white, 3),
                 Leave = leave,
                 Phase = phase,
+                Emitter = MakeEmitter(root),
             };
             g.Shadow.sprite = shadow;
             g.Shadow.transform.localPosition = new Vector3(0f, (floor - at.y) / scale, 0f);
@@ -154,6 +184,10 @@ namespace NineSolsMemoryPractice
             foreach (var g in guards)
             {
                 float t = now - g.Leave;
+                if (t >= 0f && !g.Sounded)
+                {
+                    PlayLeaveSound(g);
+                }
                 // He holds still from the moment he starts to turn white
                 int frame = (int)((Mathf.Min(now, g.Leave) + g.Phase) * EscortArt.Rate) % idle.Count;
                 g.Body.sprite = idle[frame];
@@ -169,7 +203,7 @@ namespace NineSolsMemoryPractice
                 {
                     g.Bars.sprite = bars[bar];
                 }
-                any |= t < Whiten || bar >= 0;
+                any |= t < LeaveSoundLength || bar >= 0;
             }
             if (!any)
             {
@@ -179,6 +213,7 @@ namespace NineSolsMemoryPractice
 
         private void OnDestroy()
         {
+            AkBankManager.UnloadBank(LeaveSoundBank, this);
             foreach (var s in idle.Concat(white).Concat(bars).Append(shadow))
             {
                 if (s != null)
