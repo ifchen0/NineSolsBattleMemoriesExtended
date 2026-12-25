@@ -95,8 +95,8 @@ namespace NineSolsMemoryPractice
             var body = yi.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r => r.name == "PlayerSprite");
             // The floor runs back into the picture: further back is higher up, smaller and darker
             float side = Player.i.transform.position.x <= yi.transform.position.x ? 1f : -1f;
-            Add(body, side, new Vector2(28f, 60f), 0.82f, new Color(0.62f, 0.6f, 0.74f), 20f, LeaveAt, 0f, -16);
-            Add(body, side, new Vector2(88f, 52f), 0.92f, new Color(0.78f, 0.76f, 0.87f), 10f, LeaveAt + LeaveGap, 0.9f, -12);
+            Add(body, side, new Vector2(28f, 60f), 0.82f, new Color(0.62f, 0.6f, 0.74f), 12f, LeaveAt, 0f, -16);
+            Add(body, side, new Vector2(88f, 52f), 0.92f, new Color(0.78f, 0.76f, 0.87f), 0f, LeaveAt + LeaveGap, 0.9f, -12);
             Plugin.Log.LogInfo($"[Escort] ready at {Time.time - since:F2}s");
         }
 
@@ -137,7 +137,7 @@ namespace NineSolsMemoryPractice
 
         /// <param name="side">1: Yi's back is to the right.</param>
         /// <param name="at">Behind Yi and above his feet.</param>
-        /// <param name="floor">How far up the picture the floor under the figure is.</param>
+        /// <param name="floor">How far up the picture the floor under the figure is: its feet hover 18 to 22 up on the left, 4 to 9 on the right, and the shadow lies below them.</param>
         /// <param name="order">Drawing order relative to Yi's body.</param>
         private void Add(SpriteRenderer body, float side, Vector2 at, float scale, Color light, float floor, float leave, float phase, int order)
         {
