@@ -91,8 +91,15 @@ namespace NineSolsMemoryPractice
             {
                 gameObject.AddComponent<FlagTracer>();
             }
-            if (Config.Bind("Debug", "AutoTest", false,
-                "Enter Battle Memories from the title screen and teleport to every point, logging the results").Value)
+            bool keepLogs = Config.Bind("Debug", "KeepLogs", false,
+                "Keep a log of each time the game is played (BepInEx/playlogs, the newest 30); not of auto test runs").Value;
+            bool autoTest = Config.Bind("Debug", "AutoTest", false,
+                "Enter Battle Memories from the title screen and teleport to every point, logging the results").Value;
+            if (keepLogs && !autoTest)
+            {
+                PlayLogs.Start();
+            }
+            if (autoTest)
             {
                 AutoTester.Filter = Config.Bind("Debug", "AutoTestFilter", "",
                     "Only test points whose name or scene contains this text (empty: all)").Value;
