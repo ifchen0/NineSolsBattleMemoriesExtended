@@ -507,6 +507,11 @@ namespace NineSolsMemoryPractice
                     }
                     break;
                 case Read.ChargeHold:
+                    if (WalkingClear(dx))
+                    {
+                        // Decided on already, before the read of the same glow came through
+                        break;
+                    }
                     if (testPick == "ignorehold" || (dist > BehindRollMax && MeetsCharge(dist, dx)))
                     {
                         break;

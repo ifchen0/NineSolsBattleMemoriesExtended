@@ -109,12 +109,24 @@ namespace NineSolsMemoryPractice
             {
                 return true;
             }
+            WalksClear(dist, dx, safe);
+            return true;
+        }
+
+        /// <summary>On his way out of a full charge's reach, a moment after deciding on it.</summary>
+        private bool WalkingClear(float dx)
+        {
+            return mode == Mode.Space && Time.time - meetChargeAt < MeetChargeGap && stepDir == (dx > 0f ? -1 : 1) && Time.time < stepUntil;
+        }
+
+        /// <summary>Runs out of a charge's reach, past the distance given.</summary>
+        private void WalksClear(float dist, float dx, float safe)
+        {
             if (mode != Mode.Space)
             {
                 StartSpace(dx, "out of the full charge");
             }
-            Step(away, Mathf.Clamp((safe + 10f - dist) / RunSpeed, StepMin, 0.6f));
-            return true;
+            Step(dx > 0f ? -1 : 1, Mathf.Clamp((safe + 10f - dist) / RunSpeed, StepMin, 0.6f));
         }
 
         /// <summary>
@@ -186,47 +198,62 @@ namespace NineSolsMemoryPractice
             return true;
         }
 
-        /// <summary>How many of the picks against a charge are the palm, with the chi for it: no parry stops it.</summary>
-        private const int PalmPicks = 3;
+        // The answers to a charge not full yet, by weight. The charge is held as a bait too (play 2026-12-25: 38 of 58
+        // answers were the swing, 22 of them parried or blocked, a talisman stuck within 1.3 s of 6): the swing is
+        // about a third with no chi. The palm, which no parry stops, weighs most with the chi for it.
+        private const float SwingWeight = 2f, KickWeight = 1.5f, PalmWeight = 4f, ThroughWeight = 1.5f, BackWeight = 1f, WaitWeight = 1.5f;
+
+        /// <summary>Waiting for what the charge turns into: this long at most, and over this long before it is full.</summary>
+        private const float BaitWaitMin = 0.25f, BaitWaitMax = 0.6f, BaitLeave = 0.35f;
+
+        /// <summary>Until then he stands near a charge that is not full yet, and only then leaves its reach.</summary>
+        private float baitUntil = -99f;
+
+        /// <summary>What to do about a charge that is not full before a hit could land.</summary>
+        private string PickBreak(float dist, float dx)
+        {
+            int back = dx > 0f ? -1 : 1;
+            var ways = new List<(string way, float w)> { ("swing", SwingWeight) };
+            if (dist > 60f && Player.i.IsOnGround)
+            {
+                ways.Add(("kick", KickWeight));
+            }
+            if (CanFoo && dist > 30f && dist < PalmFrom)
+            {
+                ways.Add(("palm", PalmWeight));
+            }
+            if (RollCooled && dist <= BehindRollMax + 20f)
+            {
+                ways.Add(("through", ThroughWeight));
+            }
+            if (RollCooled && !RetreatedRecently && !WallWithin(back, 80f))
+            {
+                ways.Add(("back", BackWeight));
+            }
+            if (ChargeFullIn(Player.i) > BaitLeave + BaitWaitMin && !WallWithin(back, WallCheck))
+            {
+                ways.Add(("wait", WaitWeight));
+            }
+            float r = YiRandom.Value * ways.Sum(x => x.w);
+            foreach (var (way, w) in ways)
+            {
+                if (r < w)
+                {
+                    return way;
+                }
+                r -= w;
+            }
+            return "swing";
+        }
 
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
         private void BreakCharge(float dist, float dx)
         {
-            // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140).
-            // No kick at a player in the air: met there, the charge lets go first (play 2026-12-25: twice)
-            var picks = new List<string> { "swing" };
-            bool kicks = dist > 60f && Player.i.IsOnGround;
-            if (kicks)
+            string pick = forceBreak;
+            if (pick == null || (pick == "wait" && ChargeWins(dist)))
             {
-                picks.Add("kick");
+                pick = ChargeWins(dist) ? PickFull(dist, dx) : PickBreak(dist, dx);
             }
-            if (CanFoo && dist > 30f && dist < PalmFrom)
-            {
-                picks.AddRange(Enumerable.Repeat("palm", PalmPicks));
-            }
-            // Full before the hit could land: the slash wins that race. Rolled through to the player's back, over
-            // it with the kick, or left
-            if (forceBreak == null && ChargeWins(dist))
-            {
-                picks.Clear();
-                if (dist <= BehindRollMax && RollCooled)
-                {
-                    picks.Add("through");
-                }
-                if (kicks)
-                {
-                    picks.Add("kick");
-                }
-                if (dist > BehindRollMax && RollCooled && !RetreatedRecently && !WallWithin(dx > 0f ? -1 : 1, 80f))
-                {
-                    picks.Add("back");
-                }
-                if (picks.Count == 0)
-                {
-                    picks.Add("swing");
-                }
-            }
-            string pick = forceBreak ?? picks[YiRandom.Range(0, picks.Count)];
             Think($"break the charge at {dist:F0}: {pick}");
             Face(dx);
             switch (pick)
@@ -238,10 +265,17 @@ namespace NineSolsMemoryPractice
                     RollThrough(dx);
                     break;
                 case "back":
-                    BackOff(dx, "the full charge", false);
+                    BackOff(dx, "the charge", false);
                     break;
                 case "palm":
                     StartFoo(false, PickFooLevel());
+                    break;
+                case "clear":
+                    WalksClear(dist, dx, ChargeSafe);
+                    break;
+                case "wait":
+                    baitUntil = Time.time + Mathf.Min(YiRandom.Range(BaitWaitMin, BaitWaitMax), Mathf.Max(0f, ChargeFullIn(Player.i) - BaitLeave));
+                    StartSpace(dx, "for what the charge turns into");
                     break;
                 default:
                     if (dist < ComboRange + 10f)
@@ -254,6 +288,35 @@ namespace NineSolsMemoryPractice
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// Full before the hit could land: the slash wins that race. Rolled through to the player's back, over it
+        /// with the kick, or left; swung at only from close by, with nothing else to do.
+        /// </summary>
+        private string PickFull(float dist, float dx)
+        {
+            int back = dx > 0f ? -1 : 1;
+            var picks = new List<string>();
+            if (dist <= BehindRollMax && RollCooled)
+            {
+                picks.Add("through");
+            }
+            // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140).
+            // No kick at a player in the air: met there, the charge lets go first (play 2026-12-25: twice)
+            if (dist > 60f && Player.i.IsOnGround)
+            {
+                picks.Add("kick");
+            }
+            if (dist > BehindRollMax && RollCooled && !RetreatedRecently && !WallWithin(back, 80f))
+            {
+                picks.Add("back");
+            }
+            if (picks.Count == 0)
+            {
+                picks.Add(dist > BehindRollMax && !WallWithin(back, 80f) ? "clear" : "swing");
+            }
+            return picks[YiRandom.Range(0, picks.Count)];
         }
 
         /// <summary>Just out of the charge's reach: the charged attack, plain or with the big sword, when it gets there.</summary>

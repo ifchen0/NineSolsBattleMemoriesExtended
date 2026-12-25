@@ -178,8 +178,8 @@ namespace NineSolsMemoryPractice
         /// <summary>
         /// Backing away from a full charge with the player coming after him: walking is slower than the player's
         /// run, jump or roll, and the roll back was kept from him for 2 s after the last one though its cooldown is
-        /// 1 s. A second roll back when it is ready, over the player, the kick into him, or now and then on walking
-        /// back. Hit by the big sword from a run or a jump (test A-44): rolling back 0 of 14, over 0 of 7, the kick
+        /// 1 s. A second roll back when it is ready, over the player, the kick into him, or, with none of them open,
+        /// walking back. Hit by the big sword from a run or a jump (test A-44): rolling back 0 of 14, over 0 of 7, the kick
         /// 0 of 7, walking 4 of 14; a parry held up for it 10 of 14, so there is none.
         /// </summary>
         private bool MeetsCharge(float dist, float dx)
@@ -193,7 +193,7 @@ namespace NineSolsMemoryPractice
                 return false;
             }
             meetChargeAt = Time.time;
-            var ways = new List<string> { "walk back" };
+            var ways = new List<string>();
             if (RollCooled)
             {
                 ways.Add("roll back");
@@ -214,6 +214,11 @@ namespace NineSolsMemoryPractice
             {
                 ways.Add("kick");
                 ways.Add("kick");
+            }
+            // Slower than the player's run (play 2026-12-25: hit 4 of 7): with nothing else left only
+            if (ways.Count == 0 || testPick == "meet:walk back")
+            {
+                ways.Add("walk back");
             }
             if (forced && testPick.StartsWith("meet:"))
             {
@@ -242,7 +247,13 @@ namespace NineSolsMemoryPractice
                     StartAir(KickPlan(dist));
                     return true;
                 default:
-                    return false;
+                    // Begun here: handed back undone, the caller swung at the full charge instead (5 times in three plays)
+                    if (WallWithin(dx > 0f ? -1 : 1, 80f))
+                    {
+                        return false;
+                    }
+                    WalksClear(dist, dx, ChargeSafe);
+                    return true;
             }
         }
 
@@ -259,8 +270,66 @@ namespace NineSolsMemoryPractice
             // random (walking back among them, which may be hit), and each of the others clear of the slash
             foreach (var (id, way, jump) in new[] { ("run", "", false), ("jump", "", true), ("back-run", ":roll back", false), ("back-jump", ":roll back", true), ("over", ":jump over", false), ("kick", ":kick", false) })
             {
-                yield return new Case { Id = "A-44-" + id, Gap = 210f, PlayerChi = true, Pick = "meet" + way, Ease = true, Setup = ChargeHeldOn, Input = (b, p, r) => ChargeAfter(b, p, r, jump), Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), (way == "" || r.YiClean, "Yi hurt")) };
+                yield return new Case { Id = "A-44-" + id, Gap = 210f, PlayerChi = true, Pick = "meet" + way, Ease = true, Setup = ChargeHeldOn, Input = (b, p, r) => ChargeAfter(b, p, r, jump), Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), ((way == "" && jump) || r.YiClean, "Yi hurt"), (id != "run" || !r.Has("walk back"), "walked back with a better way open")) };
             }
+            // Walking back is what he does then, not a swing at the full charge in the same moment
+            yield return new Case { Id = "A-46", Gap = 190f, PlayerChi = true, Pick = "meet:walk back", Setup = ChargeHeldOn, Input = FullChargeSeen, Watch = 1f, Check = r => Need((r.Has("walk back from the full charge"), "not minded"), (!r.Has("break the charge"), "swung at it instead"), (r.Has("-> Space"), "did not walk")) };
+            // A charge not full yet, maybe a bait: how often the swing is the answer, without chi
+            yield return new Case { Id = "A-47", Gap = 55f, NoPursue = true, Pick = "bait", Input = DrawsAtBait, Watch = 0.5f, Check = r => Need((r.Has("MARK swing share"), "not drawn"), (!r.Has("MARK swing share high"), "the swing too often"), (!r.Has("MARK swing share low"), "the swing too seldom")) };
+            // Waiting near it, or rolling back: clear of the slash let go as soon as it is full
+            foreach (string way in new[] { "wait", "back" })
+            {
+                yield return new Case { Id = "A-48-" + way, Gap = 95f, NoPursue = true, Break = way, Input = ChargesUp, Watch = 1.5f, Check = r => Need((r.Has("break the charge at") && r.Has(": " + way), "not the answer asked for"), (r.Has("MARK slash"), "no slash"), (r.YiClean, "Yi hurt")) };
+            }
+        }
+
+        /// <summary>The player runs at Yi with the full charge as he decides on it.</summary>
+        private static IEnumerator FullChargeSeen(HubYi boss, Player player, CaseRun run)
+        {
+            standStill = true;
+            float t0 = Time.time;
+            FakePlayer.Stick(1f);
+            while (Time.time - t0 < 1f && boss.transform.position.x - player.transform.position.x > 130f)
+            {
+                yield return null;
+            }
+            boss.meetChargeAt = -99f;
+            standStill = false;
+            boss.ToIdle(0f);
+            boss.Answer(Read.ChargeHold, player.transform.position.x - boss.transform.position.x);
+            yield return new WaitForSeconds(0.2f);
+            FakePlayer.Set(B.Attack, false);
+            FakePlayer.Stick(0f);
+        }
+
+        private static IEnumerator DrawsAtBait(HubYi boss, Player player, CaseRun run)
+        {
+            foreach (float dist in new[] { 55f, 100f })
+            {
+                int swings = 0;
+                const int draws = 1000;
+                for (int i = 0; i < draws; i++)
+                {
+                    swings += boss.PickBreak(dist, player.transform.position.x - boss.transform.position.x) == "swing" ? 1 : 0;
+                }
+                float share = swings / (float)draws;
+                Rec($"MARK swing share {(share > 0.45f ? "high" : share < 0.15f ? "low" : "fits")} at {dist:F0}: {share:P0}");
+            }
+            yield return null;
+        }
+
+        /// <summary>The charge held until it is full, and let go at once.</summary>
+        private static IEnumerator ChargesUp(HubYi boss, Player player, CaseRun run)
+        {
+            FakePlayer.Set(B.Attack, true);
+            float t0 = Time.time;
+            while (player.AttackChargedTimer < 999f && Time.time - t0 < 2.6f && boss.mode != Mode.Hurt)
+            {
+                yield return null;
+            }
+            Rec($"MARK slash at {Mathf.Abs(boss.transform.position.x - player.transform.position.x):F0}");
+            FakePlayer.Set(B.Attack, false);
+            yield return new WaitForSeconds(0.6f);
         }
 
         /// <summary>Yi's combo at a player standing there, the palm as soon as the first swing's hurt lets it.</summary>
