@@ -136,6 +136,12 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private bool StopsForCharge(float dist, float dx)
         {
+            // Closer in, only a run for a hit
+            if (dist < OutrangeFrom && (approachThen == Then.Queue || approachThen == Then.Combo || approachThen == Then.DashAttack) && ChargeBeatsRun(dist, dx, approachGoal))
+            {
+                StopsSwings(dist, dx);
+                return true;
+            }
             if (approachThen == Then.Wave || (HoldFull && approachThen == Then.Decide && approachGoal >= PlainChargeReach - 20f) || dist > ChargeSafe || dist < OutrangeFrom || !ChargeWins(dist, approachGoal))
             {
                 return false;
@@ -248,9 +254,9 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>Close to a held charge: a move picked at random among those that fit the gap and the chi.</summary>
-        private void BreakCharge(float dist, float dx)
+        private void BreakCharge(float dist, float dx, string given = null)
         {
-            string pick = forceBreak;
+            string pick = given ?? forceBreak;
             if (pick == null || (pick == "wait" && ChargeWins(dist)))
             {
                 pick = ChargeWins(dist) ? PickFull(dist, dx) : PickBreak(dist, dx);
@@ -270,6 +276,9 @@ namespace NineSolsMemoryPractice
                     break;
                 case "palm":
                     StartFoo(false, PickFooLevel());
+                    break;
+                case "over":
+                    StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
                     break;
                 case "clear":
                     WalksClear(dist, dx, ChargeSafe);
@@ -291,6 +300,9 @@ namespace NineSolsMemoryPractice
             }
         }
 
+        /// <summary>From further the kick falls short of a player standing with a full charge.</summary>
+        private const float KickFullMax = 137f;
+
         /// <summary>
         /// Full before the hit could land: the slash wins that race. Rolled through to the player's back, over it
         /// with the kick, or left; swung at only from close by, with nothing else to do.
@@ -304,8 +316,9 @@ namespace NineSolsMemoryPractice
                 picks.Add("through");
             }
             // No jump slash: it swings at the top of its arc, over a player standing to charge (missed from 100 and 140).
-            // No kick at a player in the air: met there, the charge lets go first (play 2026-12-25: twice)
-            if (dist > 60f && Player.i.IsOnGround)
+            // No kick at a player in the air: met there, the charge lets go first (play 2026-12-25: twice). From 145 it
+            // falls short, down in front of the charge (test A-55-run: 2 of 2; from 124 and 136 it hit)
+            if (dist > 60f && dist < KickFullMax && Player.i.IsOnGround)
             {
                 picks.Add("kick");
             }

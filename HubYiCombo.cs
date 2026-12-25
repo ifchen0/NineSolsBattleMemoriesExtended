@@ -339,6 +339,17 @@ namespace NineSolsMemoryPractice
             {
                 return false;
             }
+            // Into a charge that is full before the swing lands; or after a player who blocked the last one
+            float dx = p.transform.position.x - x;
+            if (gap < DashAttackMin ? ChargeBeatsRun(gap, dx, SwingStand + 5f) : gap < ChargeSafe && !HoldFull && ChargeWins(gap))
+            {
+                StopsSwings(Mathf.Abs(dx), dx);
+                return true;
+            }
+            if (closeIns == 0 && LetsBlockedGo(dx))
+            {
+                return true;
+            }
             closeIns++;
             if (gap > CloseInMax)
             {
