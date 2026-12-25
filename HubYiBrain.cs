@@ -767,6 +767,11 @@ namespace NineSolsMemoryPractice
             {
                 return;
             }
+            // On his way out of a full charge: no parry stops it, and one held up at the jump itself costs him the roll
+            if (s == Read.JumpIn && plan != null && plan.Name == "JumpClear")
+            {
+                return;
+            }
             if (MeetingInAir && (s == Read.AirSwing || s == Read.Swing))
             {
                 // The planned slash stays: once the parry is over it comes at once

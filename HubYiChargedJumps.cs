@@ -83,7 +83,7 @@ namespace NineSolsMemoryPractice
                     RollThrough(dx);
                     break;
                 default:
-                    WalksClear(dist, dx, ChargeSafe);
+                    GetsClear(dist, dx, ChargeSafe);
                     rollAwayUntil = Time.time + 0.8f;
                     break;
             }
@@ -117,6 +117,53 @@ namespace NineSolsMemoryPractice
             {
                 yield return new Case { Id = "A-56" + id, Gap = gap, Pick = "meet", Break = way, NoPursue = true, Setup = ChargeHeldOn, Input = JumpsInCharged, Watch = 1.8f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the jump in with the charge"), "taken for a plain jump"), (r.YiClean, "Yi hurt")) };
             }
+            // Caught up with by a jump, his roll on its cooldown: as he picks, and each way
+            foreach (var (id, way) in new[] { ("", (string)null), ("-alone", "jump:alone"), ("-away", "jump:roll away"), ("-in", "jump:roll back in") })
+            {
+                yield return new Case { Id = "A-57" + id, Gap = 250f, Pick = "meet", Break = way, NoPursue = true, Setup = ChargeHeldOn, Input = LandsCharged, Watch = 1.6f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("jump back clear"), "ran"), (r.YiClean, "Yi hurt")) };
+            }
+        }
+
+        /// <summary>As in play: the player jumps after him with the full charge and lets it go within 0.12 s of the landing.</summary>
+        private static IEnumerator LandsCharged(HubYi boss, Player player, CaseRun run)
+        {
+            float Toward() => boss.transform.position.x > player.transform.position.x ? 1f : -1f;
+            standStill = true;
+            FakePlayer.Stick(1f);
+            yield return new WaitForSeconds(0.25f);
+            boss.StartCoroutine(FakePlayer.Press(B.Jump, 0.25f));
+            float jumped = Time.time, waitJump = YiRandom.Range(0.3f, 0.75f);
+            yield return new WaitForSeconds(0.1f);
+            while (Time.time - jumped < waitJump && !player.IsOnGround)
+            {
+                yield return null;
+            }
+            // Out of his roll back, which is still cooling down, as the player comes down with the charge
+            float d = YiRandom.Range(110f, 156f);
+            boss.transform.position = new Vector3(player.transform.position.x + d, boss.groundY, boss.transform.position.z);
+            boss.seen = Read.None;
+            boss.chargeNoted = true;
+            boss.jumpNoted = true;
+            boss.lastRetreatAt = Time.time - 0.6f;
+            boss.yiRollReadyAt = Time.time + YiRandom.Range(0.15f, 0.4f);
+            boss.meetChargeAt = -99f;
+            standStill = false;
+            boss.ToIdle(0f);
+            boss.GetsClear(d, -d, ChargeSafe);
+            float t0 = Time.time, letGo = YiRandom.Range(0f, 0.12f), down = -1f;
+            while (Time.time - t0 < 0.8f && (down < 0f || Time.time - down < letGo || Time.time - t0 < 0.12f))
+            {
+                if (down < 0f && player.IsOnGround)
+                {
+                    down = Time.time;
+                }
+                FakePlayer.Stick(Mathf.Abs(boss.transform.position.x - player.transform.position.x) > 60f ? Toward() : 0f);
+                yield return null;
+            }
+            Rec($"MARK slash from {d:F0} at {Mathf.Abs(boss.transform.position.x - player.transform.position.x):F0}");
+            FakePlayer.Stick(0f);
+            FakePlayer.Set(B.Attack, false);
+            yield return new WaitForSeconds(0.4f);
         }
 
         /// <summary>As in play: Yi, just out of a roll back, decides on the jump a reaction time after the take off.</summary>

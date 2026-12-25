@@ -179,7 +179,7 @@ namespace NineSolsMemoryPractice
         /// Backing away from a full charge with the player coming after him: walking is slower than the player's
         /// run, jump or roll, and the roll back was kept from him for 2 s after the last one though its cooldown is
         /// 1 s. A second roll back when it is ready, over the player, the kick into him, or, with none of them open,
-        /// walking back. Hit by the big sword from a run or a jump (test A-44): rolling back 0 of 14, over 0 of 7, the kick
+        /// getting clear (GetsClear). Hit by the big sword from a run or a jump (test A-44): rolling back 0 of 14, over 0 of 7, the kick
         /// 0 of 7, walking 4 of 14; a parry held up for it 10 of 14, so there is none.
         /// </summary>
         private bool MeetsCharge(float dist, float dx)
@@ -219,10 +219,10 @@ namespace NineSolsMemoryPractice
                 ways.Add("kick");
                 ways.Add("kick");
             }
-            // Slower than the player's run (play 2026-12-25: hit 4 of 7): with nothing else left only
-            if (ways.Count == 0 || testPick == "meet:walk back")
+            // The run is slower than the player's (play 2026-12-25: hit 4 of 7): with nothing else left only
+            if (ways.Count == 0 || testPick == "meet:get clear")
             {
-                ways.Add("walk back");
+                ways.Add("get clear");
             }
             if (forced && testPick.StartsWith("meet:"))
             {
@@ -256,7 +256,7 @@ namespace NineSolsMemoryPractice
                     {
                         return false;
                     }
-                    WalksClear(dist, dx, ChargeSafe);
+                    GetsClear(dist, dx, ChargeSafe);
                     rollAwayUntil = Time.time + 0.8f;
                     return true;
             }
@@ -272,15 +272,15 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "D-17", Gap = 60f, PlayerChi = true, Pick = "palm", Input = PalmAsFree("down"), Watch = 2.5f, Check = r => Need((r.Has("up from the knock down, a palm") || r.Has("roll out of the knock down"), "stood there once up"), (!r.Stuck, "talisman stuck")) };
             yield return new Case { Id = "D-18", Gap = 60f, PlayerChi = true, Pick = "palm", Input = PalmAsFree("landing"), Watch = 2f, Check = r => Need((r.Has("as he lands, a palm"), "stood there once landed"), (!r.Stuck, "talisman stuck")) };
             // A full charge carried after him just after his roll back, by a run or a jump: the answer picked at
-            // random (walking back among them, which may be hit), and each of the others clear of the slash
+            // random (getting clear among them, which may be hit), and each of the others clear of the slash
             foreach (var (id, way, jump) in new[] { ("run", "", false), ("jump", "", true), ("back-run", ":roll back", false), ("back-jump", ":roll back", true), ("over", ":jump over", false), ("kick", ":kick", false) })
             {
-                yield return new Case { Id = "A-44-" + id, Gap = 210f, PlayerChi = true, Pick = "meet" + way, Ease = true, Setup = ChargeHeldOn, Input = (b, p, r) => ChargeAfter(b, p, r, jump), Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), ((way == "" && jump) || r.YiClean, "Yi hurt"), (id != "run" || !r.Has("walk back"), "walked back with a better way open")) };
+                yield return new Case { Id = "A-44-" + id, Gap = 210f, PlayerChi = true, Pick = "meet" + way, Ease = true, Setup = ChargeHeldOn, Input = (b, p, r) => ChargeAfter(b, p, r, jump), Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), ((way == "" && jump) || r.YiClean, "Yi hurt"), (id != "run" || !r.Has("get clear"), "went clear with a better way open")) };
             }
             // The same with a wall just behind him: no roll back, which would be a parry there
             yield return new Case { Id = "A-49", Gap = 210f, PlayerChi = true, Pick = "meet", Ease = true, Setup = ChargeHeldOnAtWall, Input = ChargeAtWall, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), (!r.Has("at the wall"), "parried at the wall"), (r.YiClean, "Yi hurt")) };
-            // Walking back is what he does then, not a swing at the full charge in the same moment
-            yield return new Case { Id = "A-46", Gap = 190f, PlayerChi = true, Pick = "meet:walk back", Setup = ChargeHeldOn, Input = FullChargeSeen, Watch = 1f, Check = r => Need((r.Has("walk back from the full charge"), "not minded"), (!r.Has("break the charge"), "swung at it instead"), (r.Has("-> Space"), "did not walk")) };
+            // Getting clear is what he does then, not a swing at the full charge in the same moment
+            yield return new Case { Id = "A-46", Gap = 190f, PlayerChi = true, Pick = "meet:get clear", Setup = ChargeHeldOn, Input = FullChargeSeen, Watch = 1f, Check = r => Need((r.Has("get clear from the full charge"), "not minded"), (!r.Has("break the charge"), "swung at it instead"), (r.Has("jump back clear"), "did not get away")) };
             // A charge not full yet, maybe a bait: how often the swing is the answer, without chi
             yield return new Case { Id = "A-47", Gap = 55f, NoPursue = true, Pick = "bait", Input = DrawsAtBait, Watch = 0.5f, Check = r => Need((r.Has("MARK swing share"), "not drawn"), (!r.Has("MARK swing share high"), "the swing too often"), (!r.Has("MARK swing share low"), "the swing too seldom")) };
             // Waiting near it, or rolling back: clear of the slash let go as soon as it is full

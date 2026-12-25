@@ -109,7 +109,7 @@ namespace NineSolsMemoryPractice
             {
                 return true;
             }
-            WalksClear(dist, dx, safe);
+            GetsClear(dist, dx, safe);
             return true;
         }
 
@@ -119,9 +119,45 @@ namespace NineSolsMemoryPractice
             return mode == Mode.Space && Time.time - meetChargeAt < MeetChargeGap && stepDir == (dx > 0f ? -1 : 1) && Time.time < stepUntil;
         }
 
-        /// <summary>Runs out of a charge's reach, past the distance given.</summary>
-        private void WalksClear(float dist, float dx, float safe)
+        /// <summary>
+        /// A player coming after him catches his run from here: from 100 to 160 it was hit 10 of 23 times, from
+        /// further or closer never in 38 (play 2026-12-25).
+        /// </summary>
+        private const float CaughtFrom = 100f, CaughtTo = 160f;
+
+        /// <summary>
+        /// Jumps back instead of running, the roll most often on its cooldown: as it is, or with the air roll as
+        /// soon as that is over, on away or back over the player. Hit by the slash let go on landing (test A-57):
+        /// 1 of 12, 0 of 12 and 0 of 12, against 4 of 12 for the run.
+        /// </summary>
+        private bool JumpsClear(float dist, float dx)
         {
+            if (Airborne || dist < CaughtFrom || dist > CaughtTo || WallWithin(dx > 0f ? -1 : 1, 80f))
+            {
+                return false;
+            }
+            string way = forceBreak != null && forceBreak.StartsWith("jump:") ? forceBreak.Substring(5) : new[] { "alone", "roll away", "roll back in" }[YiRandom.Range(0, 3)];
+            Think($"jump back clear of the full charge at {dist:F0}: {way}");
+            lastRetreatAt = Time.time;
+            // Not named as the plain jump back: that one may end in a palm
+            var p = new AirPlan { Name = "JumpClear", Steer = Steer.Away, AirJumpAt = 0.3f, FaceBack = true, After = 0.15f };
+            if (way != "alone")
+            {
+                p.Act = AirAct.Dash;
+                p.ActAt = Mathf.Max(0.12f, yiRollReadyAt - Time.time);
+                p.DashAway = way == "roll away";
+            }
+            StartAir(p);
+            return true;
+        }
+
+        /// <summary>Out of a charge's reach, past the distance given: run, or jumped back where the run is caught.</summary>
+        private void GetsClear(float dist, float dx, float safe)
+        {
+            if (JumpsClear(dist, dx))
+            {
+                return;
+            }
             if (mode != Mode.Space)
             {
                 StartSpace(dx, "out of the full charge");
@@ -281,7 +317,7 @@ namespace NineSolsMemoryPractice
                     StartAir(new AirPlan { Name = "JumpOver", Steer = Steer.Over, AirJumpAt = 0.35f, FaceBack = true, After = 0.15f });
                     break;
                 case "clear":
-                    WalksClear(dist, dx, ChargeSafe);
+                    GetsClear(dist, dx, ChargeSafe);
                     break;
                 case "wait":
                     baitUntil = Time.time + Mathf.Min(YiRandom.Range(BaitWaitMin, BaitWaitMax), Mathf.Max(0f, ChargeFullIn(Player.i) - BaitLeave));

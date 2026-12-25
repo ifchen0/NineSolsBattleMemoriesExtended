@@ -40,6 +40,8 @@ namespace NineSolsMemoryPractice
             internal int Hits = 2;
             internal float After = 0.3f;
             internal bool FaceBack;
+            /// <summary>For AirAct.Dash: away from the player, not at it.</summary>
+            internal bool DashAway;
             /// <summary>For Steer.Point: the x steered to.</summary>
             internal float TargetX;
             /// <summary>The air jump goes once the player is above Yi (instead of at AirJumpAt).</summary>
@@ -476,7 +478,7 @@ namespace NineSolsMemoryPractice
                     AirAttack();
                     break;
                 case AirAct.Dash:
-                    Face(dx);
+                    Face(plan.DashAway ? -dx : dx);
                     StartSegment("AirDash");
                     break;
                 case AirAct.Parry:
