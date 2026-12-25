@@ -79,6 +79,7 @@ namespace NineSolsMemoryPractice
             }
             fooHandAnimated = rig.Find("PlayerSprite/Effect_Foo/FOO")?.gameObject;
             fooHand = CopyHand(fooHandAnimated);
+            gameObject.AddComponent<HandBeforeSkin>().Owner = this;
             chiDots = new[] { "D1", "D2", "D3", "D4", "D5" }.Select(n => rig.Find("PlayerSprite/Effect_Foo/FooDots/" + n)?.gameObject).ToArray();
             fooChargeSfx = rig.GetComponentsInChildren<SoundPlayer>(true).FirstOrDefault(sp => sp.SoundName == "Player_SFX_FooCharge");
             Plugin.Log.LogInfo($"[HubYi] talisman: palms={palmDealers.Count} hand={fooHand != null} dots={chiDots.Count(d => d != null)} chargeSfx={fooChargeSfx != null}");
@@ -260,7 +261,23 @@ namespace NineSolsMemoryPractice
             return copy;
         }
 
-        /// <summary>Late in the frame, after the body's animation: the shown talisman takes the animated one's frame.</summary>
+        /// <summary>
+        /// Gives the hand talisman its frame after the body's animation but before the game bends the sprites
+        /// (SpriteSkinUpdateHelper, order -1). Set after it, the new frame would be drawn with the vertices bent
+        /// for the old one: huge white beams across the screen, for a single frame.
+        /// </summary>
+        [DefaultExecutionOrder(-10)]
+        private class HandBeforeSkin : MonoBehaviour
+        {
+            internal HubYi Owner;
+
+            private void LateUpdate()
+            {
+                Owner?.KeepHand();
+            }
+        }
+
+        /// <summary>The shown talisman takes the animated one's frame (called by HandBeforeSkin).</summary>
         private void KeepHand()
         {
             if (handShown && handFrom != null && handTo != null)

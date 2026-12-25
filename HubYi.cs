@@ -2001,7 +2001,6 @@ namespace NineSolsMemoryPractice
             StopAtWalls();
             SyncShapes();
             SyncPlayerFooAnchor();
-            KeepHand();
             ShieldLate();
             UpdateHpBar();
             if (TestShots)
@@ -2814,6 +2813,10 @@ namespace NineSolsMemoryPractice
             if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "followfx"))
             {
                 yield return FollowFxTest(boss, player, parry);
+            }
+            if (Current == boss && TestOnly.Split(',').Any(x => x.Trim() == "handskin"))
+            {
+                yield return HandSkinTest(boss, player);
             }
             if (Current == boss && Phase("arrows"))
             {
