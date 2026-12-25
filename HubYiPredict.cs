@@ -60,8 +60,7 @@ namespace NineSolsMemoryPractice
         // The third swing: measured from the chain (its hit 0.94 s after the first swing's start); from its own
         // start, see the calibration in the predict test
         private const float ThirdOn = 0.22f, ThirdOff = 0.38f;
-        // The next swing of a chain starts 0.34-0.35 s after the last (pressed at once): it may come
-        private const float ChainGap = 0.345f;
+        // The next swing of a chain (ChainGap after the last, pressed at once) may come: see HubYiChains
         // A ground swing steps about 6 forward (11 with the stick held), the third about 8
         private const float SwingStep = 8f;
         private const float SwingFree = 0.36f, ThirdFree = 0.64f;

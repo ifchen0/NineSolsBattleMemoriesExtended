@@ -770,6 +770,7 @@ namespace NineSolsMemoryPractice
             EndPattern("hit");
             // Player.OnTakeDamage: a hit in the air lifts at least 100, so the in-air hurt clip pops up first
             KnockBack(knock, Airborne ? 100f : 0f, Airborne ? "HurtInAirKnockBack" : anim);
+            chainExpected = true;
         }
 
         private bool Airborne => transform.position.y > groundY + 1f;
@@ -778,6 +779,11 @@ namespace NineSolsMemoryPractice
         private void KnockBack(float knock, float up, string anim)
         {
             parriedRecoil = false;
+            chainExpected = false;
+            if (!anim.StartsWith("ParryDeflect"))
+            {
+                chainPlan = ChainPlan.None;
+            }
             var player = Player.i;
             float dir = player != null ? Mathf.Sign(transform.position.x - player.transform.position.x) : -puppet.Facing;
             if (mode == Mode.Foo)
@@ -2044,6 +2050,10 @@ namespace NineSolsMemoryPractice
                     {
                         // 神手玉: the counter's deflect goes back into the counter window
                         if (MultiCounterCheck(player, dx))
+                        {
+                            break;
+                        }
+                        if (StepChain(dx))
                         {
                             break;
                         }

@@ -95,6 +95,8 @@ namespace NineSolsMemoryPractice
             internal bool NoPotion;
             /// <summary>The player with 劍氣玉 (ThirdAttackPowerJade): the third swing shoots the chi blade.</summary>
             internal bool PlayerWave;
+            /// <summary>The player with 快攻玉 (QuickAttack): off in every other case, whatever the save wears.</summary>
+            internal bool PlayerQuick;
             /// <summary>Yi with internal injury enough for 奉還玉's stance (InternalHigh).</summary>
             internal bool Injured;
             /// <summary>At the ease his health gives (full health: loose).</summary>
@@ -410,6 +412,8 @@ namespace NineSolsMemoryPractice
             bool endureWas = endure.equipped.CurrentValue;
             var wave = player.mainAbilities.ThirdAttackPowerJade.AbilityData;
             var waveWas = (wave.acquired.CurrentValue, wave.equipped.CurrentValue);
+            var quick = player.mainAbilities.QuickAttack.AbilityData;
+            var quickWas = (quick.acquired.CurrentValue, quick.equipped.CurrentValue);
             bool oldAuto = parry != null && parry.AutoParry;
             Vector3 home = player.transform.position;
             var passed = new List<string>();
@@ -418,7 +422,7 @@ namespace NineSolsMemoryPractice
             FakePlayer.Attach();
             try
             {
-                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Concat(JumpInCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
+                foreach (var c in Cases().Concat(ParryCases()).Concat(Batch2Cases()).Concat(BlastCases()).Concat(HabitCases()).Concat(LeaveCases()).Concat(JumpInCases()).Concat(ChainCases()).Where(c => only.Length == 0 || only.Any(o => c.Id.StartsWith(o))).SelectMany(c => Enumerable.Repeat(c, times)))
                 {
                     foreach (float offset in c.Jitter ? new[] { -0.05f, 0f, 0.05f } : new[] { 0f })
                     {
@@ -456,6 +460,11 @@ namespace NineSolsMemoryPractice
                             wave.acquired.CurrentValue = true;
                         }
                         wave.equipped.CurrentValue = c.PlayerWave ? true : waveWas.Item2;
+                        if (c.PlayerQuick)
+                        {
+                            quick.acquired.CurrentValue = true;
+                        }
+                        quick.equipped.CurrentValue = c.PlayerQuick;
                         player.health.GainFull();
                         if (c.PlayerChi)
                         {
@@ -594,6 +603,8 @@ namespace NineSolsMemoryPractice
                 endure.equipped.CurrentValue = endureWas;
                 wave.acquired.CurrentValue = waveWas.Item1;
                 wave.equipped.CurrentValue = waveWas.Item2;
+                quick.acquired.CurrentValue = quickWas.Item1;
+                quick.equipped.CurrentValue = quickWas.Item2;
                 if (savedWeapon != null)
                 {
                     weapons.SetCurrent(savedWeapon);

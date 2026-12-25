@@ -202,7 +202,8 @@ namespace NineSolsMemoryPractice
         /// <summary>After a parry, sets when the counter comes: always after an accurate one, sometimes after a late one.</summary>
         private void PlanCounter(bool accurate)
         {
-            counterNext = accurate || YiRandom.Value < LateCounterRate;
+            // In the middle of the player's chain the counter would run into its next swing: mostly answered first
+            counterNext = !PlansChain(accurate) && (accurate || YiRandom.Value < LateCounterRate);
             counterAt = YiRandom.Range(CounterAfterMin, CounterAfterMax) + (accurate ? 0f : 0.1f);
         }
     }

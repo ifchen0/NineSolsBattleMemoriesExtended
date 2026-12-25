@@ -405,9 +405,9 @@ namespace NineSolsMemoryPractice
                 {
                     return false;
                 }
-                if (counterNext)
+                if (counterNext || chainPlan != ChainPlan.None)
                 {
-                    // Bounced back by its own parry: the counter coming next goes first
+                    // Bounced back by its own parry: the counter, or the answer to the chain's next swing, goes first
                     return true;
                 }
                 if (modeTime < HurtCancelAt || Airborne)
@@ -671,6 +671,10 @@ namespace NineSolsMemoryPractice
             {
                 return testGuard == Guard.RollBack;
             }
+            if (testPick == "chain:hurt")
+            {
+                return false;
+            }
             return !RetreatedRecently && YiRandom.Value < share * RetreatFloor;
         }
 
@@ -894,7 +898,7 @@ namespace NineSolsMemoryPractice
             puppet.MoveScale = 0f;
             puppet.Play("Parry_1");
             parryStart = Time.time;
-            parryRoll = testPick == "accurate" || YiRandom.Value < AccurateRate;
+            parryRoll = testPick == "accurate" || testPick == "chain:roll" || YiRandom.Value < AccurateRate;
         }
 
         /// <summary>Counts a hit taken into the current combo.</summary>
