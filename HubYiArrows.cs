@@ -36,6 +36,15 @@ namespace NineSolsMemoryPractice
         }
 
         /// <summary>
+        /// Whether a parry stops the last arrow shot: by the bow in hand as it leaves, which may have been changed
+        /// since. The bow can be changed in the shot too, and until the arrow leaves it is the new bow's.
+        /// </summary>
+        private bool shotParriable;
+
+        /// <summary>From the shot's start to the arrow leaving the bow.</summary>
+        private const float ArrowLeavesAt = 0.3f;
+
+        /// <summary>
         /// 穿雲箭 in hand: the counter stance is taken ahead for it. It hits 0.33 s after the shot starts from 150 as
         /// from 450 (test arrowcounter), so a fixed release meets it. The counter stops 追蹤箭 too, as every direct
         /// attack but the talisman, but that one flies 0.47-0.94 s and in a spread: an ordinary parry as it comes

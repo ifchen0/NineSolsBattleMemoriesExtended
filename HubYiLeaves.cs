@@ -196,8 +196,12 @@ namespace NineSolsMemoryPractice
             var ways = new List<string>();
             if (RollCooled)
             {
-                ways.Add("roll back");
-                ways.Add("roll back");
+                // At a wall the roll back turns into a parry, which the big sword goes through (test A-44: 10 of 14)
+                if (!WallWithin(dx > 0f ? -1 : 1, 80f))
+                {
+                    ways.Add("roll back");
+                    ways.Add("roll back");
+                }
                 if (dist <= BehindRollMax + 20f)
                 {
                     ways.Add("roll through");
@@ -272,6 +276,8 @@ namespace NineSolsMemoryPractice
             {
                 yield return new Case { Id = "A-44-" + id, Gap = 210f, PlayerChi = true, Pick = "meet" + way, Ease = true, Setup = ChargeHeldOn, Input = (b, p, r) => ChargeAfter(b, p, r, jump), Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), ((way == "" && jump) || r.YiClean, "Yi hurt"), (id != "run" || !r.Has("walk back"), "walked back with a better way open")) };
             }
+            // The same with a wall just behind him: no roll back, which would be a parry there
+            yield return new Case { Id = "A-49", Gap = 210f, PlayerChi = true, Pick = "meet", Ease = true, Setup = ChargeHeldOnAtWall, Input = ChargeAtWall, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("from the full charge coming"), "not minded"), (!r.Has("at the wall"), "parried at the wall"), (r.YiClean, "Yi hurt")) };
             // Walking back is what he does then, not a swing at the full charge in the same moment
             yield return new Case { Id = "A-46", Gap = 190f, PlayerChi = true, Pick = "meet:walk back", Setup = ChargeHeldOn, Input = FullChargeSeen, Watch = 1f, Check = r => Need((r.Has("walk back from the full charge"), "not minded"), (!r.Has("break the charge"), "swung at it instead"), (r.Has("-> Space"), "did not walk")) };
             // A charge not full yet, maybe a bait: how often the swing is the answer, without chi
@@ -398,6 +404,35 @@ namespace NineSolsMemoryPractice
                 run.Events.Add("SETUP the charge never got full");
             }
             boss.transform.position = new Vector3(player.transform.position.x + run.Gap, boss.groundY, boss.transform.position.z);
+        }
+
+        private static IEnumerator ChargeHeldOnAtWall(HubYi boss, Player player, CaseRun run)
+        {
+            yield return ChargeHeldOn(boss, player, run);
+            yield return WallBehindYi(boss, player, run);
+            player.transform.position = new Vector3(boss.transform.position.x - run.Gap, player.transform.position.y, player.transform.position.z);
+        }
+
+        /// <summary>The player runs at Yi at the wall with the full charge, Yi's roll ready.</summary>
+        private static IEnumerator ChargeAtWall(HubYi boss, Player player, CaseRun run)
+        {
+            standStill = true;
+            float t0 = Time.time;
+            FakePlayer.Stick(1f);
+            while (Time.time - t0 < 1f && boss.transform.position.x - player.transform.position.x > 155f)
+            {
+                yield return null;
+            }
+            boss.yiRollReadyAt = 0f;
+            boss.meetChargeAt = -99f;
+            standStill = false;
+            boss.ToIdle(0f);
+            boss.Answer(Read.ChargeHold, player.transform.position.x - boss.transform.position.x);
+            yield return new WaitForSeconds(YiRandom.Range(0.2f, 0.4f));
+            Rec($"MARK slash at {Mathf.Abs(boss.transform.position.x - player.transform.position.x):F0}");
+            FakePlayer.Set(B.Attack, false);
+            FakePlayer.Stick(0f);
+            yield return new WaitForSeconds(0.3f);
         }
 
         /// <summary>The player runs, or jumps, at Yi with the full charge and lets it go once close; Yi has just rolled back.</summary>

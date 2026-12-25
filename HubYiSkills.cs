@@ -238,7 +238,7 @@ namespace NineSolsMemoryPractice
                         {
                             break;
                         }
-                        bool letGo = counterReleaseAt >= 0f ? t >= counterReleaseAt : t >= counterHoldFor;
+                        bool letGo = counterReleaseAt >= 0f ? t >= counterReleaseAt : t >= StanceHoldFor(dx);
                         // A release after CanMove does nothing; the stance runs out at Done
                         if (letGo && t >= PreparedAt && t < PrepareLockAt)
                         {
@@ -264,6 +264,21 @@ namespace NineSolsMemoryPractice
         /// <summary>The share of stances nothing came at that end in the counter let go all the same.</summary>
         private const float StanceBluffRate = 0.2f;
 
+        /// <summary>A charge glowing within the slash's reach, while he stands in the stance.</summary>
+        private static bool ChargeAtStance(float dx)
+        {
+            return Player.i != null && ChargeShows(Player.i) && Mathf.Abs(dx) < ChargeReach;
+        }
+
+        /// <summary>
+        /// How long the prepared stance is held with nothing coming at it: to the last moment for a charge in reach
+        /// (let go before that, the counter ends ahead of the slash).
+        /// </summary>
+        private float StanceHoldFor(float dx)
+        {
+            return ChargeAtStance(dx) ? Mathf.Max(counterHoldFor, PrepareLockAt - 0.1f) : counterHoldFor;
+        }
+
         /// <summary>
         /// Nothing came at the stance: out of it by an attack or a roll, as PlayerCounterPrepareState lets the
         /// player once prepared, and only now and then by the counter, whose empty end is open to a hit. A charge
@@ -272,8 +287,8 @@ namespace NineSolsMemoryPractice
         private bool LeavesStance(float t, float dx)
         {
             float dist = Mathf.Abs(dx);
-            bool charge = Player.i != null && ChargeShows(Player.i) && dist < ChargeReach;
-            if (t < (charge ? Mathf.Max(counterHoldFor, PrepareLockAt - 0.1f) : counterHoldFor))
+            bool charge = ChargeAtStance(dx);
+            if (t < StanceHoldFor(dx))
             {
                 return false;
             }

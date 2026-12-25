@@ -66,6 +66,8 @@ namespace NineSolsMemoryPractice
                 jumpParryLead = YiRandom.Range(JumpParryLeadMin, JumpParryLeadMax);
                 PlayerLanding(Player.i, out float at);
                 Think($"waits for the jump in to land, in {at - Time.time:F2}s");
+                // A pattern's next beat would go off from the wait
+                EndPattern("a jump in");
                 ToIdle(JumpParryWait);
                 // After ToIdle, as any change of mode ends the wait
                 jumpParryWaits = true;
@@ -161,6 +163,8 @@ namespace NineSolsMemoryPractice
             {
                 yield return new Case { Id = "A-45-" + id, Gap = 130f, Pick = way, Input = JumpInLate, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has(says), $"no {id}"), (id != "parry" || r.Has("PARRY"), "the parry met nothing"), (r.YiClean || (id == "under" && r.PlayerHit), "Yi hurt")) };
             }
+            // Between two beats of a rhythm pattern: the pattern ends, and the parry goes up all the same
+            yield return new Case { Id = "A-50", Gap = 130f, Pick = "jumpin:parry", Input = JumpInAtPattern, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (r.Has("waits for the jump in"), "no wait for the landing"), (!r.Has("rhythm Press beat"), "the pattern went on"), (r.Has("parry the jump in as it lands"), "no parry"), (r.YiClean, "Yi hurt")) };
             // His own jump in at a player standing ready: held back, on the ground instead
             yield return new Case { Id = "E-12", Gap = 140f, Free = true, Pick = "opener", Input = OpensWithJump, Watch = 0.4f, Check = r => Need((r.Has("instead of jumping in"), "not held back"), (!r.Has("-> Air"), "jumped in")) };
         }
@@ -184,6 +188,17 @@ namespace NineSolsMemoryPractice
             FakePlayer.Stick(0f);
             yield return FakePlayer.Press(B.Attack);
             yield return new WaitForSeconds(0.3f);
+        }
+
+        /// <summary>The same jump in, Yi standing between two beats with the next one due before the landing.</summary>
+        private static IEnumerator JumpInAtPattern(HubYi boss, Player player, CaseRun run)
+        {
+            boss.ToIdle(0f);
+            boss.pattern = Pattern.Press;
+            boss.patternFrom = Time.time;
+            boss.beat = 1;
+            boss.beatHitAt = Time.time + 0.75f;
+            yield return JumpInLate(boss, player, run);
         }
 
         private static IEnumerator OpensWithJump(HubYi boss, Player player, CaseRun run)

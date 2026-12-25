@@ -134,7 +134,7 @@ namespace NineSolsMemoryPractice
         private bool RollsLying(float dx)
         {
             var th = guardOff ? null : ThreatNow();
-            if (th == null || !RollCooled || (th.Move == PMove.Arrow && ArrowParriable))
+            if (th == null || !RollCooled || (th.Move == PMove.Arrow && shotParriable))
             {
                 return false;
             }

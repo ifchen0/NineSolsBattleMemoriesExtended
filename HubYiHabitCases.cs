@@ -22,6 +22,10 @@ namespace NineSolsMemoryPractice
             yield return new Case { Id = "I-12", Gap = 70f, PlayerChi = true, Injured = true, Jades = true, Free = true, Watch = 2.5f, Check = r => Need((r.Has("internal high=True"), "internal injury not high"), (!r.Has("-> Counter"), "a stance with the palm possible")) };
             yield return new Case { Id = "I-13", Pick = "leave", Gap = 100f, Setup = StanceUntil(0.5f), Watch = 1.5f, Check = r => Need((r.Has("leaves the stance"), "stance not left")) };
             yield return new Case { Id = "I-14", NoPursue = true, Gap = 140f, Setup = ChargeIntoStance, Watch = 1.5f, Check = r => Need((r.Has("COUNTER"), "slash not countered"), (r.YiClean, "Yi hurt")) };
+            // The stance's own time over with the charge still held in reach: kept for the slash
+            yield return new Case { Id = "I-16", NoPursue = true, Gap = 100f, Setup = ChargeHeldOn, Input = StanceAtCharge, Watch = 2f, Check = r => Need((r.Has("MARK slash"), "no slash"), (!r.Between("-> Counter", "MARK slash", "let go of the stance"), "let go ahead of the slash"), (r.Has("COUNTER"), "slash not countered"), (r.YiClean, "Yi hurt")) };
+            // Both with a full charge: he goes on into the reach of his own and lets it go
+            yield return new Case { Id = "A-51", NoPursue = true, Gap = 240f, Free = true, Setup = ChargeHeldOn, Input = OwnChargeIn, Watch = 1.6f, Check = r => Need((!r.Has("stops at"), "turned back with his own charge full"), (r.Has("lets the held charge go"), "his charge not let go")) };
             // The full charge: a run in stopped, the close break a roll to the player's back
             yield return new Case { Id = "A-36", Gap = 330f, Setup = ChargeHeld, Input = RunsIn, Watch = 2.4f, Check = r => Need((r.Has("for the full charge"), "did not stop"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "A-37", NoPursue = true, Gap = 70f, Setup = ChargeHeld, Watch = 2.2f, Check = r => Need((r.Has("the charge"), "no answer to the charge"), (!r.Has(": swing"), "swung into a full charge"), (r.YiClean, "Yi hurt")) };
@@ -53,6 +57,29 @@ namespace NineSolsMemoryPractice
                 yield return new Case { Id = swap ? "G-06-swap" : "G-06", Gap = 330f, YiHp = 0.45f, Free = true, Weapon = Bow.Homing, Setup = HomingChases(swap), Input = UntilHomingGone, Watch = 4.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Heal"), "drank with the arrow out"), (r.Between("MARK arrows gone", "no such event", "drink at"), "no drink after the arrow")) };
             }
             yield return new Case { Id = "G-07", Gap = 330f, YiHp = 0.45f, NoPotion = true, Pick = "shield", Free = true, Weapon = Bow.Homing, Setup = HomingChases(true), Input = UntilHomingGone, Watch = 0.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Shield"), "raised the shield with the arrow out")) };
+        }
+
+        /// <summary>Yi's stance with its time over early, the player's full charge let go 1.2 s into it.</summary>
+        private static IEnumerator StanceAtCharge(HubYi boss, Player player, CaseRun run)
+        {
+            boss.StartCounter();
+            boss.counterHoldFor = 0.5f;
+            yield return new WaitForSeconds(1.2f);
+            Rec($"MARK slash at {Mathf.Abs(boss.transform.position.x - player.transform.position.x):F0}");
+            FakePlayer.Set(FakePlayer.Button.Attack, false);
+            yield return new WaitForSeconds(0.5f);
+        }
+
+        /// <summary>Yi, his own charge full and held, runs into its reach of a player holding one too.</summary>
+        private static IEnumerator OwnChargeIn(HubYi boss, Player player, CaseRun run)
+        {
+            boss.holdT = ChargedAt;
+            boss.holdFx = -1;
+            boss.HoldFx();
+            boss.StartApproach(boss.HeldChargeReach - 15f, Then.Decide);
+            yield return new WaitForSeconds(1.2f);
+            FakePlayer.Set(FakePlayer.Button.Attack, false);
+            yield return new WaitForSeconds(0.3f);
         }
 
         /// <summary>A homing arrow shot and chasing Yi as the case starts; the bow then changed, or not.</summary>

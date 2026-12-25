@@ -205,7 +205,8 @@ namespace NineSolsMemoryPractice
         private void PlanCounter(bool accurate)
         {
             // In the middle of the player's chain the counter would run into its next swing: mostly answered first
-            counterNext = !PlansChain(accurate) && (accurate || testPick == "latecounter" || YiRandom.Value < LateCounterRate);
+            chainCounter = accurate || testPick == "latecounter" || YiRandom.Value < LateCounterRate;
+            counterNext = !PlansChain(accurate) && chainCounter;
             counterAt = accurate ? YiRandom.Range(CounterAfterMin, CounterAfterMax) : LateCounterAfter;
         }
     }

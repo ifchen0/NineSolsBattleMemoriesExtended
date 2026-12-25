@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using B = NineSolsMemoryPractice.FakePlayer.Button;
 
@@ -21,6 +22,11 @@ namespace NineSolsMemoryPractice
             // One shot at Yi lying down
             yield return new Case { Id = "D-10", Gap = 300f, Weapon = Bow.Exploding, Setup = KnockedDown, Input = BlastShots(0.7f, 1), Watch = 2.5f, Check = r => Need((r.Has("the Arrow lying down") || r.Has("the Arrow getting up"), "no roll from the arrow"), (r.YiClean, "Yi hurt")) };
             yield return new Case { Id = "D-10-pierce", Gap = 300f, Weapon = Bow.Piercing, Setup = KnockedDown, Input = BlastShots(0.7f, 1), Watch = 2.5f, Check = r => Need((r.Has("the Arrow lying down") || r.Has("the Arrow getting up"), "no roll from the arrow"), (r.YiClean, "Yi hurt")) };
+            // The bow changed once the arrow is off, Yi only able to answer after that: the arrow is what counts, lying
+            // down (the exploding one rolled from, the homing one not) and in the air
+            yield return new Case { Id = "D-23-exploding", Gap = 300f, Weapon = Bow.Exploding, Setup = KnockedDown, Input = ShotThenSwap(0.7f, Bow.Homing, true), Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("the Arrow lying down") || r.Has("the Arrow getting up"), "no roll from the arrow")) };
+            yield return new Case { Id = "D-23-homing", Gap = 300f, Weapon = Bow.Homing, Setup = KnockedDown, Input = ShotThenSwap(0.7f, Bow.Piercing, true), Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (!r.Has("the Arrow lying down") && !r.Has("the Arrow getting up"), "rolled from a homing arrow")) };
+            yield return new Case { Id = "C-10", Gap = 250f, Weapon = Bow.Exploding, YiChi = 2, Input = AirShotThenSwap, Watch = 2f, Check = r => Need((r.Has("MARK swapped"), "bow not changed"), (r.Has("air palm through the Arrow"), "no air palm")) };
             // A dash slash at Yi lying down: the roll waits for its moment
             yield return new Case { Id = "D-11", Gap = 20f, Setup = KnockedDown, Input = AfterFall("DashAttack"), Watch = 2.5f, Check = r => Need((r.Has("lying down") || r.Has("getting up"), "no roll from the slash"), (r.YiClean, "Yi hurt")) };
             // Standing in the blast: away from it, in the open and with the wall behind
@@ -40,6 +46,55 @@ namespace NineSolsMemoryPractice
         {
             yield return InBlast(boss, player, run);
             boss.yiRollReadyAt = Time.time + 1.5f;
+        }
+
+        /// <summary>An arrow, and another bow in hand as soon as it has left; Yi's roll ready only then, or as it is.</summary>
+        private static Func<HubYi, Player, CaseRun, IEnumerator> ShotThenSwap(float delay, Bow to, bool rollLate)
+        {
+            return (boss, player, run) => ShotThenSwapRun(boss, player, delay, to, rollLate);
+        }
+
+        private static IEnumerator ShotThenSwapRun(HubYi boss, Player player, float delay, Bow to, bool rollLate)
+        {
+            yield return new WaitForSeconds(delay);
+            boss.StartCoroutine(PlayerMoveMeter.Perform("Arrow"));
+            float t0 = Time.time;
+            while (player.CurrentStateType != PlayerStateType.ShootArrow && Time.time - t0 < 0.5f)
+            {
+                yield return null;
+            }
+            float shot = Time.time;
+            if (rollLate)
+            {
+                boss.yiRollReadyAt = shot + ArrowLeavesAt + 0.05f;
+            }
+            while (Time.time - shot < ArrowLeavesAt + 0.02f)
+            {
+                yield return null;
+            }
+            var weapons = player.weaponDataCollection;
+            var other = weapons.currentAcquiredList.FirstOrDefault(x => x != null && BowOf(x.name) == to);
+            if (other != null)
+            {
+                weapons.SetCurrent(other);
+                Rec("MARK swapped");
+            }
+        }
+
+        /// <summary>Yi in the air with no roll, the arrow answered only once the bow is changed.</summary>
+        private static IEnumerator AirShotThenSwap(HubYi boss, Player player, CaseRun run)
+        {
+            boss.yiRollReadyAt = Time.time + 3f;
+            boss.YiJumpsUp();
+            boss.StartCoroutine(ShotThenSwapRun(boss, player, 0.05f, Bow.Homing, false));
+            float t0 = Time.time;
+            while (!run.Has("MARK swapped") && Time.time - t0 < 1f)
+            {
+                boss.seen = Read.None;
+                yield return null;
+            }
+            boss.AirReact(Read.Arrow, player.transform.position.x - boss.transform.position.x);
+            yield return new WaitForSeconds(1.5f);
         }
 
         private static IEnumerator NoRollThenArrow(HubYi boss, Player player, CaseRun run)

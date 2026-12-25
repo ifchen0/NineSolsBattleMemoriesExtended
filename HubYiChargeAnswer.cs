@@ -131,11 +131,12 @@ namespace NineSolsMemoryPractice
 
         /// <summary>
         /// Running in at a charge that will be full first: stopped just out of its reach, and decided again. The
-        /// glow is read once, and read from afar nothing was done about it: he ran on into the slash.
+        /// glow is read once, and read from afar nothing was done about it: he ran on into the slash. Not on the way
+        /// to the reach of his own full charge, which lies inside the player's: he never let it go.
         /// </summary>
         private bool StopsForCharge(float dist, float dx)
         {
-            if (approachThen == Then.Wave || dist > ChargeSafe || dist < OutrangeFrom || !ChargeWins(dist, approachGoal))
+            if (approachThen == Then.Wave || (HoldFull && approachThen == Then.Decide && approachGoal >= PlainChargeReach - 20f) || dist > ChargeSafe || dist < OutrangeFrom || !ChargeWins(dist, approachGoal))
             {
                 return false;
             }

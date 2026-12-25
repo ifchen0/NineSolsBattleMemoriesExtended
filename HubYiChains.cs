@@ -44,6 +44,8 @@ namespace NineSolsMemoryPractice
 
         private ChainPlan chainPlan;
         private float chainAt;
+        /// <summary>The counter the plan took the place of: it comes after all when the player leaves the chain.</summary>
+        private bool chainCounter;
         /// <summary>Hit, and not asked yet for the chain's next swing (a parry's or a counter's recoil is no hit).</summary>
         private bool chainExpected;
 
@@ -117,7 +119,8 @@ namespace NineSolsMemoryPractice
                 float dist = Mathf.Abs(dx);
                 if (!AtChain(Player.i) || GuardHit(Guard.Stay, threat, dx) < 0f)
                 {
-                    // Left off, or carried out of its reach
+                    // Left off, or carried out of its reach: the counter, as after any parry
+                    counterNext = chainCounter;
                     return false;
                 }
                 if (plan == ChainPlan.Roll)
@@ -165,6 +168,8 @@ namespace NineSolsMemoryPractice
             // The counter after a late parry waits for the deflect's end; after an accurate one it need not
             yield return new Case { Id = "D-21-late", Gap = 50f, Pick = "latecounter", Input = CounterTimed(false), Watch = 1.5f, Check = r => Need((r.Has("PARRY late"), "no late parry"), (r.Has("counter after the parry"), "no counter"), (r.Has("to the end"), "countered before the deflect was over")) };
             yield return new Case { Id = "D-21-accurate", Gap = 50f, Pick = "latecounter", Input = CounterTimed(true), Watch = 1.5f, Check = r => Need((r.Has("PARRY accurate"), "no accurate parry"), (r.Has("counter after the parry"), "no counter"), (r.Has("cut short"), "the counter came late")) };
+            // The player rolls away after the parried swing instead of going on with the chain: the counter
+            yield return new Case { Id = "D-22", Gap = 50f, Pick = "chain:parry", Input = LeavesChain("RollLeft"), Watch = 1.5f, Check = r => Need((r.Has("PARRY accurate"), "no accurate parry"), (r.Has("counter after the parry"), "no counter")) };
             // The first swing parried, the rest of the chain mashed: with 快攻玉 and without
             foreach (bool quick in new[] { true, false })
             {
@@ -204,6 +209,31 @@ namespace NineSolsMemoryPractice
             }
             float held = Time.time - met;
             Rec($"MARK held {held:F2}s, {(held >= LateCounterAfter - 0.02f ? "to the end" : "cut short")}");
+        }
+
+        /// <summary>One swing, parried accurately with the answer to the next one planned; then another move instead.</summary>
+        private static System.Func<HubYi, Player, CaseRun, IEnumerator> LeavesChain(string move)
+        {
+            return (boss, player, run) => LeaveChain(boss, player, move);
+        }
+
+        private static IEnumerator LeaveChain(HubYi boss, Player player, string move)
+        {
+            int from = swingSeq;
+            boss.StartCoroutine(FakePlayer.Press(B.Attack));
+            float t0 = Time.time;
+            while (swingSeq == from && Time.time - t0 < 0.5f)
+            {
+                yield return null;
+            }
+            boss.StartParry(player.transform.position.x - boss.transform.position.x);
+            boss.parryRoll = true;
+            while (boss.mode == Mode.Parry)
+            {
+                yield return null;
+            }
+            Rec($"MARK plan {boss.chainPlan} in {boss.chainAt:F2}s");
+            yield return PlayerMoveMeter.Perform(move);
         }
 
         /// <summary>The player mashes three swings at Yi, who parries the first or takes it.</summary>

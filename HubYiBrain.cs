@@ -237,6 +237,10 @@ namespace NineSolsMemoryPractice
                     Note(r, ps);
                 }
             }
+            if (ps == PlayerStateType.ShootArrow && Time.time - lastPlayerArrowAt < ArrowLeavesAt)
+            {
+                shotParriable = ArrowParriable;
+            }
             // Reads that are not a state of the player's: the charge glow, and a take off at the boss
             if (!ChargeShows(player))
             {
@@ -771,13 +775,13 @@ namespace NineSolsMemoryPractice
             float r = YiRandom.Value;
             // The player's own limits: one roll in the air, off its cooldown
             bool mayRoll = RollCooled && !airRolled;
-            bool arrowThrough = s == Read.Arrow && !ArrowParriable;
+            bool arrowThrough = s == Read.Arrow && !shotParriable;
             if (AirPalmThrough(s, arrowThrough, mayRoll, dx))
             {
                 return;
             }
             // The palm is never parried, nor are the first two arrows: rolled from, or left to pass
-            float rollRate = s == Read.Arrow ? (ArrowParriable ? 0.35f : 0.85f) : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
+            float rollRate = s == Read.Arrow ? (shotParriable ? 0.35f : 0.85f) : s == Read.AirPalm || s == Read.GroundPalm ? 0.85f : 0.45f;
             if (testGuard.HasValue)
             {
                 r = testGuard == Guard.Parry ? rollRate : 0f;
