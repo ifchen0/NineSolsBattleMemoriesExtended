@@ -56,6 +56,7 @@ namespace NineSolsMemoryPractice
                     gameObject.AddComponent<HubYi.Spawner>();
                 }
                 gameObject.AddComponent<YiArena>();
+                gameObject.AddComponent<EscortArt>();
             }
             FightRecorder.Enabled = Config.Bind("Debug", "FightRecord", false,
                 "Record your own boss fights (distance, states, hits) to BepInEx/fightrec, one file per fight").Value;

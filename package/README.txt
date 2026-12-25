@@ -107,7 +107,8 @@ Features
 - The "Escape" icon next to the lab save point starts the escape right after Yi
   wakes up from Eigong's memory; a death respawns there, and the HUD stays visible.
 - A new boss challenge on the map, "羿" (Yi): fight a second Yi, controlled by the
-  mod, in Eigong's arena with the music of Eigong's third phase. It uses the player's
+  mod, in Eigong's arena with the music of Eigong's third phase. Two Celestial
+  Enforcers stand behind it in the intro and leave before the fight. It uses the player's
   own moves (sword combos, charged slashes, dashes, air attacks, parries, the talisman
   palm, the kick, potions) and mixes in more rhythm combos as its health drops;
   beating it returns you to the hub. Turn it off with YiBoss.Enabled in the config

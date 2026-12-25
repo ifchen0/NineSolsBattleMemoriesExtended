@@ -25,6 +25,8 @@ namespace NineSolsMemoryPractice
         private const float SpawnDelay = 0.5f;
         private const float SpawnDistance = 300f;
         private const float ReturnDelay = 3f;
+        /// <summary>Seconds the screen takes to come up once Yi is there, and the longest it stays black for him.</summary>
+        private const float UncoverTime = 0.2f, CoverMax = 5f;
 
         /// <summary>Arena x bounds: the camera's edge walls, which keep the player on screen (NaN: none).</summary>
         internal static float MinX = float.NaN;
@@ -44,7 +46,18 @@ namespace NineSolsMemoryPractice
         private bool introDecided;
         private Animator dummy;
         private Renderer[] dummyShadows;
-        private bool introShot;
+        /// <summary>The two behind Yi in the intro (null: none, or gone).</summary>
+        private YiEscort escort;
+        private float nextIntroShot;
+        /// <summary>
+        /// The screen is kept black after the room's own fade until Yi is made: making him stalls the game, which
+        /// showed as a jerk at the start of each try.
+        /// </summary>
+        private bool covering;
+        private float coveredAt, uncoverAt;
+        private float longestFrame;
+        /// <summary>Loads of the room so far (auto test).</summary>
+        private static int entered;
 
         private static readonly AccessTools.FieldRef<SimpleCutsceneManager, bool> OnMissionRef =
             AccessTools.FieldRefAccess<SimpleCutsceneManager, bool>("_onMission");
@@ -75,6 +88,7 @@ namespace NineSolsMemoryPractice
         {
             if (!Active)
             {
+                covering = false;
                 IntroPlaying = false;
                 Unblock();
                 if (level != null)
@@ -101,9 +115,19 @@ namespace NineSolsMemoryPractice
                 introDecided = false;
                 dummy = null;
                 dummyShadows = null;
-                introShot = false;
+                nextIntroShot = 5f;
+                entered++;
+                if (escort != null)
+                {
+                    Destroy(escort.gameObject);
+                }
                 Skipped.Clear();
                 Plugin.Log.LogInfo("[YiArena] entered");
+                covering = true;
+                coveredAt = Time.unscaledTime;
+                uncoverAt = -1f;
+                longestFrame = 0f;
+                YiRecolor.Preload();
             }
             ReadBounds();
             if (!introDecided)
@@ -137,13 +161,13 @@ namespace NineSolsMemoryPractice
                 if (OnMissionRef(intro))
                 {
                     HideDummy();
-                    if (!introShot && Time.time - levelSince >= 9f && GetComponent<AutoTester>() != null)
+                    if (Time.time - levelSince >= nextIntroShot && GetComponent<AutoTester>() != null)
                     {
-                        // Auto test: late in the intro, the floor in view, Yi where Eigong stands
-                        introShot = true;
+                        // Auto test: the floor comes into view, Yi where Eigong stands, and his escort leaves
+                        nextIntroShot = Time.time - levelSince + 0.5f;
                         string introDir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "mapshots", "yiarena");
                         System.IO.Directory.CreateDirectory(introDir);
-                        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(introDir, "intro.png"));
+                        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(introDir, $"intro{entered}_{Time.time - levelSince:00.0}.png"));
                     }
                     if (Time.time >= nextClear)
                     {
@@ -152,9 +176,14 @@ namespace NineSolsMemoryPractice
                     }
                     return;
                 }
-                Plugin.Log.LogInfo($"[YiArena] intro ended at {Time.time - levelSince:F2}s");
+                Plugin.Log.LogInfo($"[YiArena] intro ended at {Time.time - levelSince:F2}s, longest frame seen {longestFrame * 1000f:F0} ms");
                 IntroPlaying = false;
                 intro = null;
+                if (escort != null)
+                {
+                    // Only after an intro cut short (StuckCutsceneFallback): they do not stay for the fight
+                    escort.LeaveNow();
+                }
                 if (!spawned)
                 {
                     Begin();
@@ -200,6 +229,38 @@ namespace NineSolsMemoryPractice
                 returning = true;
                 Plugin.Log.LogInfo("[YiArena] returning to the hub");
                 SingletonBehaviour<GameCore>.Instance.TeleportToSavePoint(ScriptableObjectSingleton<GameConfig>.Instance.memoryChallengeStartPoint);
+            }
+        }
+
+        /// <summary>Holds the game's own black cover up until Yi is made, then lets it fade.</summary>
+        private void LateUpdate()
+        {
+            if (!covering)
+            {
+                if (IntroPlaying)
+                {
+                    longestFrame = Mathf.Max(longestFrame, Time.unscaledDeltaTime);
+                }
+                return;
+            }
+            float now = Time.unscaledTime;
+            // From the frame after the one Yi was made in, whose length would swallow the fade
+            if (uncoverAt < 0f && (spawned || now - coveredAt >= CoverMax))
+            {
+                uncoverAt = float.MaxValue;
+            }
+            else if (uncoverAt == float.MaxValue)
+            {
+                uncoverAt = now;
+            }
+            float alpha = uncoverAt < 0f ? 1f : Mathf.Clamp01(1f - (now - uncoverAt) / UncoverTime);
+            var cover = SingletonBehaviour<GameCore>.Instance.blackCover;
+            cover.color = new Color(0f, 0f, 0f, alpha);
+            covering = alpha > 0f;
+            cover.gameObject.SetActive(covering);
+            if (!covering)
+            {
+                Plugin.Log.LogInfo($"[YiArena] screen up {now - coveredAt:F2}s after the room loaded, intro at {Time.time - levelSince:F2}s");
             }
         }
 
@@ -314,6 +375,7 @@ namespace NineSolsMemoryPractice
         private void Begin()
         {
             spawned = true;
+            float t0 = Time.realtimeSinceStartup;
             var player = Player.i;
             float px = player.transform.position.x;
             if (intro != null)
@@ -322,6 +384,11 @@ namespace NineSolsMemoryPractice
                 float ix = dummy != null ? dummy.transform.position.x : px + SpawnDistance;
                 var held = HubYi.Spawn(new Vector3(ix, player.transform.position.y, player.transform.position.z), true);
                 Plugin.Log.LogInfo($"[YiArena] Yi spawned={held != null} held for the intro at x={ix:F0}, player x={px:F0}");
+                if (held != null)
+                {
+                    escort = YiEscort.Begin(held, levelSince);
+                }
+                Plugin.Log.LogInfo($"[YiArena] made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
                 return;
             }
             ReadBounds();
@@ -425,6 +492,38 @@ namespace NineSolsMemoryPractice
         internal static IEnumerator Test()
         {
             var player = Player.i;
+            if (HubYi.TestOnly.Split(',').Any(x => x.Trim() == "arenadeath"))
+            {
+                // The player dies once: the room comes back with its intro, escort included
+                int before = entered;
+                yield return new WaitForSeconds(2f);
+                player.health.RemoveInvincible(Plugin.Instance.GetComponent<AutoTester>());
+                // Entered from the map, the entry is where a death comes back to; the auto test teleports without it
+                SingletonBehaviour<ApplicationCore>.Instance.lastSaveTeleportPoint = SceneEntryButtons.EntryPoints
+                    .First(e => e.sceneName == Scene && e.name.Contains("Variant"));
+                // No damage number of its own: the health is taken down, then the game's own death runs
+                player.health.CoughHurt(99999f);
+                try
+                {
+                    player.health.Die();
+                    player.DeadCheck();
+                }
+                catch (System.Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[YiArena] test: death: {ex}");
+                }
+                for (float w = 0f; entered == before && w < 12f; w += Time.unscaledDeltaTime)
+                {
+                    yield return null;
+                }
+                Plugin.Log.LogInfo($"[YiArena] test: died, room loaded again={entered > before}");
+                yield return new WaitForSecondsRealtime(7f);
+                Plugin.Log.LogInfo($"[YiArena] test: escort after a death={FindObjectOfType<YiEscort>() != null}");
+                yield return new WaitForSecondsRealtime(6f);
+                Plugin.Log.LogInfo($"[YiArena] test: escort gone in the fight={FindObjectOfType<YiEscort>() == null}");
+                player = Player.i;
+                player.health.BecomeInvincible(Plugin.Instance.GetComponent<AutoTester>());
+            }
             var yi = HubYi.Current;
             float t0 = Time.time;
             while (yi == null && Time.time - t0 < 5f)
