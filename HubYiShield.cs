@@ -165,6 +165,12 @@ namespace NineSolsMemoryPractice
         /// </summary>
         private const float ShieldChargeNear = 300f;
 
+        /// <summary>
+        /// The least chi the shield is raised with. Coming up it takes all there is, not only this: his chi moves
+        /// cost one or two, so any left over would let him go straight from the shield into one.
+        /// </summary>
+        private const float ShieldChi = 1f;
+
         /// <summary>The last refusal logged and when, so a run of idle decisions logs it once.</summary>
         private string shieldNoWhy;
         private float shieldNoAt = -1f;
@@ -173,7 +179,7 @@ namespace NineSolsMemoryPractice
         /// Raises the shield when there is room to drink but no need to (the drink comes first when it is needed).
         /// Full strength only (half health and under, revived, or the potions all drunk), so the early fight
         /// stays fair. Not against a charge the player holds near enough to break
-        /// it as it rose, nor while Yi holds his own (raising it would drop the charge).
+        /// it as it rose, nor while Yi holds his own (raising it would drop the charge), nor without chi.
         /// </summary>
         private bool RaisesShield(float dist, PlayerStateType ps)
         {
@@ -186,6 +192,7 @@ namespace NineSolsMemoryPractice
                 : charging && dist < ShieldChargeNear ? "player charging"
                 : Holding ? "own charge held"
                 : HomingOut ? "a homing arrow is out"
+                : chi < ShieldChi ? "no chi"
                 : null;
             if (why != null)
             {
@@ -198,7 +205,7 @@ namespace NineSolsMemoryPractice
                 }
                 return false;
             }
-            Think($"raise the shield at {dist:F0}{(charging ? " (player charging, out of reach)" : "")}");
+            Think($"raise the shield at {dist:F0} (chi {chi:F0}){(charging ? " (player charging, out of reach)" : "")}");
             StartShield();
             return true;
         }
@@ -238,6 +245,9 @@ namespace NineSolsMemoryPractice
             PlaySfx(ShieldUpSound);
             shieldUp = true;
             shieldUpAt = Time.time;
+            // Paid as it comes up: a raise that was stopped costs no chi
+            float spent = chi;
+            chi = 0f;
             // Switched on again each time: a break's clip leaves the sphere's node off
             ShowSmall();
             SetActive(shieldHolo, ShieldHolo);
@@ -248,7 +258,7 @@ namespace NineSolsMemoryPractice
                 shieldAnim.Play("ShieldStart", 0, 0f);
             }
             Rec("SHIELD UP");
-            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD UP");
+            Plugin.Log.LogInfo($"[HubYi] {Time.time:F2} SHIELD UP (chi {spent:F0} spent)");
         }
 
         /// <summary>Every frame: the grow in.</summary>

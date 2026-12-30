@@ -76,7 +76,7 @@ namespace NineSolsMemoryPractice
             {
                 yield return new Case { Id = swap ? "G-06-swap" : "G-06", Gap = 330f, YiHp = 0.45f, Free = true, Weapon = Bow.Homing, Setup = HomingChases(swap), Input = UntilHomingGone, Watch = 4.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Heal"), "drank with the arrow out"), (r.Between("MARK arrows gone", "no such event", "drink at"), "no drink after the arrow")) };
             }
-            yield return new Case { Id = "G-07", Gap = 330f, YiHp = 0.45f, NoPotion = true, Pick = "shield", Free = true, Weapon = Bow.Homing, Setup = HomingChases(true), Input = UntilHomingGone, Watch = 0.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Shield"), "raised the shield with the arrow out")) };
+            yield return new Case { Id = "G-07", Gap = 330f, YiHp = 0.45f, YiChi = 1, NoPotion = true, Pick = "shield", Free = true, Weapon = Bow.Homing, Setup = HomingChases(true), Input = UntilHomingGone, Watch = 0.5f, Check = r => Need((r.Has("a homing arrow is out"), "the arrow not minded"), (!r.Between("NOTE chased", "MARK arrows gone", "-> Shield"), "raised the shield with the arrow out")) };
         }
 
         /// <summary>The player, away for a while, shoots; Yi has to decide on the frame he sees it.</summary>

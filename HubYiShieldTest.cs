@@ -23,9 +23,12 @@ namespace NineSolsMemoryPractice
             var weapons = player.weaponDataCollection;
             var savedWeapon = weapons.current;
             var results = new System.Collections.Generic.List<string>();
+            // With chi Yi's hits push the player along, up to the wall, where the gaps no longer fit
+            Vector3 home = player.transform.position;
 
             // 1. Raised by the AI with room to drink and no need to
             yield return ShieldReset(boss, player, 220f);
+            boss.chi = 3f;
             standStill = false;
             boss.ToIdle(0.2f);
             float t0 = Time.time;
@@ -37,9 +40,15 @@ namespace NineSolsMemoryPractice
             Plugin.Log.LogInfo($"[HubYi] shield test ai raise: started={aiRaise} after {Time.time - t0:F2}s");
             // Frame by frame through the raise and a little past its end, to see it turn back and settle
             int shot = 0;
+            float chiBefore = boss.chi;
+            float chiAtUp = -1f;
             float s0 = Time.time;
             while (Time.time - s0 < 1.45f)
             {
+                if (boss.shieldUp && chiAtUp < 0f)
+                {
+                    chiAtUp = boss.chi;
+                }
                 if (Time.time - s0 >= shot * 0.12f)
                 {
                     var info = boss.puppet.Animator.GetCurrentAnimatorStateInfo(0);
@@ -51,6 +60,7 @@ namespace NineSolsMemoryPractice
                 yield return null;
             }
             results.Add($"ai raise: {(aiRaise && boss.shieldUp ? "PASS" : "FAIL")} up={boss.shieldUp}");
+            results.Add($"chi spent as it comes up: {(chiBefore == 3f && chiAtUp == 0f ? "PASS" : "FAIL")} chi {chiBefore:F0}->{chiAtUp:F0}");
 
             // 2. The look held still: the plain sphere, then with the hologram rings (Jiequan's)
             foreach (var holo in new[] { false, true })
@@ -74,13 +84,22 @@ namespace NineSolsMemoryPractice
             }
             ShieldHolo = false;
 
-            // 3. A hit while raising stops it
+            // 3. A hit while raising stops it, and the chi is kept
             yield return ShieldReset(boss, player, 45f);
+            boss.chi = 3f;
             boss.StartShield();
             yield return new WaitForSeconds(0.5f);
             player.ChangeState(PlayerStateType.Attack, true);
-            yield return new WaitForSeconds(2.2f);
+            float i0 = Time.time;
+            while (boss.mode == Mode.Shield && Time.time - i0 < 2.2f)
+            {
+                yield return null;
+            }
+            // Read as he is stopped: he may spend it on his answer right after
+            float chiStopped = boss.chi;
+            yield return new WaitForSeconds(Mathf.Max(0f, i0 + 2.2f - Time.time));
             results.Add($"interrupt: {(!boss.shieldUp ? "PASS" : "FAIL")} up={boss.shieldUp} mode={boss.ModeName}");
+            results.Add($"chi kept when stopped: {(chiStopped == 3f && !boss.shieldUp ? "PASS" : "FAIL")} chi={chiStopped:F0}");
 
             // 4. Every other hit clinks with no damage
             foreach (var (name, gap, move, bow) in new[] { ("swing", 45f, "Attack1", Bow.None), ("combo", 45f, "Combo3", Bow.None), ("palm", 45f, "FooTap", Bow.None), ("exploding arrow", 200f, "Arrow", Bow.Exploding), ("homing arrow", 200f, "Arrow", Bow.Homing), ("jump attack", 45f, "JumpAttack", Bow.None) })
@@ -218,8 +237,10 @@ namespace NineSolsMemoryPractice
                 {
                     break;
                 }
+                player.transform.position = home;
                 yield return ShieldReset(boss, player, gap);
                 boss.DropShield(false);
+                boss.chi = 1f;
                 boss.StartCoroutine(PlayerMoveMeter.Perform("Charge"));
                 float h0 = Time.time;
                 while (!(player.IsCharging && player.CurrentStateType == PlayerStateType.Normal) && Time.time - h0 < 1.2f)
@@ -254,17 +275,20 @@ namespace NineSolsMemoryPractice
                 results.Add($"seen after breaks: {(seen ? "PASS" : "FAIL")} {why}");
             }
 
-            // 7. At ease (full health): not raised while potions are left, raised once they are all drunk
-            foreach (var (left, want) in new[] { (Potions, false), (0, true) })
+            // 7. At ease (full health): not raised while potions are left, raised once they are all drunk, but
+            // not without chi
+            foreach (var (left, startChi, want) in new[] { (Potions, 1f, false), (0, 1f, true), (0, 0f, false) })
             {
                 if (Current != boss)
                 {
                     break;
                 }
+                player.transform.position = home;
                 yield return ShieldReset(boss, player, 220f);
                 boss.DropShield(false);
                 testEase = true;
                 boss.potions = left;
+                boss.chi = startChi;
                 standStill = false;
                 boss.ToIdle(0.2f);
                 float e0 = Time.time;
@@ -276,7 +300,7 @@ namespace NineSolsMemoryPractice
                 }
                 standStill = true;
                 bool ok = raised == want;
-                results.Add($"at ease with {left} potions: {(ok ? "PASS" : "FAIL")} raised={raised} ease={boss.Ease:F2}");
+                results.Add($"at ease with {left} potions, chi {startChi:F0}: {(ok ? "PASS" : "FAIL")} raised={raised} ease={boss.Ease:F2}");
                 testEase = false;
                 boss.potions = Potions;
                 yield return new WaitForSeconds(1f);
